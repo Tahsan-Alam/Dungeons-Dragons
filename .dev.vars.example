@@ -5,6 +5,10 @@ AI_MODE=fixture
 AI_ENABLE_PAID=DISABLED
 AI_ENABLE_AUDIO=DISABLED
 OPENAI_API_KEY=
+FAL_KEY=
+# MMAudio server setup; keys alone never enable paid generation.
+FAL_MODE=fixture
+FAL_ENABLE_PAID=DISABLED
 AI_PLANNER_MODEL=gpt-6-luna
 # Conservative local defaults; these do NOT share the hosted site's ledger.
 AI_CAMPAIGN_MICRO_USD=400000

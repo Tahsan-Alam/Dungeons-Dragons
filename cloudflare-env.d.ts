@@ -1,5 +1,8 @@
 declare namespace Cloudflare {
   interface Env {
+    FAL_KEY?:string;
+    FAL_MODE?:string;
+    FAL_ENABLE_PAID?:string;
     OPENAI_API_KEY?:string;
     AI_ACCESS_PASSWORD_HASH?:string;
     AI_ACCESS_MODE?:string;
