@@ -66,7 +66,8 @@ export class FalAudio {
   const parsed=parseFalAudioInput(input as unknown as Record<string,unknown>);if(!parsed)throw new RoomError('Check the sound prompt, scope and duration.',400,'INVALID_SOUND');
   if(!parsed.enabled)return falAudioFixture();
   if(signal?.aborted)throw unavailable();
-  const {scope,enabled:_,...parameters}=parsed;
+  const {scope}=parsed;
+  const parameters={prompt:parsed.prompt,duration:parsed.duration,negative_prompt:parsed.negative_prompt,seed:parsed.seed,num_steps:parsed.num_steps,cfg_strength:parsed.cfg_strength};
   const key=await digest(JSON.stringify(['fal-audio-v1',FAL_AUDIO_MODEL,scope,parameters]));
   const reuse=(value:unknown):FalAudioClip=>{
    const clip=value as FalAudioClip|null;
