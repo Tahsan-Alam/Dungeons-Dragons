@@ -1,3 +1,4 @@
+import {nukvahDisposition} from './nukvah.ts';
 import type {GameOptions, GameState, PlayerSpec, HeroClass} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {builtInTale,loreResolution} from './lore.ts';
@@ -54,6 +55,13 @@ export function applyStoryDirection(game:GameState,text:string):GameState {
 
 /** Always available, including while another player is taking a turn. */
 export function guidanceFixture(game:GameState,text:string,playerId:string):string {
+ const reply=guidanceForBoard(game,text,playerId);
+ const disposition=nukvahDisposition(game.options.creation?.narrator);
+ const lead=disposition&&{steady:'',compassionate:'Take it one step at a time. ',severe:'Here is what matters. ',mischievous:'Let’s avoid the most regrettable option. '}[disposition];
+ return ((lead??'')+reply).slice(0,600);
+}
+
+function guidanceForBoard(game:GameState,text:string,playerId:string):string {
  if(game.status==='victory')return 'The lantern is restored. Your adventure is complete; return to Adventures to replay it or start a new quest.';
  if(game.status==='defeat')return 'The party has fallen. You can replay the adventure or try a new quest with more companions.';
  if(/\b(end|finish|wrap|ending|stop\s+soon)\b/i.test(text))return game.story?.direction?.endAfterChapter?'We’ll end at this chapter’s gateway, after you defeat its guardians and collect the shard.':'The host can choose “End after this chapter”. You’ll still finish this encounter and collect its shard before a short closing scene.';
