@@ -1,4 +1,4 @@
-import type { Actor, GameAction, GameEvent, GameOptions, GameState, HeroClass, PlayerSpec, Tile } from './types';
+import type { Actor, GameAction, GameEvent, GameOptions, GameState, HeroClass, PlayerSpec } from './types';
 import {LORE_EDITION,builtInTale,chapterPlace,loreOpening,placeName} from './lore.ts';
 import {applySetPiece,isRefuge,setPieceFor} from './set-pieces.ts';
 import { SUPPORT_ABILITY } from './types.ts';
@@ -7,6 +7,7 @@ import {parseBlueprint} from './creation.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
 import {hash} from './seed.ts';
+import {cellKey as key, distance as manhattan, generateTerrain, neighbors, sealPockets, walkable} from './board-map.ts';
 
 // This module deliberately has no network, clock, browser, or model dependencies.
 // A saved state contains its random generator, so the same action is reproducible.
@@ -36,10 +37,6 @@ export const ENEMIES = {
 };
 /** The new creature of each region, met in a long built-in tale's two middle places (lore edition 6). */
 export const LONG_CREATURE = {woodland: 'Mirewisp', ruins: 'Star moth', coast: 'Mist eel'} as const;
-const manhattan = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-const key = (x: number, y: number) => `${x},${y}`;
-const neighbors = (x: number, y: number) => [{ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 }];
-
 function random(game: GameState): number {
   let x = game.rng;
   x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
@@ -58,11 +55,6 @@ function seededPick(seed: string) {
 function event(game: GameState, kind: GameEvent['kind'], text: string, actorId?: string, roll?: number, attack?: GameEvent['attack']) {
   game.events.push({ id: ++game.eventSequence, kind, text, ...(actorId ? { actorId } : {}), ...(roll !== undefined ? { roll } : {}), ...(attack ? {attack} : {}) });
   if (game.events.length > MAX_EVENTS) game.events.splice(0, game.events.length - MAX_EVENTS);
-}
-
-function walkable(game: GameState, x: number, y: number) {
-  const tile = game.tiles[y * game.width + x];
-  return x >= 0 && y >= 0 && x < game.width && y < game.height && !!tile && tile.kind !== 'wall' && tile.kind !== 'water';
 }
 
 function occupied(game: GameState, x: number, y: number, ignoreId?: string) {
@@ -121,42 +113,13 @@ export function getValidTargets(game: GameState, actor: Actor, ability = false):
 
 function makeMap(game: GameState) {
   const { biome } = game.options;
-  game.tiles = [];
   const bend = game.scene === 1 ? -1 : game.scene === 2 ? 1 : 0;
-  for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) {
-    const border = x === 0 || y === 0 || x === WIDTH - 1 || y === HEIGHT - 1;
-    const centerY = 7 + (x > 6 && x < 14 ? bend : 0);
-    const road = Math.abs(y - centerY) <= 1;
-    const clearing = (x <= 5 && y >= 3 && y <= 11) || (x >= 13 && y >= 3 && y <= 11) || (x >= 8 && x <= 11 && y >= 4 && y <= 10);
-    const tile: Tile = { x, y, kind: border ? 'wall' : road ? 'path' : 'grass' };
-    if (border) tile.decoration = biome === 'woodland' ? 'tree' : biome === 'ruins' ? 'ruin' : 'rock';
-    else if (!road && !clearing && random(game) < 0.4) {
-      tile.kind = biome === 'coast' && random(game) < 0.7 ? 'water' : 'wall';
-      if (tile.kind === 'wall') tile.decoration = biome === 'woodland' ? 'tree' : biome === 'ruins' ? 'ruin' : 'rock';
-    } else if (!road && random(game) < 0.13) tile.decoration = biome === 'woodland' ? (random(game) < 0.5 ? 'flower' : 'mushroom') : 'rock';
-    game.tiles.push(tile);
-  }
+  game.tiles = generateTerrain(game.width, game.height, biome, bend, () => random(game));
   game.exit = { x: 18, y: 7 };
   game.chest = { x: 10, y: 7 + bend, opened: false };
   const piece = setPieceFor(game);
   if (piece) applySetPiece(game, piece);
-  sealPockets(game);
-}
-
-/** Remove isolated decorative pockets, preserving a single connected playing area. */
-function sealPockets(game: GameState) {
-  const { biome } = game.options;
-  const visited = new Set<string>();
-  const queue = [{ x: 2, y: 7 }];
-  for (let i = 0; i < queue.length; i++) {
-    const p = queue[i], k = key(p.x, p.y);
-    if (visited.has(k) || !walkable(game, p.x, p.y)) continue;
-    visited.add(k);
-    queue.push(...neighbors(p.x, p.y));
-  }
-  for (const tile of game.tiles) if (tile.kind !== 'wall' && tile.kind !== 'water' && !visited.has(key(tile.x, tile.y))) {
-    tile.kind = 'wall'; tile.decoration = biome === 'woodland' ? 'tree' : 'rock';
-  }
+  sealPockets(game, biome, { x: 2, y: 7 });
 }
 
 function setupScene(game: GameState) {
