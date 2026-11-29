@@ -20,6 +20,7 @@ import GuideBook from './GuideBook';
 import Modal from './Modal';
 import Toast from './Toast';
 import {RealmToolsContext} from './RealmKit';
+import {currentRoom} from '../../game/structure-board';
 import {currentNarration} from '../../game/ai';
 import {nextNarrationCue} from './narration-cue';
 import ChapterMap from './ChapterMap';
@@ -49,7 +50,7 @@ export default function GameApp(){
  useEffect(()=>{const url=new URL(location.href),c=url.searchParams.get('room');if(c&&/^[A-Z]{6}$/i.test(c)){setCode(c.toUpperCase());setScreen('join')}else if(url.hash==='#games')setScreen('games')},[]);
  const recoverInvite=useEffectEvent(()=>{const invite=new URL(location.href).searchParams.get('room')?.toUpperCase();if(invite&&state.libraryReady&&!inviteRecovered.current){inviteRecovered.current=true;const saved=state.library.find(g=>g.roomCode===invite&&g.status!=='unavailable');if(saved){const epoch=++navigationEpoch.current;void state.openSaved(saved.id).then(ok=>{if(epoch!==navigationEpoch.current){if(ok)state.backToLibrary();return}if(ok){lastNarration.current='';setScreen('play')}})}}});
  useEffect(()=>{recoverInvite()},[state.libraryReady]);
- const openChapter=useEffectEvent(()=>{if(screen==='play'&&game&&game.status==='playing'){const key=`${state.activeId}-${game.scene}`;if(key!==lastChapter.current){lastChapter.current=key;setChapterStep('map');setChapter(preferences.showChapterScenes)}}});
+ const openChapter=useEffectEvent(()=>{if(screen==='play'&&game&&game.status==='playing'){const key=`${state.activeId}-${game.scene}`;if(key!==lastChapter.current){lastChapter.current=key;setChapterStep('map');setChapter(preferences.showChapterScenes&&!currentRoom(game))}}});
  useEffect(()=>{openChapter()},[screen,game?.scene,state.activeId,game?.status,preferences.showChapterScenes]);
  const narrateNext=useEffectEvent(()=>{if(!game||screen!=='play')return;const cue=nextNarrationCue(game,state.activeId,lastNarration.current);if(cue){lastNarration.current=cue.key;audio.speak(cue.caption)}});
  useEffect(()=>{narrateNext()},[game?.eventSequence,game?.story?.narrations.length,audio.voice,screen,state.activeId]);

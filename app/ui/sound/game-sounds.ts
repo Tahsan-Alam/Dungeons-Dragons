@@ -24,7 +24,8 @@ export function musicForPlay(game:GameState,night:boolean):MusicName{
 
 /** The beds under the music. Vaults are indoors; gulls cry over Saltreach only by day. */
 export function ambienceForPlay(game:GameState,night:boolean):{beds:Bed[];gulls:boolean}{
- const region=REGION_OF[game.options.biome];
+ const region=REGION_OF[game.options.biome],room=currentRoom(game);
+ if(room)return {beds:[{name:'cave',gain:room.terrain==='cavern'?.9:.35}],gulls:false};
  if(/vault|archive|chamber/i.test(game.sceneName))return {beds:[{name:'cave',gain:.9},...(region==='saltreach'?[{name:'waves' as const,gain:.25}]:[])],gulls:false};
  if(region==='lanternwood')return {beds:night?[{name:'crickets',gain:.75},{name:'wind',gain:.35}]:[{name:'birds',gain:.8},{name:'wind',gain:.3}],gulls:false};
  if(region==='reach')return {beds:night?[{name:'wind-high',gain:.45},{name:'wind',gain:.55},{name:'crickets',gain:.3}]:[{name:'wind',gain:.8},{name:'birds',gain:.25}],gulls:false};
