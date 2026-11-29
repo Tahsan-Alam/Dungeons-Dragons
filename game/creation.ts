@@ -2,6 +2,7 @@ import type {Biome,HeroClass} from './types.ts';
 import {HERO_CLASSES} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {chapterStructuresSchema,parseChapterStructures,type ChapterStructure} from './structure-recipe.ts';
+import {isNukvahPersonality,NUKVAH_NAME,nukvahPolicy,nukvahProfile,type NukvahPersonality} from './nukvah.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
 
 export const TRAITS={
@@ -16,7 +17,7 @@ export const NARRATOR_FORMS=['spirit','human','cat','owl','fox','dragon'] as con
 export const NARRATOR_ACCESSORIES=['none','glasses','crown','hood'] as const;
 export const NARRATOR_VOICES=['vesper','willow','stone','marin','cedar','gleam','meridian'] as const;
 export interface NarratorAvatar {form:typeof NARRATOR_FORMS[number];accessory:typeof NARRATOR_ACCESSORIES[number];}
-export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;}
+export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;disposition?:NukvahPersonality;}
 export interface StoryBlueprint {title:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];}
 export interface HeroProfile {name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
  /** A painted portrait the player chose for their own hero (app/api/ai/paint), as a server id. Presentation only. */
@@ -38,6 +39,11 @@ const model=(v:unknown)=>(HERO_CLASSES as readonly string[]).includes(String(v))
 export const isPortraitId=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
 export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value===''),traits=(value:unknown)=>list(value)||(editing&&Array.isArray(value)&&value.length===0);
+ if(object(v)&&(v.name===NUKVAH_NAME||'disposition'in v)){
+  if(v.name!==NUKVAH_NAME||!isNukvahPersonality(v.disposition))return null;
+  const fixed=nukvahProfile(v.disposition);
+  return exact(v,Object.keys(fixed))&&Object.entries(fixed).every(([key,value])=>JSON.stringify(value)===JSON.stringify(v[key]))?fixed:null;
+ }
  if(!object(v)||!exact(v,['name','persona','personality','speakingStyle','appearance','model','color',...('avatar'in v?['avatar']:[]),...('voice'in v?['voice']:[]),...('portrait'in v?['portrait']:[])])||!text(v.name,28)||!text(v.persona,240)||!traits(v.personality)||!traits(v.speakingStyle)||!traits(v.appearance)||!model(v.model)||!HERO_COLORS.includes(String(v.color)))return null;
  if(v.avatar!==undefined&&(!object(v.avatar)||!exact(v.avatar,['form','accessory'])||!NARRATOR_FORMS.includes(v.avatar.form as NarratorAvatar['form'])||!NARRATOR_ACCESSORIES.includes(v.avatar.accessory as NarratorAvatar['accessory'])))return null;
  if(v.voice!==undefined&&!NARRATOR_VOICES.includes(v.voice as NarratorProfile['voice']&string))return null;
@@ -202,4 +208,4 @@ function guideFixture(r:CreationRequest):CreationResult {
  draft.persona=`A ${draft.personality.join(', ').toLowerCase()} ${form} who guides travelers through strange worlds, with ${draft.speakingStyle.join(', ').toLowerCase()} storytelling.`.slice(0,240);
  return proposal('Here is a face for that voice. Keep it, or shape it a little further.',{narrator:draft});
 }
-export function narratorTone(profile:NarratorProfile):'warm'|'wry'|'dramatic'{return profile.personality.includes('Sarcastic')?'wry':profile.personality.includes('Dramatic')?'dramatic':'warm';}
+export function narratorTone(profile:NarratorProfile):'warm'|'wry'|'dramatic'{return nukvahPolicy(profile)?.tone??(profile.personality.includes('Sarcastic')?'wry':profile.personality.includes('Dramatic')?'dramatic':'warm');}
