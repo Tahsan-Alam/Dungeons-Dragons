@@ -3,7 +3,8 @@ import {LORE_EDITION,builtInTale,chapterPlace,loreOpening,placeName} from './lor
 import {applySetPiece,isRefuge,setPieceFor} from './set-pieces.ts';
 import { ADVENTURE_CHAPTERS, SUPPORT_ABILITY } from './types.ts';
 import {campaignFixture,installCampaign,rememberChapter,storyGoal} from './campaign.ts';
-import {parseBlueprint} from './creation.ts';
+import {parseBlueprint, lastPlannedChapter} from './creation.ts';
+import {realmChapter} from './realm-encounters.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
 import {hash, random} from './seed.ts';
@@ -116,7 +117,7 @@ function makeMap(game: GameState) {
   sealPockets(game, biome, { x: 2, y: 7 });
 }
 
-function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, stats: Pick<Actor, 'hp' | 'ac' | 'speed' | 'heroClass' | 'color' | 'keeper'>): Actor {
+function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, stats: Pick<Actor, 'hp' | 'ac' | 'speed' | 'heroClass' | 'color' | 'keeper' | 'realmArt'>): Actor {
   return {id, name, ...position, ...stats, maxHp: stats.hp, movement: stats.speed, enemy: true, bot: true,
     actionUsed: false, guarding: false, potions: 0, abilityUses: 0, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false};
 }
@@ -140,7 +141,8 @@ function setupScene(game: GameState) {
   });
   game.actors = heroes;
   const final=game.scene>=storyGoal(game)-1;
-  const count = Math.min(8, Math.max(2, Math.ceil(heroes.length * 0.75) + (final ? 1 : 0)));
+  const requested = realmChapter(game)?.enemies ?? [];
+  const count = Math.min(8, Math.max(2, requested.length + Number(final), Math.ceil(heroes.length * 0.75) + Number(final)));
   const enemySpawn = [{ x: 14, y: 7 }, { x: 15, y: 5 }, { x: 15, y: 9 }, { x: 17, y: 6 }, { x: 17, y: 8 }, { x: 14, y: 4 }, { x: 14, y: 10 }, { x: 16, y: 11 }];
   // A custom tale (from the boss-pool edition) draws its boss from the landscape's pool and each chapter's enemies
   // from the wider group, both by seed. Built-in tales and older games keep their fixed guardians.
@@ -153,11 +155,12 @@ function setupScene(game: GameState) {
   for (let i = 0; i < count; i++) {
     const boss = final && i === count - 1, keeper = boss ? keeperKind : undefined, profile = keeper && KEEPER_PROFILE[keeper];
     const hp = (game.options.rules === 'simple' ? 9 : 12) + game.scene * 3 + (keeper ? KEEPER_HP_BONUS : boss ? 8 : 0);
-    const heroClass: HeroClass = i % 3 === 1 ? 'ranger' : 'knight';
+    const enemy = !boss && requested.length ? requested[i % requested.length] : undefined;
+    const heroClass: HeroClass = (enemy ? enemy.role === 'ranged' : i % 3 === 1) ? 'ranger' : 'knight';
     const ac = (game.options.rules === 'simple' ? 10 : 12) + (keeper ? KEEPER_AC_BONUS : 0), speed = profile ? profile.speed : 4;
     const start = keeper && piece?.keeper ? piece.keeper : enemySpawn[i];
-    const name = keeper ? keeperName(keeper, game.options.creation?.story.world) : boss ? 'The Hollow Keeper' : `${roster[i % 4]} ${i + 1}`;
-    game.actors.push(makeEnemy(`enemy-${game.scene}-${i}`, name, start, {hp, ac, speed, heroClass, color: boss ? '#ab769d' : '#9ead7e', ...(keeper ? {keeper} : {})}));
+    const name = keeper ? keeperName(keeper, game.options.creation?.story.world) : boss ? 'The Hollow Keeper' : `${enemy?.name ?? roster[i % 4]} ${i + 1}`;
+    game.actors.push(makeEnemy(`enemy-${game.scene}-${i}`, name, start, {hp, ac, speed, heroClass, color: boss ? '#ab769d' : '#9ead7e', ...(keeper ? {keeper} : {}), ...(enemy ? {realmArt: enemy.art} : {})}));
   }
   for (const a of game.actors) a.initiative = die(game, 20) + (a.heroClass === 'ranger' ? 3 : 1);
   // The streamlined mode lets the party act first, avoiding a confusing opening barrage.
@@ -203,7 +206,7 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
   if(options.duration!==undefined&&!['short','standard','long'].includes(options.duration))throw new Error('Choose a supported adventure length.');
   if(options.aiEnabled!==undefined&&typeof options.aiEnabled!=='boolean')throw new Error('Choose whether to use AI.');
   if(options.creation&&(!parseBlueprint(options.creation)||players[0].name!==options.creation.hero.name||players[0].heroClass!==options.creation.hero.heroClass))throw new Error('Review the selected story and character.');
-  if(options.creation?.story.structures?.some(item=>item.chapter>ADVENTURE_CHAPTERS[options.duration??'standard']))throw new Error('Choose a length that includes every requested structure chapter.');
+  if(lastPlannedChapter(options.creation?.story)>ADVENTURE_CHAPTERS[options.duration??'standard'])throw new Error('Choose a length that includes every requested chapter.');
   const game: GameState = { schemaVersion: 1, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
     tiles: [], actors: [], activeActorId: '', turnOrder: [], round: 1, scene: 0, sceneName: '', objective: '', relics: 0,
     exit: { x: 18, y: 7 }, chest: { x: 10, y: 7, opened: false }, events: [], eventSequence: 0 };

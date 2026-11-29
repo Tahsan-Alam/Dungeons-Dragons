@@ -67,6 +67,9 @@ export function parseHero(v:unknown,editing=false):HeroProfile|null {
  if(!object(v)||!exact(v,['name','background','personality','heroClass','color',...('portrait'in v?['portrait']:[])])||!text(v.name,24)||!text(v.background,240)||(!list(v.personality)&&!(editing&&Array.isArray(v.personality)&&v.personality.length===0))||!model(v.heroClass)||!HERO_COLORS.includes(String(v.color))||(v.portrait!==undefined&&!isPortraitId(v.portrait)))return null;
  return structuredClone(v) as unknown as HeroProfile;
 }
+export function lastPlannedChapter(story?: StoryBlueprint): number {
+ return Math.max(1,...(story?.structures??[]).map(item=>item.chapter),...(story?.encounters??[]).map(item=>item.chapter),story?.locations.length===5?5:1);
+}
 export function parseBlueprint(v:unknown):AdventureBlueprint|null {
  if(!object(v)||!exact(v,['narrator','story','hero']))return null;
  const narrator=parseNarrator(v.narrator),story=parseStory(v.story),hero=parseHero(v.hero);

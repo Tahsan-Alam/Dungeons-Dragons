@@ -1,6 +1,6 @@
 import {NARRATION_LIMIT} from '../game/campaign.ts';
 import { ADVENTURE_CHAPTERS, DEFAULT_OPTIONS, HERO_COLORS } from '../game/types.ts';
-import {parseBlueprint} from '../game/creation.ts';
+import {lastPlannedChapter,parseBlueprint} from '../game/creation.ts';
 import type { GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session } from '../game/types.ts';
 import { HERO_CLASSES } from '../game/types.ts';
 import { HEROES } from '../game/presets.ts';
@@ -74,7 +74,7 @@ export function validateOptions(input: unknown): GameOptions {
   for(const key of ['storyPrompt','narratorPrompt','characterPrompt'] as const){if(o[key]!==undefined){if(typeof o[key]!=='string'||o[key]!.length>400)return reject('Keep each creative prompt within 400 characters.');prompts[key]=cleanPrompt(o[key]);}}
   if(o.aiEnabled!==undefined){if(typeof o.aiEnabled!=='boolean')return reject('Choose whether to use AI.');prompts.aiEnabled=o.aiEnabled;}
   if(o.duration!==undefined){if(!['short','standard','long'].includes(o.duration))return reject('Choose a supported adventure length.');prompts.duration=o.duration;}
-  if(o.creation!==undefined){const blueprint=parseBlueprint(o.creation);if(!blueprint)return reject('Review the narrator, story and character before starting.');if(blueprint.story.structures?.some(item=>item.chapter>ADVENTURE_CHAPTERS[o.duration??'standard']))return reject('Choose a length that includes every requested structure chapter.');prompts.creation=blueprint;}
+  if(o.creation!==undefined){const blueprint=parseBlueprint(o.creation);if(!blueprint)return reject('Review the narrator, story and character before starting.');if(lastPlannedChapter(blueprint.story)>ADVENTURE_CHAPTERS[o.duration??'standard'])return reject('Choose a length that includes every requested chapter.');prompts.creation=blueprint;}
   return {rules:o.rules, narrator:o.narrator, biome:o.biome, seed:o.seed.trim(), companions:o.companions,...prompts};
 }
 function validateAction(input: unknown): GameAction {

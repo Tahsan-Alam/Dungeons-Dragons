@@ -32,12 +32,13 @@ function keeperPose(actor:KeeperArtActor,biome:Biome):EnemyArtKey{
  if(actor.defeated&&art.yielded)return art.yielded;
  return actor.plan?art.attack:actor.keeperRest&&art.release?art.release:art.rest;
 }
-type KeeperArtActor=Pick<Actor,'name'>&Partial<Pick<Actor,'keeper'|'plan'|'defeated'|'keeperRest'>>;
+type KeeperArtActor=Pick<Actor,'name'>&Partial<Pick<Actor,'keeper'|'plan'|'defeated'|'keeperRest'|'realmArt'>>;
 
 /** "Bramble imp 2" → bramble-imp. Unknown names fall back to the generic token. Keepers use their own paintings;
     saves from before the named Keepers match the untitled Keeper by name. */
 export function enemyArtKey(actor:KeeperArtActor,biome:Biome):EnemyArtKey|undefined{
  if(actor.keeper)return keeperPose(actor,biome);
+ if(actor.realmArt&&Object.hasOwn(ENEMY_ART,actor.realmArt))return actor.realmArt;
  if(actor.name===KEEPER_NAME)return KEEPER_BY_BIOME[biome];
  const key=actor.name.replace(/\s+\d+$/,'').trim().toLowerCase().replace(/\s+/g,'-');
  return Object.hasOwn(ENEMY_ART,key)?key as EnemyArtKey:undefined;

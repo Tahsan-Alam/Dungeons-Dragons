@@ -97,6 +97,7 @@ export class GameAI {
   const count=storyGoal(game), {seed,biome,creation,narrator,narratorPrompt}=game.options;
   const chapters=Array.from({length:count},(_,index)=>chapterName(game,index));
   const required=creation?.story.structures??[];
+  if(creation?.story.allowOptionalStructures===false)return {chapters:Array.from({length:count},(_,i)=>required.find(item=>item.chapter===i+1)?.recipe??null)};
   const named=new Set(required.map(item=>item.recipe.name.toLowerCase()));
   const merge=(plan:StructurePlan):StructurePlan=>({chapters:plan.chapters.map((recipe,index)=>{
    const locked=required.find(item=>item.chapter===index+1);

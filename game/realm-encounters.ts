@@ -1,3 +1,5 @@
+import type {GameState} from './types.ts';
+
 export const REALM_ENEMY_ART = [
   'bramble-imp', 'moss-goblin', 'thornling', 'root-guardian', 'clay-sentinel', 'oathbound-guard', 'ridge-giant',
   'sealwax-ooze', 'mirewisp', 'star-moth', 'mist-eel', 'ink-wisp', 'vault-imp', 'paper-golem',
@@ -8,6 +10,8 @@ export type RealmEnemyArt = typeof REALM_ENEMY_ART[number];
 export interface RealmEnemy { name: string; art: RealmEnemyArt; role: 'melee' | 'ranged' }
 export interface RealmEvent { name: string; description: string; kind: typeof REALM_EVENT_KINDS[number] }
 export interface RealmChapter { chapter: number; enemies: RealmEnemy[]; event: RealmEvent | null }
+
+export const realmChapter = (game: Pick<GameState,'options'|'scene'>) => game.options.creation?.story.encounters?.find(entry => entry.chapter === game.scene + 1);
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const line = (value: unknown, max: number): value is string => typeof value === 'string' && !!value.trim() && value.length <= max && !/[<>\u0000-\u001f\u007f]/.test(value);

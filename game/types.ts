@@ -1,3 +1,4 @@
+import type {RealmEnemyArt} from './realm-encounters.ts';
 import type {StoryState,StoryRecord} from './campaign.ts';
 import type {AdventureBlueprint} from './creation.ts';
 import type {StructureBoard} from './structure-board.ts';
@@ -35,6 +36,7 @@ export interface Actor { id: string; playerId?: string; name: string; heroClass:
   /** The Keeper's announced signature attack, resolved on its next turn exactly as stored. */ plan?: KeeperPlan;
   /** True after a signature attack resolves: the next turn is an ordinary one. */ keeperRest?: boolean;
   /** A Keeper whose pounce missed is open to attack (−3 Armor Class) until its next turn. */ exposed?: boolean;
+  /** Curated enemy art for a creature named in a reviewed realm. */ realmArt?: RealmEnemyArt;
   /** The painted portrait the player chose for their own hero (a server id). Presentation only; no rule reads it. */ portrait?: string; }
 /** `bonus` and `ac` describe the roll for display (roll + bonus against AC); events recorded before they existed lack them. */
 export interface AttackResult { targetId: string; action: 'attack' | 'ability'; hit: boolean; critical: boolean; damage: number; bonus?: number; ac?: number; }
