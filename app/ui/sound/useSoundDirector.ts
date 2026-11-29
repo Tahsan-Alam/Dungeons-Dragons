@@ -24,7 +24,7 @@ export function useSoundDirector({screen,game,adventureId,playerId,road}:Directi
 
  // Fetch a chapter's voices as it opens.
  const chapterKey=playing?`${adventureId}-${game.scene}`:null;
- useEffect(()=>{if(playing)sound.preload(cuesToPreload(game))},[chapterKey]); // eslint-disable-line react-hooks/exhaustive-deps -- once per chapter
+ useEffect(()=>{sound.cancelEffects();if(playing)sound.preload(cuesToPreload(game));return()=>sound.cancelEffects()},[chapterKey]); // eslint-disable-line react-hooks/exhaustive-deps -- once per chapter
 
  // What just happened: compare with the last state of the same adventure only, so opening a save is silent.
  useEffect(()=>{

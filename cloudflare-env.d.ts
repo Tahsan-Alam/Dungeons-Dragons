@@ -18,5 +18,6 @@ declare namespace Cloudflare {
     AI_IMAGES_PER_PLAYER_DAY?:string;
     DB?: D1Database;
     BUCKET?: R2Bucket;
+    SFX_BUCKET?: R2Bucket;
   }
 }

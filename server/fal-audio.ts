@@ -45,7 +45,8 @@ function audioFile(value:unknown):FalAudioClip['audio']|null {
   const url=new URL(file.url);
   const allowed=url.hostname==='fal.media'||url.hostname.endsWith('.fal.media')||
    (url.hostname==='storage.googleapis.com'&&url.pathname.startsWith('/falserverless/'));
-  if(url.protocol!=='https:'||url.username||url.password||url.port||!allowed)return null;
+  if(url.username || url.password) return null;
+  if(url.protocol!=='https:'||url.port||!allowed)return null;
   const type=file.content_type;
   if(type!==undefined&&type!=='application/octet-stream'&&type!=='audio/mpeg'&&type!=='audio/mp3'&&type!=='audio/wav'&&type!=='audio/x-wav'&&type!=='audio/flac'&&type!=='audio/x-flac'&&type!=='audio/ogg')return null;
   return {url:url.href,contentType:typeof type==='string'?type:'application/octet-stream'};

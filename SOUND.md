@@ -77,7 +77,7 @@ Budget: the whole set is about 18 MB (music 15 MB). Music is 96 kb/s stereo, amb
 
 ## Optional generated effects
 
-`POST /api/audio/effects` provides a server-only MMAudio adapter through fal, with fixtures, input validation, shared spending reservations and duplicate suppression. See [FAL-SETUP.md](FAL-SETUP.md). It does not yet replace catalogue cues or automatically generate chapter packs. Keep the local samples as the immediate fallback when adding that feature.
+Generated effects in Sound settings opts into chapter preparation through `POST /api/audio/prepare`. The server uses bounded template prompts, durable queue jobs, shared spending reservations and R2 clips; the existing cue timing selects ready generated audio or the local recording. Room preparation is host-only and all seats share a manifest. Fixture mode uses the catalogue recordings without provider calls. See [FAL-SETUP.md](FAL-SETUP.md).
 
 ## Next
 

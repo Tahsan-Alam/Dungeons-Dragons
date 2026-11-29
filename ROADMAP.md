@@ -52,6 +52,8 @@ Keep this as the short checkpoint overview. Use GitHub issues for individual tas
 
 ### Sound
 
+- [x] Optional chapter SFX infrastructure: fixture-first preparation, host-shared manifests, durable fal jobs and R2 assets, browser cue overrides and recorded fallbacks. Provider quality and paid listening remain unverified.
+
 - [x] Sound design (SOUND.md): CC0 music per region by day and after dusk, Keeper, camp, road, victory and defeat themes; surroundings; dice, steps, blows, spells, creature voices, Keeper warnings, chests, shards and the road; table sounds; Sound settings.
 - [ ] Listen-through in a playtest: confirm each region's pair of themes, the levels and the loops.
 - [ ] Narrator voice API: a voice provider behind the server, clips cached, built-in tales voiced ahead of time (SOUND.md, Next). Needs the owner's choice of provider and authorization for paid use.

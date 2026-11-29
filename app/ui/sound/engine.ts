@@ -4,12 +4,18 @@
    it, and so do we); cues asked for before then are dropped, not queued. Files load on first use and stay cached. */
 import {CUES,MUSIC_ONCE,ambienceUrl,cueUrl,musicUrl,type AmbienceName,type Bed,type Bus,type Cue,type CueName,type MusicName} from './catalog';
 
+import {validGeneratedUrl,limitAudio} from './generated-audio';
+
 export interface SoundLevels {music:number;ambience:number;effects:number;interface:number}
 export interface PlayOptions {/** Seconds from now. */delay?:number;gain?:number;/** Playback rate before the cue's own pitch spread. */rate?:number;/** Which variation (1-based); random otherwise. */variation?:number}
 
 const FADE=1.6;
 
 class SoundEngine{
+ private generated=new Map<string,AudioBuffer>();
+ private generatedEpoch=0;
+ private effectEpoch=0;
+ private effects=new Set<AudioBufferSourceNode>();
  private ctx:AudioContext|null=null;
  private master:GainNode|null=null;
  private buses:Partial<Record<Bus,GainNode>>={};
@@ -51,6 +57,7 @@ class SoundEngine{
   if(!this.ctx||!this.master)return;
   const silent=typeof document!=='undefined'&&document.hidden;
   this.master.gain.setTargetAtTime(silent?0:1,this.ctx.currentTime,.08);
+  if(silent)this.cancelEffects();
   if(!silent&&this.ctx.state==='suspended')void this.ctx.resume().catch(()=>{});
  }
  private applyLevels(){
@@ -67,7 +74,7 @@ class SoundEngine{
  private load(url:string){
   let pending=this.buffers.get(url);
   if(!pending){
-   pending=fetch(url).then(r=>r.ok?r.arrayBuffer():Promise.reject(new Error(url))).then(data=>this.ctx!.decodeAudioData(data)).catch(()=>null);
+   pending=fetch(url).then(async r=>{if(!r.ok)throw new Error('Sound unavailable');const reader=r.body?.getReader();if(!reader)throw new Error('No audio');const chunks:Uint8Array[]=[];let size=0;for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>8_000_000){await reader.cancel();throw new Error('Audio too large');}chunks.push(part.value);}const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return bytes.buffer;}).then(data=>this.ctx!.decodeAudioData(data)).catch(()=>{this.buffers.delete(url);return null;});
    this.buffers.set(url,pending);
   }
   return pending;
@@ -78,6 +85,24 @@ class SoundEngine{
   for(const name of names)for(let v=1;v<=CUES[name].variations;v++)void this.load(cueUrl(name,v));
  }
 
+ clearGenerated(){this.generatedEpoch++;this.generated.clear();}
+ installGenerated(clips:Partial<Record<CueName,string>>){
+  if(!this.ctx)return;
+  const epoch=this.generatedEpoch;
+  for(const [name,url] of Object.entries(clips)){
+   if(!(name in CUES)||CUES[name as CueName].bus!=='effects'||!validGeneratedUrl(url))continue;
+   void this.load(url).then(buffer=>{
+    if(!buffer||buffer.duration<=0||buffer.duration>4||epoch!==this.generatedEpoch)return;
+    const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
+    if(limitAudio(channels))this.generated.set(name,buffer);
+   });
+  }
+ }
+ cancelEffects(){
+  this.effectEpoch++;
+  for(const source of this.effects){try{source.stop()}catch{/* Already stopped. */}}
+  this.effects.clear();
+ }
  play(name:CueName,options:PlayOptions={}){
   const ctx=this.ctx,cue:Cue=CUES[name];
   if(!ctx||!this.on[cue.bus]||this.levels[cue.bus]<=0||document.hidden)return;
@@ -87,15 +112,18 @@ class SoundEngine{
    do variation=1+Math.floor(Math.random()*cue.variations);while(variation===last);
    this.lastVariation.set(name,variation);
   }
-  const at=ctx.currentTime+(options.delay??0);
-  void this.load(cueUrl(name,variation)).then(buffer=>{
-   if(!buffer||!this.ctx)return;
+  const at=ctx.currentTime+(options.delay??0),epoch=this.effectEpoch;
+  const loaded=this.generated.get(name);
+  const pending=loaded?Promise.resolve(loaded):this.load(cueUrl(name,variation));
+  void pending.then(buffer=>{
+   if(!buffer||!this.ctx||epoch!==this.effectEpoch||document.hidden||!this.on[cue.bus]||this.levels[cue.bus]<=0||this.ctx.currentTime>at+.25)return;
    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
    source.buffer=buffer;
    const spread=cue.pitch??0;source.playbackRate.value=(options.rate??1)*(1+(Math.random()*2-1)*spread);
    gain.gain.value=cue.gain*(options.gain??1);
    source.connect(gain);gain.connect(this.buses[cue.bus]!);
-   source.onended=()=>{source.disconnect();gain.disconnect()};
+   this.effects.add(source);
+   source.onended=()=>{this.effects.delete(source);source.disconnect();gain.disconnect()};
    source.start(Math.max(at,this.ctx.currentTime));
   });
  }

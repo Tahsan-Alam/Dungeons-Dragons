@@ -62,6 +62,7 @@ export function useAudio(){
  },[readCaption,stopSpeech]);
  const previewVoice=useCallback(()=>readCaption('Your party is ready. Choose your next move.'),[readCaption]);
  const toggleMusic=useCallback(()=>updatePreferences({musicOn:!levelsSnapshot().musicOn}),[updatePreferences]);
+ const setGeneratedSfx=useCallback((value:boolean)=>updatePreferences({generatedSfx:value}),[updatePreferences]);
  const toggleEffects=useCallback(()=>updatePreferences({effectsOn:!levelsSnapshot().effectsOn}),[updatePreferences]);
  const setAmbienceVolume=useCallback((value:number)=>updatePreferences({ambienceVolume:value}),[updatePreferences]);
  const setEffectsVolume=useCallback((value:number)=>updatePreferences({effectsVolume:value}),[updatePreferences]);
@@ -71,5 +72,5 @@ export function useAudio(){
  const setMusicVolume=useCallback((value:number)=>updatePreferences({musicVolume:value}),[updatePreferences]);
  const setInterfaceVolume=useCallback((value:number)=>updatePreferences({interfaceVolume:value}),[updatePreferences]);
  const setHoverSounds=useCallback((value:boolean)=>updatePreferences({hoverSounds:value}),[updatePreferences]);
- return{voice,speaking,music:preferences.musicOn,effects:preferences.effectsOn,interfaceSounds:preferences.interfaceOn,available,speak,toggleVoice,toggleMusic,toggleEffects,toggleInterfaceSounds,preferences,setVoiceVolume,setSpeechRate,setMusicVolume,setAmbienceVolume,setEffectsVolume,previewVoice,...interfaceAudio,setInterfaceVolume,setHoverSounds};
+ return{voice,speaking,music:preferences.musicOn,effects:preferences.effectsOn,interfaceSounds:preferences.interfaceOn,available,speak,toggleVoice,toggleMusic,toggleEffects,setGeneratedSfx,toggleInterfaceSounds,preferences,setVoiceVolume,setSpeechRate,setMusicVolume,setAmbienceVolume,setEffectsVolume,previewVoice,...interfaceAudio,setInterfaceVolume,setHoverSounds};
 }

@@ -24,6 +24,7 @@ import {currentNarration} from '../../game/ai';
 import {nextNarrationCue} from './narration-cue';
 import ChapterMap from './ChapterMap';
 import ChapterOpening from './ChapterOpening';
+import {useGeneratedSounds} from './sound/useGeneratedSounds';
 import {useSoundDirector} from './sound/useSoundDirector';
 import AskScene from './AskScene';
 import AdventureEnd from './AdventureEnd';
@@ -68,6 +69,7 @@ export default function GameApp(){
  const tools={onHelp:()=>setModal('help'),onSettings:settings};
  const caption=game?currentNarration(game):'';
  const route=game?routeView(game):null;
+ useGeneratedSounds({game:screen==='play'?game??null:null,adventureId:state.activeId??null,room:state.room,session:state.session,enabled:audio.preferences.generatedSfx&&audio.effects});
  useSoundDirector({screen,game:game??null,adventureId:state.activeId??null,playerId:state.session?.playerId??'you',road:!!(chapter&&chapterStep==='map'&&route&&game?.status==='playing')});
  const listen=(line:string)=>{if(audio.voice){audio.speak(line);return}if(typeof window!=='undefined'&&'speechSynthesis' in window){window.speechSynthesis.cancel();window.speechSynthesis.speak(new SpeechSynthesisUtterance(line))}};
  const thread=conversation.game===state.activeId?conversation.thread:[];
