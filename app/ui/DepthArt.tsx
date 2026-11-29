@@ -5,6 +5,7 @@ import type {BoardProjection} from './board-projection';
 import {ART_PALETTE as P} from './artPalette';
 import {Tree} from './Art';
 import {DepthSetPiece,GroundLight,GroundMarkArt,RefugeEdges} from './SetPieceArt';
+import {boardBiome} from '../../game/structure-board';
 import {groundOf,isGroundMark,isSetPieceProp,refugeEdges} from '../../game/set-pieces';
 import {NightVeil} from './NightVeil';
 import './depth-art.css';
@@ -29,7 +30,7 @@ function Prism({projection,width,depth,height,top=P.stoneLight,left=P.stone,righ
 export const DepthTerrain=memo(function DepthTerrain({game,grid,projection}:{game:GameState;grid:boolean;projection:BoardProjection}){
  const w=game.width*50,h=game.height*50;
  const corners=[projection.point(0,0),projection.point(w,0),projection.point(w,h),projection.point(0,h)];
- const base=game.options.biome==='ruins'?P.ruinGrass:P.grass;
+ const base=boardBiome(game)==='ruins'?P.ruinGrass:P.grass;
  return <g className={`depth-terrain`} pointerEvents="none">
   <polygon points={points([corners[3],corners[2],{...corners[2],y:corners[2].y+9},{...corners[3],y:corners[3].y+9}])} fill={P.leafDark}/>
   <polygon points={points([corners[2],corners[1],{...corners[1],y:corners[1].y+9},{...corners[2],y:corners[2].y+9}])} fill={P.stoneDeep}/>
