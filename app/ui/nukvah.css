@@ -17,6 +17,7 @@
 .nukvah-option span span{font-size:.9rem;line-height:1.4;margin-top:2px}
 .nukvah-option:has(input:checked){border-color:var(--realm-accent,#e1bc6d)}
 .nukvah-sample{font:italic 1.1rem/1.45 var(--realm-prose,Georgia,serif);margin:16px 0 0}
+.nukvah-thumb{object-fit:cover;object-position:center 27%;flex:none}
 @media(max-width:760px){
  .nukvah-step{grid-template-columns:minmax(0,1fr)}
  .nukvah-stage{min-height:clamp(200px,63vw,360px)}
