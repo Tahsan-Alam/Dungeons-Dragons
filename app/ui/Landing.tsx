@@ -26,7 +26,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
   ],
   quest:[
    {id:'quick',label:'Quick start',detail:'A ready-made story and hero. Review them, then begin.',icon:'spark',run:onQuick,locked:disabled},
-   {id:'create',label:'Create your own',detail:'Shape the story, narrator and hero with your guide.',icon:'dice',run:()=>onNew('solo'),locked:disabled},
+   {id:'create',label:'Create your own',detail:'Choose Nukvah’s personality, describe your world, and pick a hero.',icon:'dice',run:()=>onNew('solo'),locked:disabled},
    back,
   ],
   friends:[

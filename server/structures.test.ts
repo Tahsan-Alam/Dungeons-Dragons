@@ -5,7 +5,7 @@ import {newReplay, reconstructReplay} from '../game/replay.ts';
 import {boardName, passagesFor} from '../game/structure-board.ts';
 import {structureFixture} from '../game/structure-fixtures.ts';
 import type {StructurePlan} from '../game/structure-recipe.ts';
-import {AETHER} from '../game/creation.ts';
+import {DEFAULT_GUIDE} from '../game/creation.ts';
 import {DEFAULT_OPTIONS, type PlayerSpec, type RoomView, type Session} from '../game/types.ts';
 import {BudgetLedger, MemoryLedger} from './ai-ledger.ts';
 import {GameAI} from './ai-service.ts';
@@ -46,7 +46,7 @@ test('reviewed chapter recipes win over accepted, omitted and invalid optional p
   ...plan.chapters[0]!.rooms,
   {name:'The Cistern',description:'Water gleams.',entrance:'door' as const,terrain:'cavern' as const,parent:0,guarded:false},
  ]};
- const creation={narrator:AETHER,hero:{name:'Ari',heroClass:'ranger' as const,color:'#ef997c',personality:['Curious'],background:'A watchful traveler.'},
+ const creation={narrator:DEFAULT_GUIDE,hero:{name:'Ari',heroClass:'ranger' as const,color:'#ef997c',personality:['Curious'],background:'A watchful traveler.'},
   story:{title:'The Bell Above',synopsis:'Find the missing bell in the first chapter.',timeline:'After harvest',world:'Wickmarket',
    locations:['The market','The Well House','The dawn road'],biome:'woodland' as const,structures:[{chapter:1,recipe:required}]}};
  const opts={...options,seed:'quest-06cc5269',creation}, game=createGame(players,opts);

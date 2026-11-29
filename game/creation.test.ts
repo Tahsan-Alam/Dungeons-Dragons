@@ -1,21 +1,22 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {AETHER,creationFixture,parseCreationRequest,parseCreationResult,parseBlueprint,parseNarrator} from './creation.ts';
+import {DEFAULT_GUIDE,creationFixture,parseCreationRequest,parseCreationResult,parseBlueprint,parseNarrator} from './creation.ts';
 import type {CreationRequest} from './creation.ts';
 import {createGame,applyAction} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
 import {narrationFixture} from './campaign.ts';
 import {newReplay,appendReplay,reconstructReplay} from './replay.ts';
 
-const request:CreationRequest={action:'narrators',scope:'test-creator',requestId:'one',enabled:false,prompt:'A moonlit city of clockwork dragons. No spiders.',message:'A sarcastic archivist',traits:{personality:['Sarcastic'],speakingStyle:['Soft-spoken']},history:[]};
+const request:CreationRequest={action:'story',narrator:DEFAULT_GUIDE,scope:'test-creator',requestId:'one',enabled:false,prompt:'A moonlit city of clockwork dragons. No spiders.',message:'A sarcastic archivist',traits:{personality:['Sarcastic'],speakingStyle:['Soft-spoken']},history:[]};
 function blueprint(){
- const narrator=creationFixture(request).narrators![0];
+ const narrator=DEFAULT_GUIDE;
  const story=creationFixture({...request,action:'story',narrator}).story!;
  const hero=creationFixture({...request,action:'heroes',narrator,story}).heroes![0];
  return {narrator,story,hero};
 }
-test('generated setup yields three distinct narrator/hero choices and a validated playable blueprint',()=>{
- const narrators=creationFixture(request).narrators!;assert.equal(new Set(narrators.map(n=>n.name)).size,3);assert.equal(new Set(narrators.map(n=>n.model)).size,3);
+test('generated setup yields distinct hero choices and a validated playable blueprint',()=>{
+ const blueprintDraft=blueprint(),heroes=creationFixture({...request,action:'heroes',story:blueprintDraft.story}).heroes!;
+ assert.equal(new Set(heroes.map(hero=>hero.name)).size,3);
  const created=blueprint();assert.deepEqual(parseBlueprint(created),created);assert.match(created.story.synopsis,/No spiders/);
  assert.equal(parseBlueprint({...created,hero:{...created.hero,heroClass:'invincible',hp:999}}),null);
  assert.equal(parseBlueprint({...created,narrator:{...created.narrator,color:'url(evil)'}}),null);
@@ -36,15 +37,16 @@ test('creation input boundaries reject overlong conversation, unbounded historie
  assert.equal(parseCreationRequest({...request,action:'heroes'}),null);
  assert.equal(parseCreationRequest({...request,traits:{personality:['a','b','c','d']}}),null);
  assert.equal(parseCreationRequest({...request,action:'trait',category:'personality',value:'four very long words'}),null);
- const drafts=creationFixture(request);assert.equal(parseCreationResult({reply:drafts.reply,narrators:[drafts.narrators![0],drafts.narrators![0],drafts.narrators![0]]},request),null);
+ const hero=blueprint().hero;assert.equal(parseCreationResult({reply:'Drafts',heroes:[hero,hero,hero]},{...request,action:'heroes'}),null);
  assert.ok(parseCreationRequest({...request,traits:{personality:[]}}));
- const retained=parseCreationRequest({...request,narratorBrief:'A kind archivist',candidates:creationFixture(request).narrators,history:Array(6).fill({role:'player',text:'Keep the earlier qualities.'})});assert.equal(retained!.narratorBrief,'A kind archivist');assert.equal(retained!.candidates![1].name,'Tansy');
+ assert.equal(parseCreationRequest({...request,action:'narrators'}),null);
+ assert.equal(parseCreationRequest({...request,action:'guide',focus:'narrator',draftVersion:1}),null);
 });
 test('generated prose accepts paragraph breaks without relaxing markup or speech length boundaries',()=>{
- const sampleRequest={...request,action:'sample' as const,narrator:blueprint().narrator};
- assert.equal(parseCreationResult({reply:'A fresh\nsample.',sample:'Come closer.\n\nThe stars are listening.'},sampleRequest)!.sample,'Come closer. The stars are listening.');
- assert.equal(parseCreationResult({reply:'A fresh sample.',sample:'<script>hello</script>'},sampleRequest),null);
- assert.equal(parseCreationResult({reply:'A fresh sample.',sample:'x'.repeat(601)},sampleRequest),null);
+ const story={...blueprint().story,synopsis:'Come closer.\n\nThe stars are listening.'};
+ assert.equal(parseCreationResult({reply:'A fresh\ndraft.',story},request)!.story!.synopsis,'Come closer. The stars are listening.');
+ assert.equal(parseCreationResult({reply:'A fresh draft.',story:{...story,synopsis:'<script>hello</script>'}},request),null);
+ assert.equal(parseCreationResult({reply:'x'.repeat(401),story},request),null);
 });
 test('conversation accepts unfinished edits, while game start still requires a complete blueprint',()=>{
  const created=blueprint(),story={...created.story,title:'',synopsis:'A clockwork city.\nA missing mentor.'},hero={...created.hero,name:'',background:'',personality:[]};
@@ -73,7 +75,7 @@ test('guide can start with the story, asks focused questions and never applies i
 
 test('greetings and setup questions do not create or overwrite any draft in any focus',()=>{
  const current=blueprint();
- for(const focus of ['story','narrator','hero'] as const)for(const message of ['hi','Hello!','Hey Aether','Thank you','How does this work?','What should I do next?']){
+ for(const focus of ['story','hero'] as const)for(const message of ['hi','Hello!','Hey Guide','Thank you','How does this work?','What should I do next?']){
   const input:CreationRequest={...request,...current,action:'guide',focus,draftVersion:4,prompt:'A floating city',message};
   const before=structuredClone(input),result=creationFixture(input);
   assert.equal(result.guide!.proposal,null,`${focus}: ${message}`);assert.deepEqual(input,before);
@@ -81,9 +83,9 @@ test('greetings and setup questions do not create or overwrite any draft in any 
 });
 
 test('new narrator form and voice are bounded metadata, while legacy profiles still parse',()=>{
- assert.ok(parseNarrator(blueprint().narrator));assert.deepEqual(parseNarrator(AETHER),AETHER);
- for(const extra of [{avatar:{form:'arbitrary-model',accessory:'none'}},{avatar:{form:'cat',accessory:'glasses',url:'https://evil.test'}},{voice:'voice-arbitrary-id'},{hp:999}])assert.equal(parseNarrator({...AETHER,...extra}),null);
- const made=blueprint();made.narrator={...AETHER,name:'Nyx',avatar:{form:'cat',accessory:'glasses'},voice:'willow'};
+ assert.ok(parseNarrator(blueprint().narrator));assert.deepEqual(parseNarrator(DEFAULT_GUIDE),DEFAULT_GUIDE);
+ for(const extra of [{avatar:{form:'arbitrary-model',accessory:'none'}},{avatar:{form:'cat',accessory:'glasses',url:'https://evil.test'}},{voice:'voice-arbitrary-id'},{hp:999}])assert.equal(parseNarrator({...DEFAULT_GUIDE,...extra}),null);
+ const made=blueprint();made.narrator={...DEFAULT_GUIDE,name:'Nyx',avatar:{form:'cat',accessory:'glasses'},voice:'willow'};
  const game=createGame([{id:'you',name:made.hero.name,heroClass:made.hero.heroClass,color:made.hero.color,bot:false}],{...DEFAULT_OPTIONS,creation:made});
  assert.deepEqual(reconstructReplay(newReplay(game)).at(-1)!.options.creation!.narrator,made.narrator);
 });
@@ -117,52 +119,31 @@ test('chapter-specific structure requests become reviewed recipes independent of
  assert.deepEqual(direct?.story?.structures,reviewed.structures);
 });
 
-test('guided traits appear in proposals and built-in corrections are conservative',()=>{
- const start:CreationRequest={...request,action:'guide',focus:'narrator',draftVersion:3,message:'A sarcastic cat with glasses',traits:{speakingStyle:['Soft-spoken']},prompt:'',narrator:AETHER};
- const result=creationFixture(start),profile=result.guide!.proposal!.narrator!;
- assert.equal(profile.avatar!.form,'cat');assert.equal(profile.avatar!.accessory,'glasses');assert.equal(profile.name,'Nyx');assert.deepEqual(profile.personality,['Sarcastic']);assert.deepEqual(profile.speakingStyle,['Soft-spoken']);
- assert.ok(parseCreationResult({reply:result.reply,guide:result.guide},start));
- assert.equal(creationFixture({...start,message:'Please don’t make it a cat'}).guide!.proposal,null);
- const removed=creationFixture({...start,narrator:profile,message:'Remove the glasses',traits:{}}).guide!.proposal!.narrator!;
- assert.equal(removed.avatar!.accessory,'none');assert.equal(removed.avatar!.form,'cat');assert.equal(removed.name,'Nyx');assert.equal(removed.appearance.some(x=>/glasses/i.test(x)),false);
- assert.equal(AETHER.avatar!.accessory,'hood');assert.deepEqual(AETHER.appearance,['Starlight','Ethereal']);
-});
-
-test('existing narrator traits do not turn fixture help questions into replacement proposals',()=>{
- const current={...AETHER,name:'Nyx',avatar:{form:'cat' as const,accessory:'glasses' as const}};
- const start:CreationRequest={...request,action:'guide',focus:'narrator',draftVersion:3,narrator:current,prompt:'',traits:{personality:current.personality,speakingStyle:current.speakingStyle,appearance:current.appearance},message:'What should I do next?'};
- for(const message of ['What should I do next?','How does this work?','Help me understand my options.'])assert.equal(creationFixture({...start,message}).guide!.proposal,null);
- const created=creationFixture({...start,message:'Create a narrator from my choices.'}).guide!.proposal!.narrator!;
- assert.equal(created.name,'Nyx');assert.deepEqual(created.personality,current.personality);assert.equal(created.avatar!.form,'cat');
- const renamed=creationFixture({...start,message:'A narrator named Nimbus'}).guide!.proposal!.narrator!;
- assert.equal(renamed.name,'Nimbus');assert.deepEqual(renamed.personality,current.personality);
-});
-
 test('unfinished drafts can be discussed but never start a game, and typed names are trimmed on the way in',()=>{
  const made=blueprint();
  const unfinished={...made,narrator:{...made.narrator,name:'',persona:'',personality:[]}};
  assert.equal(parseBlueprint({narrator:unfinished.narrator,story:unfinished.story,hero:unfinished.hero}),null);
- assert.ok(parseCreationRequest({...request,action:'guide',focus:'narrator',draftVersion:6,narrator:unfinished.narrator}));
- const submitted=parseCreationRequest({...request,action:'guide',focus:'narrator',draftVersion:7,narrator:{...made.narrator,name:'Morrow '},story:{...made.story,synopsis:'First sentence.\n\nSecond sentence. '},hero:{...made.hero,name:'Mira '}})!;
+ assert.ok(parseCreationRequest({...request,action:'guide',focus:'hero',draftVersion:6,narrator:unfinished.narrator}));
+ const submitted=parseCreationRequest({...request,action:'guide',focus:'hero',draftVersion:7,narrator:{...made.narrator,name:'Morrow '},story:{...made.story,synopsis:'First sentence.\n\nSecond sentence. '},hero:{...made.hero,name:'Mira '}})!;
  assert.equal(submitted.narrator!.name,'Morrow');assert.equal(submitted.story!.synopsis,'First sentence. Second sentence.');
 });
 
 test('guide request and response validators reject missing versions, empty changes and injected rules',()=>{
- const guide:CreationRequest={...request,action:'guide',focus:'narrator',draftVersion:2};
+ const guide:CreationRequest={...request,action:'guide',focus:'story',draftVersion:2};
  assert.equal(parseCreationRequest({...guide,draftVersion:undefined}),null);assert.equal(parseCreationRequest({...guide,draftVersion:-1}),null);assert.equal(parseCreationRequest({...guide,draftVersion:2.5}),null);
  assert.equal(parseCreationRequest({...guide,focus:'inventory'}),null);
- const proposal={baseVersion:2,narrator:AETHER,story:null,hero:null};
+ const proposal={baseVersion:2,narrator:null,story:blueprint().story,hero:null};
  assert.ok(parseCreationResult({reply:'Shall we keep these traits?',guide:{proposal}},guide));
- for(const changes of [{baseVersion:1},{narrator:null},{hero:{...blueprint().hero,hp:999}},{execute:'start-game'}])assert.equal(parseCreationResult({reply:'Shall we keep these traits?',guide:{proposal:{...proposal,...changes}}},guide),null);
+ for(const changes of [{baseVersion:1},{narrator:DEFAULT_GUIDE},{story:null},{hero:{...blueprint().hero,hp:999}},{execute:'start-game'}])assert.equal(parseCreationResult({reply:'Shall we keep these traits?',guide:{proposal:{...proposal,...changes}}},guide),null);
  assert.ok(parseCreationResult({reply:'Which traits appeal to you?',guide:{proposal:null}},guide));
 });
 
-test('guide speaker is a complete confirmed profile separate from the editable narrator target',()=>{
- const guide:CreationRequest={...request,action:'guide',focus:'narrator',draftVersion:2,guideNarrator:AETHER,narrator:{...AETHER,name:'',personality:['Sarcastic'],avatar:{form:'cat',accessory:'glasses'}}};
+test('guide speaker is a complete confirmed profile',()=>{
+ const guide:CreationRequest={...request,action:'guide',focus:'story',draftVersion:2,guideNarrator:DEFAULT_GUIDE,narrator:{...DEFAULT_GUIDE,name:'',personality:['Sarcastic'],avatar:{form:'cat',accessory:'glasses'}}};
  const parsed=parseCreationRequest(guide)!;
- assert.deepEqual(parsed.guideNarrator,AETHER);assert.equal(parsed.narrator!.name,'');assert.equal(parsed.narrator!.avatar!.form,'cat');
- for(const changes of [{name:''},{voice:'arbitrary-provider-id'},{avatar:{form:'cat',accessory:'glasses',url:'https://evil.test'}},{hp:999}])assert.equal(parseCreationRequest({...guide,guideNarrator:{...AETHER,...changes}}),null);
- parsed.guideNarrator!.personality.push('Changed');assert.deepEqual(AETHER.personality,['Patient','Curious']);
+ assert.deepEqual(parsed.guideNarrator,DEFAULT_GUIDE);assert.equal(parsed.narrator!.name,'');assert.equal(parsed.narrator!.avatar!.form,'cat');
+ for(const changes of [{name:''},{voice:'arbitrary-provider-id'},{avatar:{form:'cat',accessory:'glasses',url:'https://evil.test'}},{hp:999}])assert.equal(parseCreationRequest({...guide,guideNarrator:{...DEFAULT_GUIDE,...changes}}),null);
+ parsed.guideNarrator!.personality.push('Changed');assert.deepEqual(DEFAULT_GUIDE.personality,['Patient','Curious']);
 });
 
 test('multiline conversation history remains usable on the next creation turn without relaxing boundaries',()=>{

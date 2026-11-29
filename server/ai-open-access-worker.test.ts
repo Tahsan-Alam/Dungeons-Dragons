@@ -4,8 +4,9 @@ import {build} from 'esbuild';
 import {Miniflare,createFetchMock} from 'miniflare';
 import {readFileSync} from 'node:fs';
 import {creationFixture} from '../game/creation.ts';
-import type {CreationRequest} from '../game/creation.ts';
-type RouteResult={passwordRequired:boolean;unlocked:boolean;code?:string;source?:string;narrators:unknown[]};
+import {nukvahProfile} from '../game/nukvah.ts';
+import type {CreationRequest,StoryBlueprint} from '../game/creation.ts';
+type RouteResult={passwordRequired:boolean;unlocked:boolean;code?:string;source?:string;story:StoryBlueprint};
 
 test('password-free creation reaches the provider; device opt-out, origin, voice and cache boundaries remain enforced',async()=>{
  const bundle=await build({stdin:{contents:`
@@ -14,9 +15,9 @@ test('password-free creation reaches the provider; device opt-out, origin, voice
   import {GET,POST} from './app/api/ai/access/route.ts';
   export default {fetch(request){const path=new URL(request.url).pathname;return path==='/api/ai/access'?(request.method==='GET'?GET(request):POST(request)):path==='/api/quest/live'?live(request):create(request)}};
  `,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
- const input:CreationRequest={action:'narrators',scope:'open-creator',requestId:'one',enabled:true,prompt:'A library at the edge of the stars.',message:'A soft-spoken wizard.',traits:{},history:[]};
+ const input:CreationRequest={action:'story',scope:'open-creator',requestId:'one',enabled:true,prompt:'A library at the edge of the stars.',message:'',narrator:nukvahProfile('steady'),traits:{},history:[]};
  const fixture=creationFixture(input),mock=createFetchMock();mock.disableNetConnect();
- mock.get('https://api.openai.com').intercept({path:'/v1/responses',method:'POST',headers:{authorization:'Bearer mock-open-key'}}).reply(200,JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({reply:'Three guides for a star library.',narrators:fixture.narrators})}]}],usage:{input_tokens:200,output_tokens:300}}));
+ mock.get('https://api.openai.com').intercept({path:'/v1/responses',method:'POST',headers:{authorization:'Bearer mock-open-key'}}).reply(200,JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({reply:'A realm among the stars.',story:fixture.story})}]}],usage:{input_tokens:200,output_tokens:300}}));
  const mf=new Miniflare({modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-05-15',fetchMock:mock,d1Databases:['DB'],bindings:{OPENAI_API_KEY:'mock-open-key',AI_MODE:'openai',AI_ENABLE_PAID:'I_ACCEPT_SMALL_API_CHARGES',AI_ENABLE_AUDIO:'I_ACCEPT_PAID_AUDIO',AI_ACCESS_PASSWORD_HASH:'unused-legacy-hash'}});
  try{
   const db=await mf.getD1Database('DB');
@@ -39,7 +40,7 @@ test('password-free creation reaches the provider; device opt-out, origin, voice
   assert.equal(await db.prepare('SELECT payload FROM ai_ledger').first(),null);
   const enable=await post('/api/ai/access',{action:'enable'},cookie),onCookie=enable.headers.get('set-cookie')!.split(';')[0];
   assert.equal((await enable.json() as RouteResult).unlocked,true);
-  const response=await post('/api/quest/create',input,onCookie);assert.equal(response.status,200);const result=await response.json() as RouteResult;assert.equal(result.source,'openai');assert.equal(result.narrators.length,3);
+  const response=await post('/api/quest/create',input,onCookie);assert.equal(response.status,200);const result=await response.json() as RouteResult;assert.equal(result.source,'openai');assert.equal(result.story.world,fixture.story!.world);
   assert.deepEqual(await(await post('/api/quest/create',input)).json(),result);
   const stored=await db.prepare('SELECT payload FROM ai_ledger').first<{payload:string}>();assert.ok(stored);
   const ledger=JSON.parse(stored.payload);

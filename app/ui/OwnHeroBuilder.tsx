@@ -24,7 +24,7 @@ export function ownHeroPreset(own:OwnHeroInput,profile:HeroProfile|null,painted?
     Draw them (class and colour) or paint them with AI (the class, which sets their gear and rules, and the player's description). */
 export default function OwnHeroBench({hero,own,setOwn}:{hero:HeroPreset;own:OwnHeroInput;setOwn:(own:OwnHeroInput)=>void}){
  const set=(patch:Partial<OwnHeroInput>)=>setOwn({...own,...patch});
- const access=useImageAccess(),painting=own.mode==='paint',paintings=own.paintings??[],painted=usePaintedFigure(ownPortrait(own),'hero'),waiting=painting&&!painted;
+ const access=useImageAccess(),painting=own.mode==='paint',paintings=own.paintings??[],painted=usePaintedFigure(ownPortrait(own)),waiting=painting&&!painted;
  return <div className="qs-bench" style={{['--own-colour' as string]:own.color}}>
   <section className="qs-bench-stage hero" aria-label={`${hero.name}, ${hero.className}`}>
    <img className="qs-bench-scene" src="/art/scenes/hero-stage.svg" alt=""/>
@@ -41,7 +41,7 @@ export default function OwnHeroBench({hero,own,setOwn}:{hero:HeroPreset;own:OwnH
      <Portrait art={customHeroArt({name:hero.name,heroClass:c,color:own.color})} face={CUSTOM_FACE} ratio={HERO_ART_RATIO} width={46} height={46} scale={1.9}/><span>{ownHeroClassName(c)}</span></button>)}</div>
     <p className="qs-own-class-note">{CLASS_INFO[own.heroClass].description} · {CLASS_INFO[own.heroClass].ability}</p>
    </fieldset>
-   {painting?<PaintPanel kind="hero" extra={{heroClass:own.heroClass}} paintings={paintings} portrait={own.portrait} available={!!access} perDay={access?.imagesPerDay}
+   {painting?<PaintPanel heroClass={own.heroClass} paintings={paintings} portrait={own.portrait} available={!!access} perDay={access?.imagesPerDay}
      onPainted={id=>set({portrait:id,paintings:addPainting(paintings,id)})} onChoose={portrait=>set({portrait})}
      placeholder={`For example: a young ${ownHeroClassName(own.heroClass).toLowerCase()} with freckles, braided red hair and a fox-fur collar`}/>
    :<fieldset className="qs-own-set"><legend className="realm-eyebrow">Their colour</legend>

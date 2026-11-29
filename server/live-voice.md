@@ -14,13 +14,11 @@ silence frame every 100 ms when the browser is not supplying microphone frames;
 GPT-Live needs an advancing input timeline even for one short spoken comment.
 This is the Live protocol, not the older Realtime `response.create` protocol.
 
-Aether always requests the built-in `vesper` voice and a composed British,
-mythic delivery. A selected narrator requests its validated built-in voice and
-delivery traits. Identity is stable across sessions; exact acoustic delivery and
-accent adherence remain model behavior, not a deterministic voice synthesis
-guarantee. A confirmed name, voice, or delivery change closes the old connection.
-The player explicitly reconnects with the new voice. The app can return to
-Aether without replacing the saved narrator.
+Nukvah’s selected personality sets the preset voice and delivery for new worlds.
+The generic guide used by legacy requests uses `vesper` and a composed British
+cadence. Exact delivery and accent depend on the model. A confirmed name, voice,
+or delivery change closes the old connection. The player explicitly reconnects
+with the new voice.
 
 The hook starts muted. Enabling the speaker allows a short comment using the
 same Live voice; unmuting the mic opens a conversation after browser microphone

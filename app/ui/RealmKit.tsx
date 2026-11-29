@@ -36,8 +36,8 @@ export function Check({size=10}:{size?:number}){
 export const Diamond=()=><span className="realm-diamond" aria-hidden="true"/>;
 export const CheckBadge=()=><span className="realm-check" aria-hidden="true"><Check/></span>;
 
-export const QUEST_STEPS=['Game Master','Tale','Hero','Set Out'] as const;
-/** Game Master → Tale → Hero → Set Out, always at the top right of quest setup. */
+export const QUEST_STEPS=['Personality','World','Hero','Set Out'] as const;
+/** Personality → World → Hero → Set Out, always at the top right of quest setup. */
 export function QuestSteps({current,className=''}:{current:number;className?:string}){
  return <ol className={`realm-steps ${className}`} aria-label="Quest steps">
   {QUEST_STEPS.map((step,i)=><li key={step} className={i<current?'done':i===current?'current':''} aria-current={i===current?'step':undefined}>

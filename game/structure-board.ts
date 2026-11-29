@@ -53,6 +53,7 @@ export function boardBiome(game: GameState): Biome {
 export function chapterStructureRecipe(game: GameState): StructureRecipe | null {
   const required = game.options.creation?.story.structures?.find(item => item.chapter === game.scene + 1);
   if (required) return required.recipe;
+  if (game.options.creation?.story.allowOptionalStructures === false) return null;
   const plan = game.structure?.plan;
   return plan ? plan.chapters[game.scene] ?? null : structureFixture(game.options.seed, game.options.biome, game.scene);
 }

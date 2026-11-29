@@ -1,3 +1,4 @@
+import type {RealmEnemyArt} from './realm-encounters.ts';
 import type {StoryState,StoryRecord} from './campaign.ts';
 import type {AdventureBlueprint} from './creation.ts';
 import type {StructureBoard} from './structure-board.ts';
@@ -35,11 +36,12 @@ export interface Actor { id: string; playerId?: string; name: string; heroClass:
   /** The Keeper's announced signature attack, resolved on its next turn exactly as stored. */ plan?: KeeperPlan;
   /** True after a signature attack resolves: the next turn is an ordinary one. */ keeperRest?: boolean;
   /** A Keeper whose pounce missed is open to attack (−3 Armor Class) until its next turn. */ exposed?: boolean;
+  /** Curated enemy art for a creature named in a reviewed realm. */ realmArt?: RealmEnemyArt;
   /** The painted portrait the player chose for their own hero (a server id). Presentation only; no rule reads it. */ portrait?: string; }
 /** `bonus` and `ac` describe the roll for display (roll + bonus against AC); events recorded before they existed lack them. */
 export interface AttackResult { targetId: string; action: 'attack' | 'ability'; hit: boolean; critical: boolean; damage: number; bonus?: number; ac?: number; }
 export interface GameEvent { id: number; kind: 'story' | 'action' | 'roll' | 'system'; text: string; actorId?: string; roll?: number; attack?: AttackResult; }
-export interface GameState { structure?:StructureBoard; story?:StoryState; schemaVersion: 1; /** Narration edition (game/lore.ts); absent on saves made before it. */ lore?: number; options: GameOptions; rng: number; status: 'playing' | 'victory' | 'defeat'; width: number; height: number; tiles: Tile[]; actors: Actor[]; activeActorId: string; turnOrder: string[]; round: number; scene: number; sceneName: string; objective: string; relics: number; exit: {x:number;y:number}; chest: {x:number;y:number;opened:boolean}; events: GameEvent[]; eventSequence: number; }
+export interface GameState { /** Last chapter whose authored event has fired (0-based). */ realmEventScene?:number; structure?:StructureBoard; story?:StoryState; schemaVersion: 1; /** Narration edition (game/lore.ts); absent on saves made before it. */ lore?: number; options: GameOptions; rng: number; status: 'playing' | 'victory' | 'defeat'; width: number; height: number; tiles: Tile[]; actors: Actor[]; activeActorId: string; turnOrder: string[]; round: number; scene: number; sceneName: string; objective: string; relics: number; exit: {x:number;y:number}; chest: {x:number;y:number;opened:boolean}; events: GameEvent[]; eventSequence: number; }
 export type GameAction = { type: 'passage'; passageId: number } | { type: 'move'; x: number; y: number } | { type: 'attack' | 'ability'; targetId: string } | { type: 'guard' | 'potion' | 'end' | 'interact' | 'advance' };
 /** `heroId` names the roster hero (game/presets.ts) the player chose, when they chose one. */
 export interface RoomPlayer extends PlayerSpec { ready: boolean; lastSeen: number; heroId?: string; }

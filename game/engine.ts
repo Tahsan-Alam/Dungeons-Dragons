@@ -3,7 +3,9 @@ import {LORE_EDITION,builtInTale,chapterPlace,loreOpening,placeName} from './lor
 import {applySetPiece,isRefuge,setPieceFor} from './set-pieces.ts';
 import { ADVENTURE_CHAPTERS, SUPPORT_ABILITY } from './types.ts';
 import {campaignFixture,installCampaign,rememberChapter,storyGoal} from './campaign.ts';
-import {parseBlueprint} from './creation.ts';
+import {parseBlueprint, lastPlannedChapter} from './creation.ts';
+import {realmChapter} from './realm-encounters.ts';
+import {nukvahDisposition,nukvahPolicy} from './nukvah.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
 import {hash, random} from './seed.ts';
@@ -116,7 +118,7 @@ function makeMap(game: GameState) {
   sealPockets(game, biome, { x: 2, y: 7 });
 }
 
-function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, stats: Pick<Actor, 'hp' | 'ac' | 'speed' | 'heroClass' | 'color' | 'keeper'>): Actor {
+function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, stats: Pick<Actor, 'hp' | 'ac' | 'speed' | 'heroClass' | 'color' | 'keeper' | 'realmArt'>): Actor {
   return {id, name, ...position, ...stats, maxHp: stats.hp, movement: stats.speed, enemy: true, bot: true,
     actionUsed: false, guarding: false, potions: 0, abilityUses: 0, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false};
 }
@@ -128,19 +130,21 @@ export function chapterName({options, lore}: Pick<GameState, 'options' | 'lore'>
 
 function setupScene(game: GameState) {
   makeMap(game);
+  const policy = nukvahPolicy(game.options.creation?.narrator);
   game.sceneName = chapterName(game, game.scene);
   game.objective = 'Defeat the guardians, collect the lantern shard, then reach the gateway.';
   const heroes = game.actors.filter(a => !a.enemy);
   const spawn = [{ x: 3, y: 7 }, { x: 2, y: 6 }, { x: 2, y: 8 }, { x: 3, y: 5 }, { x: 3, y: 9 }, { x: 2, y: 4 }, { x: 2, y: 10 }, { x: 4, y: 6 }, { x: 4, y: 8 }, { x: 4, y: 4 }];
   heroes.forEach((a, i) => {
     a.x = spawn[i].x; a.y = spawn[i].y;
-    a.hp = Math.min(a.maxHp, Math.max(Math.ceil(a.maxHp / 2), a.hp + Math.ceil(a.maxHp * 0.35)));
+    a.hp = Math.min(a.maxHp, Math.max(Math.ceil(a.maxHp / 2), a.hp + Math.ceil(a.maxHp * (policy?.recovery ?? 0.35))));
     a.defeated = false; a.deathFailures = 0; a.deathSuccesses = 0; a.guarding = false;
-    a.potions = Math.max(2, a.potions); a.abilityUses = 2;
+    a.potions = Math.max(policy?.minimumPotions ?? 2, a.potions); a.abilityUses = 2;
   });
   game.actors = heroes;
   const final=game.scene>=storyGoal(game)-1;
-  const count = Math.min(8, Math.max(2, Math.ceil(heroes.length * 0.75) + (final ? 1 : 0)));
+  const requested = realmChapter(game)?.enemies ?? [];
+  const count = Math.min(8, Math.max(2, requested.length + Number(final), Math.ceil(heroes.length * 0.75) + Number(final)));
   const enemySpawn = [{ x: 14, y: 7 }, { x: 15, y: 5 }, { x: 15, y: 9 }, { x: 17, y: 6 }, { x: 17, y: 8 }, { x: 14, y: 4 }, { x: 14, y: 10 }, { x: 16, y: 11 }];
   // A custom tale (from the boss-pool edition) draws its boss from the landscape's pool and each chapter's enemies
   // from the wider group, both by seed. Built-in tales and older games keep their fixed guardians.
@@ -153,11 +157,12 @@ function setupScene(game: GameState) {
   for (let i = 0; i < count; i++) {
     const boss = final && i === count - 1, keeper = boss ? keeperKind : undefined, profile = keeper && KEEPER_PROFILE[keeper];
     const hp = (game.options.rules === 'simple' ? 9 : 12) + game.scene * 3 + (keeper ? KEEPER_HP_BONUS : boss ? 8 : 0);
-    const heroClass: HeroClass = i % 3 === 1 ? 'ranger' : 'knight';
-    const ac = (game.options.rules === 'simple' ? 10 : 12) + (keeper ? KEEPER_AC_BONUS : 0), speed = profile ? profile.speed : 4;
+    const enemy = !boss && requested.length ? requested[i % requested.length] : undefined;
+    const heroClass: HeroClass = (enemy ? enemy.role === 'ranged' : i % 3 === 1) ? 'ranger' : 'knight';
+    const ac = (game.options.rules === 'simple' ? 10 : 12) + (keeper ? KEEPER_AC_BONUS : 0), speed = (profile ? profile.speed : 4) + (policy?.enemySpeed ?? 0);
     const start = keeper && piece?.keeper ? piece.keeper : enemySpawn[i];
-    const name = keeper ? keeperName(keeper, game.options.creation?.story.world) : boss ? 'The Hollow Keeper' : `${roster[i % 4]} ${i + 1}`;
-    game.actors.push(makeEnemy(`enemy-${game.scene}-${i}`, name, start, {hp, ac, speed, heroClass, color: boss ? '#ab769d' : '#9ead7e', ...(keeper ? {keeper} : {})}));
+    const name = keeper ? keeperName(keeper, game.options.creation?.story.world) : boss ? 'The Hollow Keeper' : `${enemy?.name ?? roster[i % 4]} ${i + 1}`;
+    game.actors.push(makeEnemy(`enemy-${game.scene}-${i}`, name, start, {hp, ac, speed, heroClass, color: boss ? '#ab769d' : '#9ead7e', ...(keeper ? {keeper} : {}), ...(enemy ? {realmArt: enemy.art} : {})}));
   }
   for (const a of game.actors) a.initiative = die(game, 20) + (a.heroClass === 'ranger' ? 3 : 1);
   // The streamlined mode lets the party act first, avoiding a confusing opening barrage.
@@ -183,9 +188,11 @@ function setupScene(game: GameState) {
     ],
   };
   const standard=!game.options.duration||game.options.duration==='standard';
-  const opening=loreOpening(game,standard,final,storyGoal(game))??(standard?openings[game.options.narrator][game.scene]:`${game.sceneName}. ${game.relics} of ${storyGoal(game)} lantern shards recovered. ${final?'The final shard is here. Face the Hollow Keeper and bring the lantern home.':'Defeat the guardians, recover this shard, and follow its light onward.'}`);
+  const opening=policy?`${game.sceneName}. ${policy.opening}`:loreOpening(game,standard,final,storyGoal(game))??(standard?openings[game.options.narrator][game.scene]:`${game.sceneName}. ${game.relics} of ${storyGoal(game)} lantern shards recovered. ${final?'The final shard is here. Face the Hollow Keeper and bring the lantern home.':'Defeat the guardians, recover this shard, and follow its light onward.'}`);
   if (game.structure) installChapterStructure(game, chapterStructureRecipe(game));
-  event(game, 'story', bossWords(game, opening));
+  const forthcoming = realmChapter(game)?.event;
+  const warning = forthcoming ? ` ${forthcoming.name} is ahead. ${forthcoming.kind === 'hazard' ? 'Guard to weather its impact.' : 'Watch for it as the chapter unfolds.'}` : '';
+  event(game, 'story', bossWords(game, opening)+warning);
   if (game.options.rules === 'classic') event(game, 'system', 'Initiative rolled. Each turn: move up to your speed, take one action, then end your turn.');
 }
 
@@ -203,18 +210,19 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
   if(options.duration!==undefined&&!['short','standard','long'].includes(options.duration))throw new Error('Choose a supported adventure length.');
   if(options.aiEnabled!==undefined&&typeof options.aiEnabled!=='boolean')throw new Error('Choose whether to use AI.');
   if(options.creation&&(!parseBlueprint(options.creation)||players[0].name!==options.creation.hero.name||players[0].heroClass!==options.creation.hero.heroClass))throw new Error('Review the selected story and character.');
-  if(options.creation?.story.structures?.some(item=>item.chapter>ADVENTURE_CHAPTERS[options.duration??'standard']))throw new Error('Choose a length that includes every requested structure chapter.');
+  if(lastPlannedChapter(options.creation?.story)>ADVENTURE_CHAPTERS[options.duration??'standard'])throw new Error('Choose a length that includes every requested chapter.');
   const game: GameState = { schemaVersion: 1, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
     tiles: [], actors: [], activeActorId: '', turnOrder: [], round: 1, scene: 0, sceneName: '', objective: '', relics: 0,
     exit: { x: 18, y: 7 }, chest: { x: 10, y: 7, opened: false }, events: [], eventSequence: 0 };
   // The player's own hero (always the first player) keeps the painted portrait they chose, if any.
   const portrait = options.creation?.hero.portrait;
+  const startingPotions = nukvahPolicy(options.creation?.narrator)?.minimumPotions ?? 2;
   for (const p of players) {
     if (!Object.hasOwn(CLASS, p.heroClass) || typeof p.name !== 'string' || !p.name.trim()) throw new Error('Each hero needs a name and a supported class.');
     const stats = CLASS[p.heroClass];
     game.actors.push({ id: `hero-${p.id}`, playerId: p.id, name: p.name.trim().slice(0, 24), heroClass: p.heroClass, color: p.color,
       enemy: false, bot: p.bot, x: 0, y: 0, hp: stats.hp, maxHp: stats.hp, ac: stats.ac, speed: stats.speed, movement: stats.speed,
-      actionUsed: false, guarding: false, potions: 2, abilityUses: 2, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false,
+      actionUsed: false, guarding: false, potions: startingPotions, abilityUses: 2, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false,
       ...(portrait && p === players[0] ? { portrait } : {}) });
   }
   setupScene(game);
@@ -291,6 +299,25 @@ function beginTurn(game: GameState, actor: Actor) {
   }
 }
 
+function playRealmEvent(game: GameState, roundBoundary: boolean) {
+  const chapterEvent = realmChapter(game)?.event;
+  const disposition = nukvahDisposition(game.options.creation?.narrator);
+  const policy = nukvahPolicy(game.options.creation?.narrator);
+  if (!chapterEvent || !policy || game.realmEventScene === game.scene || currentRoom(game)) return;
+  const due = disposition === 'mischievous' ? 2 + hash(`${game.options.seed}|event|${game.scene}`) % 3 : policy.eventRound;
+  if (roundBoundary && (game.round < due || isEncounterClear(game))) return;
+  game.realmEventScene = game.scene;
+  event(game, 'story', `${chapterEvent.name}. ${chapterEvent.description}`);
+  if (chapterEvent.kind === 'omen') return;
+  for (const hero of game.actors.filter(actor => !actor.enemy && actor.hp > 0 && !actor.defeated)) {
+    const before = hero.hp;
+    if (chapterEvent.kind === 'relief') hero.hp = Math.min(hero.maxHp, hero.hp + (disposition === 'compassionate' ? 4 : 2));
+    else if (!hero.guarding) hero.hp = Math.max(1, hero.hp - (disposition === 'severe' ? 3 : disposition === 'compassionate' ? 1 : 2));
+    const change = hero.hp - before;
+    if (change) event(game, 'action', `${hero.name} ${change > 0 ? 'recovers' : 'loses'} ${Math.abs(change)} HP.`, hero.id);
+  }
+}
+
 function nextTurn(game: GameState) {
   evaluate(game);
   if (game.status !== 'playing') return;
@@ -298,7 +325,7 @@ function nextTurn(game: GameState) {
   // A full pass can include downed heroes, who receive their death saves then skip.
   for (let i = 0; i <= game.turnOrder.length; i++) {
     index = (index + 1) % game.turnOrder.length;
-    if (index === 0) game.round++;
+    if (index === 0) {game.round++;playRealmEvent(game, true);}
     const actor = game.actors.find(a => a.id === game.turnOrder[index]);
     if (!actor || actor.defeated || (actor.enemy && actor.hp <= 0)) continue;
     game.activeActorId = actor.id;
@@ -324,8 +351,11 @@ function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, 
   if (guardian) { event(game, 'action', `${guardian.name} steps in front of ${target.name} and takes the blow.`, guardian.id); target = guardian; }
   const inspired = !!actor.inspired;
   if (inspired) { actor.inspired = false; event(game, 'action', `${actor.name} attacks with inspiration (advantage).`, actor.id); }
+  const lucky = !actor.enemy && nukvahDisposition(game.options.creation?.narrator) === 'mischievous'
+    && hash(`${game.options.seed}|luck|${actor.id}|${game.eventSequence}`) % 6 === 0;
+  if (lucky) event(game, 'action', `A lucky break gives ${actor.name} advantage on this strike.`, actor.id);
   const first = die(game, 20);
-  const advantage = (ability && actor.heroClass === 'ranger') || inspired || !!extra.advantage;
+  const advantage = (ability && actor.heroClass === 'ranger') || inspired || !!extra.advantage || lucky;
   const disadvantage = target.guarding;
   const second = advantage !== disadvantage ? die(game, 20) : first;
   const roll = advantage && !disadvantage ? Math.max(first, second) : disadvantage && !advantage ? Math.min(first, second) : first;
@@ -341,6 +371,7 @@ function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, 
   }
   const damageDie = actor.keeper ? KEEPER_STRIKE.die : actor.enemy ? 4 : stats.die;
   let damage = die(game, damageDie) + (actor.keeper ? KEEPER_STRIKE.plus : actor.enemy ? 1 : 3);
+  if (actor.enemy) damage += nukvahPolicy(game.options.creation?.narrator)?.enemyDamage ?? 0;
   if (roll === 20) damage += die(game, damageDie);
   if (extra.extraDie) damage += die(game, damageDie);
   const sneak = ability && actor.heroClass === 'rogue' && flanked(game, actor, target);
@@ -409,7 +440,7 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     if (room?.guarded && !game.structure!.clearedRooms.includes(game.structure!.room)) {
       const hp = (game.options.rules === 'simple' ? 8 : 10) + game.scene * 2;
       const guardian = makeEnemy(`guardian-${game.scene}-${game.structure!.room}`, ENEMIES[game.options.biome][0], {x: 14, y: 7},
-        {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4, heroClass: 'knight', color: '#9ead7e'});
+        {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4 + (nukvahPolicy(game.options.creation?.narrator)?.enemySpeed ?? 0), heroClass: 'knight', color: '#9ead7e'});
       game.actors.push(guardian);
       game.turnOrder.push(guardian.id);
       game.objective = 'Defeat the room’s guardian to use its passages.';
@@ -422,9 +453,11 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     if (!isEncounterClear(game)) throw new Error('Defeat the guardians before opening the shard chest.');
     if (game.chest.opened) throw new Error('The shard is collected. Head to the gateway.');
     if (!getQuestAction(game, actor)?.available) throw new Error('Move next to the chest first.');
+    playRealmEvent(game, false);
     game.chest.opened = true; game.relics++;
-    for (const a of game.actors.filter(a => !a.enemy)) a.potions = Math.min(3, a.potions + 1);
-    event(game, 'story', `${actor.name} lifts a lantern shard from the chest. ${game.relics} of ${storyGoal(game)} recovered! The gateway flickers awake, and everyone finds a fresh potion.`, actor.id);
+    const supplies = nukvahDisposition(game.options.creation?.narrator) !== 'severe';
+    if (supplies) for (const a of game.actors.filter(a => !a.enemy)) a.potions = Math.min(3, a.potions + 1);
+    event(game, 'story', `${actor.name} lifts a lantern shard from the chest. ${game.relics} of ${storyGoal(game)} recovered! The gateway flickers awake${supplies ? ', and everyone finds a fresh potion.' : '.'}`, actor.id);
     game.objective = 'Bring the lantern shard to the glowing gateway.';
   } else if (action.type === 'advance') {
     if (currentRoom(game)) throw new Error('Return to the chapter to use its gateway.');
@@ -441,7 +474,8 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
       if(!endingEarly&&game.story?.campaign.resolution)event(game,'story',game.story.campaign.resolution);
     } else {
       game.scene++;
-      event(game, 'system', 'The party takes a breather: some health restored, powers refreshed, and at least two potions each.');
+      const minimum = nukvahPolicy(game.options.creation?.narrator)?.minimumPotions ?? 2;
+      event(game, 'system', `The party takes a breather: some health restored, powers refreshed, and at least ${minimum === 1 ? 'one potion' : minimum === 3 ? 'three potions' : 'two potions'} each.`);
       setupScene(game);
     }
   } else if (action.type === 'end') {

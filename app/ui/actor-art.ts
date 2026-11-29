@@ -32,12 +32,13 @@ function keeperPose(actor:KeeperArtActor,biome:Biome):EnemyArtKey{
  if(actor.defeated&&art.yielded)return art.yielded;
  return actor.plan?art.attack:actor.keeperRest&&art.release?art.release:art.rest;
 }
-type KeeperArtActor=Pick<Actor,'name'>&Partial<Pick<Actor,'keeper'|'plan'|'defeated'|'keeperRest'>>;
+type KeeperArtActor=Pick<Actor,'name'>&Partial<Pick<Actor,'keeper'|'plan'|'defeated'|'keeperRest'|'realmArt'>>;
 
 /** "Bramble imp 2" → bramble-imp. Unknown names fall back to the generic token. Keepers use their own paintings;
     saves from before the named Keepers match the untitled Keeper by name. */
 export function enemyArtKey(actor:KeeperArtActor,biome:Biome):EnemyArtKey|undefined{
  if(actor.keeper)return keeperPose(actor,biome);
+ if(actor.realmArt&&Object.hasOwn(ENEMY_ART,actor.realmArt))return actor.realmArt;
  if(actor.name===KEEPER_NAME)return KEEPER_BY_BIOME[biome];
  const key=actor.name.replace(/\s+\d+$/,'').trim().toLowerCase().replace(/\s+/g,'-');
  return Object.hasOwn(ENEMY_ART,key)?key as EnemyArtKey:undefined;
@@ -56,7 +57,7 @@ export const heroAnchor=(hero:HeroPreset)=>hero.id==='mira'?.58:.5;
 export interface HeroDrawing {art:string;face:FaceCentre;anchor:number;preset?:HeroPreset}
 export function heroDrawing(actor:Pick<Actor,'name'|'heroClass'|'color'>&{portrait?:string}):HeroDrawing{
  // A painted portrait the player chose comes first, once the browser has cut it out; the drawing stands in meanwhile.
- const painted=actor.portrait?paintedFigure(actor.portrait,'hero'):undefined;
+ const painted=actor.portrait?paintedFigure(actor.portrait):undefined;
  if(painted)return {art:painted.art,face:painted.face,anchor:.5};
  const preset=heroArtFor(actor);
  return preset?{art:preset.art,face:preset.face,anchor:heroAnchor(preset),preset}:{art:customHeroArt(actor),face:CUSTOM_FACE,anchor:.5};

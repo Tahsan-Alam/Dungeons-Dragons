@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {emptyLiveTranscript,liveTranscriptReducer,TRANSCRIPT_CHARACTERS,TRANSCRIPT_LINES} from './live-transcript.ts';
 import type {LiveTranscriptState,TranscriptLine} from './live-transcript.ts';
 
-const delta=(state:LiveTranscriptState,text:string,role:TranscriptLine['role']='assistant',name=role==='user'?'You':'Aether')=>liveTranscriptReducer(state,{type:'delta',role,name,text});
+const delta=(state:LiveTranscriptState,text:string,role:TranscriptLine['role']='assistant',name=role==='user'?'You':'Guide')=>liveTranscriptReducer(state,{type:'delta',role,name,text});
 
 test('streamed deltas append verbatim to one stable caption, including whitespace',()=>{
  let state=delta(emptyLiveTranscript(),'A world');const id=state.lines[0].id;
@@ -17,9 +17,9 @@ test('an interruption closes the narrator turn and preserves user corrections in
  let state=delta(emptyLiveTranscript(),'The dragon lives in');
  state=delta(state,'Actually, a fox.','user');state=delta(state,'A fox it is.');
  assert.deepEqual(state.lines.map(({name,text,complete})=>({name,text,complete})),[
-  {name:'Aether',text:'The dragon lives in',complete:true},
+  {name:'Guide',text:'The dragon lives in',complete:true},
   {name:'You',text:'Actually, a fox.',complete:true},
-  {name:'Aether',text:'A fox it is.',complete:false},
+  {name:'Guide',text:'A fox it is.',complete:false},
  ]);
 });
 
@@ -28,7 +28,7 @@ test('ending/muting/replacing a session retains received text and separates the 
  state=liveTranscriptReducer(state,{type:'finish'});
  assert.equal(liveTranscriptReducer(state,{type:'finish'}),state);
  state=delta(state,'Let us begin.');state=delta(state,' Welcome.','assistant','Nyx');
- assert.deepEqual(state.lines.map(line=>[line.name,line.text]),[['Aether','Ready when you are.'],['Aether','Let us begin.'],['Nyx',' Welcome.']]);
+ assert.deepEqual(state.lines.map(line=>[line.name,line.text]),[['Guide','Ready when you are.'],['Guide','Let us begin.'],['Nyx',' Welcome.']]);
  assert.equal(state.lines[1].complete,true);
 });
 
