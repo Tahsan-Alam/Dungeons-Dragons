@@ -7,6 +7,7 @@ import type {GameOptions,GameState,PlayerSpec} from '../game/types.ts';
 import {AETHER,creationFixture,creationSchema,parseCreationResult} from '../game/creation.ts';
 import type {CreationRequest,CreationResult} from '../game/creation.ts';
 import {chapterName} from '../game/engine.ts';
+import {boardName} from '../game/structure-board.ts';
 import {structureFixture} from '../game/structure-fixtures.ts';
 import {MAX_STRUCTURE_ROOMS,PASSAGE_KINDS,ROOM_TERRAINS,parseStructurePlan,type StructurePlan} from '../game/structure-recipe.ts';
 export interface AIConfig {mode?:string;enabled?:string;key?:string;audio?:string;planner?:string;}
@@ -110,7 +111,7 @@ export class GameAI {
   const saved=game.story?.narrations.find(n=>n.eventId===game.eventSequence);if(saved)return saved;
   const fallback=narrationFixture(game);
   if(game.options.aiEnabled===false)return fallback;
-  return this.generate(scope,String(game.eventSequence),'narrate',{eventId:game.eventSequence,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,scene:game.sceneName,chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,objective:game.objective,events:game.events.slice(-6),memories:game.story?.memories,direction:game.story?.direction,persona:game.options.creation?.narrator,narrator:game.options.narrator,preferences:game.options.narratorPrompt},narrationSchema,fallback,value=>{
+  return this.generate(scope,String(game.eventSequence),'narrate',{eventId:game.eventSequence,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,scene:boardName(game),chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,objective:game.objective,events:game.events.slice(-6),memories:game.story?.memories,direction:game.story?.direction,persona:game.options.creation?.narrator,narrator:game.options.narrator,preferences:game.options.narratorPrompt},narrationSchema,fallback,value=>{
    const v=value as {eventId:number;caption:string};
    return v&&Object.keys(v).length===2&&v.eventId===game.eventSequence&&typeof v.caption==='string'&&v.caption.trim()&&v.caption.length<=800&&!/[<>\u0000-\u001f]/.test(v.caption)?{...v,source:'openai'}:null;
   });
@@ -127,7 +128,7 @@ export class GameAI {
   const fallback={reply:guidanceFixture(game,text,playerId),source:'fixture' as const};
   if(game.options.aiEnabled===false)return fallback;
   const event=await digest(`${game.eventSequence}:${playerId}:${text}`);
-  return this.generate(scope,event,'guide',{persona:game.options.creation?.narrator,question:text.slice(0,400),rulesGuidance:fallback.reply,objective:game.objective,chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,memories:game.story?.memories,direction:game.story?.direction,events:game.events.slice(-4)},guidanceSchema,fallback as {reply:string;source:'fixture'|'openai'},value=>{
+  return this.generate(scope,event,'guide',{persona:game.options.creation?.narrator,question:text.slice(0,400),rulesGuidance:fallback.reply,scene:boardName(game),objective:game.objective,chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,memories:game.story?.memories,direction:game.story?.direction,events:game.events.slice(-4)},guidanceSchema,fallback as {reply:string;source:'fixture'|'openai'},value=>{
    const v=value as {reply:string};
    return v&&Object.keys(v).length===1&&typeof v.reply==='string'&&v.reply.trim().length>0&&v.reply.length<=600&&!/[<>\u0000-\u001f]/.test(v.reply)?{reply:v.reply,source:'openai'}:null;
   });

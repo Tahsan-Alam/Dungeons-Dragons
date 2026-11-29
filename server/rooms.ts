@@ -11,6 +11,8 @@ import type { RoomStore, StoredRoom } from './room-store.ts';
 import {cleanPrompt,installCampaign,acceptNarration,narrationFixture,applyStoryDirection,guidanceFixture} from '../game/campaign.ts';
 import {legalChoices,fixtureChoice} from '../game/legal-actions.ts';
 import type {GameAI} from './ai-service.ts';
+import {installChapterStructure} from '../game/structure-board.ts';
+import {MAX_STRUCTURE_ROOMS} from '../game/structure-recipe.ts';
 
 export const ROOM_CAPACITY = 10;
 export const ROOM_LIFETIME = 30 * 24 * 60 * 60 * 1000;
@@ -85,6 +87,10 @@ function validateAction(input: unknown): GameAction {
   if (a.type === 'attack' || a.type === 'ability') {
     if (typeof a.targetId !== 'string' || a.targetId.length > 100) return reject('Choose a valid target.');
     return {type:a.type,targetId:a.targetId};
+  }
+  if (a.type === 'passage') {
+    if (typeof a.passageId !== 'number' || !Number.isInteger(a.passageId) || a.passageId < -1 || a.passageId >= MAX_STRUCTURE_ROOMS) return reject('Choose a valid passage.');
+    return {type:'passage',passageId:a.passageId};
   }
   if (['guard','potion','end','interact','advance'].includes(String(a.type))) return {type:a.type} as GameAction;
   return reject('That action is not supported.');
@@ -259,6 +265,11 @@ export class RoomService {
           if(room.players.some(p=>!p.ready && !p.bot)) return reject('Wait for everyone to be ready.',409,'NOT_READY');
           room.game=createGame(room.players,room.options);
           if(this.ai)room.game=installCampaign(room.game,await this.ai.plan(code,room.options,room.players));
+          if(this.ai&&room.game.structure&&room.options.aiEnabled===true){
+            const plan=await this.ai.planStructures(code,room.game);
+            room.game.structure.plan=plan;
+            installChapterStructure(room.game,plan.chapters[0]);
+          }
           room.replay=newReplay(room.game);room.game=runBots(room.game);break;
         case 'action':
           if(!room.game) return reject('Start the adventure first.',409,'NOT_STARTED');

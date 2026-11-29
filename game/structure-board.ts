@@ -1,7 +1,7 @@
 import {cellKey, connectedCells, distance, generateTerrain, sealPockets} from './board-map.ts';
 import {hash, random} from './seed.ts';
 import type {Actor, Biome, Cell, GameState, Tile} from './types.ts';
-import type {PassageKind, StructureRecipe} from './structure-recipe.ts';
+import type {PassageKind, StructurePlan, StructureRecipe} from './structure-recipe.ts';
 
 const CHAPTER = -1;
 const RETURN = {x: 2, y: 7};
@@ -17,6 +17,7 @@ interface ChapterBoard {
 }
 
 export interface StructureBoard {
+  plan?: StructurePlan;
   site: {recipe: StructureRecipe; at: Cell} | null;
   room: number;
   clearedRooms: number[];
@@ -49,17 +50,17 @@ export function boardBiome(game: GameState): Biome {
 }
 
 export function installChapterStructure(game: GameState, recipe: StructureRecipe | null) {
-  if (!game.structure || game.structure.room !== CHAPTER) return;
-  if (!recipe) {
-    game.structure = {site: null, room: CHAPTER, clearedRooms: []};
-    return;
-  }
+  const structure = game.structure;
+  if (!structure || structure.room !== CHAPTER) return;
+  structure.site = null;
+  structure.clearedRooms = [];
+  if (!recipe) return;
   const occupied = new Set([game.chest, game.exit, ...game.actors].map(p => cellKey(p.x, p.y)));
   const candidates = connectedCells(game, RETURN)
     .filter(p => p.x >= 6 && p.x <= 15 && p.y >= 4 && p.y <= 10 && !occupied.has(cellKey(p.x, p.y)))
     .sort((a, b) => distance(a, {x: 8, y: 8}) - distance(b, {x: 8, y: 8}));
   const at = candidates[hash(`${game.options.seed}|entrance|${game.scene}`) % Math.min(8, candidates.length)];
-  game.structure = {site: at ? {recipe: structuredClone(recipe), at} : null, room: CHAPTER, clearedRooms: []};
+  if (at) structure.site = {recipe: structuredClone(recipe), at};
 }
 
 function childPassages(recipe: StructureRecipe, room: number): Passage[] {

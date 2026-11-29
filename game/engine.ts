@@ -7,7 +7,7 @@ import {parseBlueprint} from './creation.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
 import {hash, random} from './seed.ts';
-import {currentRoom, installChapterStructure, passagesFor, visitPassage} from './structure-board.ts';
+import {currentRoom, installChapterStructure, passagesFor, visitPassage, type Passage} from './structure-board.ts';
 import {structureFixture} from './structure-fixtures.ts';
 import {cellKey as key, distance as manhattan, generateTerrain, neighbors, sealPockets, walkable} from './board-map.ts';
 
@@ -185,7 +185,10 @@ function setupScene(game: GameState) {
   };
   const standard=!game.options.duration||game.options.duration==='standard';
   const opening=loreOpening(game,standard,final,storyGoal(game))??(standard?openings[game.options.narrator][game.scene]:`${game.sceneName}. ${game.relics} of ${storyGoal(game)} lantern shards recovered. ${final?'The final shard is here. Face the Hollow Keeper and bring the lantern home.':'Defeat the guardians, recover this shard, and follow its light onward.'}`);
-  if (game.structure) installChapterStructure(game, structureFixture(game.options.seed, game.options.biome, game.scene));
+  if (game.structure) {
+    const plan = game.structure.plan;
+    installChapterStructure(game, plan ? plan.chapters[game.scene] ?? null : structureFixture(game.options.seed, game.options.biome, game.scene));
+  }
   event(game, 'story', bossWords(game, opening));
   if (game.options.rules === 'classic') event(game, 'system', 'Initiative rolled. Each turn: move up to your speed, take one action, then end your turn.');
 }
@@ -243,6 +246,11 @@ export function getQuestAction(game: GameState, actor?: Actor | null): QuestActi
     : !nearby ? advancing ? `Move beside the gateway to ${final ? 'finish the adventure' : 'continue'}.` : 'Move beside the chest to loot it.'
     : advancing ? final ? 'Enter the gateway to finish the adventure.' : 'Enter the gateway to begin the next chapter.' : 'Loot the chest to collect the lantern shard.';
   return {type: advancing ? 'advance' : 'interact', label: advancing ? final ? 'Finish adventure' : 'Next chapter' : 'Loot chest', available, hint};
+}
+
+export function canUsePassage(game: GameState, actor: Actor | undefined, passage: Passage): boolean {
+  return game.status === 'playing' && !!actor && actor.id === game.activeActorId && !actor.enemy && !actor.bot
+    && actor.hp > 0 && !actor.defeated && isEncounterClear(game) && manhattan(actor, passage.at) <= 1;
 }
 
 function evaluate(game: GameState) {
@@ -397,7 +405,7 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     const passage = passagesFor(game).find(p => p.id === action.passageId);
     if (!passage || actor.enemy) throw new Error('Choose a passage on this board.');
     if (!isEncounterClear(game)) throw new Error('Defeat the guardians before using a passage.');
-    if (manhattan(actor, passage.at) > 1) throw new Error('Move next to the passage first.');
+    if (!canUsePassage(game, actor, passage)) throw new Error('Move next to the passage first.');
     const returning = currentRoom(game)?.parent === passage.id;
     visitPassage(game, actor, passage);
     const room = currentRoom(game);
