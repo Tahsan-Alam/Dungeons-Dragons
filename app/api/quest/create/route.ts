@@ -10,7 +10,8 @@ import {parseCreationRequest,requestedChapterStructures} from '../../../../game/
 export async function POST(request:Request){
  return handle(async()=>{
   const input=parseCreationRequest(await body(request));
-  if(!input)throw new RoomError('Check your creation details and keep each message within 400 characters.');
+  if(!input)throw new RoomError('Check your creation details and keep each world message within 1,600 characters.');
+  if(input.action==='narrators'||input.action==='sample'||input.action==='guide'&&input.focus==='narrator')throw new RoomError('Choose Nukvah’s personality in quest setup.');
   if(env.DB)await throttle(request,'creator');
   // Choosing AI must never silently substitute a local draft. A browser
   // preference is intent, not proof that its paid session is still unlocked.

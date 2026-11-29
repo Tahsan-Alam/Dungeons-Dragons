@@ -2,7 +2,7 @@ import type {Biome,HeroClass} from './types.ts';
 import {HERO_CLASSES} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {chapterStructuresSchema,parseChapterStructures,type ChapterStructure} from './structure-recipe.ts';
-import {isNukvahPersonality,NUKVAH_NAME,nukvahDisposition,nukvahPolicy,nukvahProfile,type NukvahPersonality} from './nukvah.ts';
+import {isNukvahPersonality,NUKVAH_NAME,nukvahDisposition,nukvahPolicy,nukvahProfile,revealsNukvahOrigin,type NukvahPersonality} from './nukvah.ts';
 import {parseRealmChapters,realmChaptersSchema,type RealmChapter} from './realm-encounters.ts';
 import {excludesStructures,realmFixture} from './realm-fixture.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
@@ -116,7 +116,7 @@ function preserveStoryStructures(story: StoryBlueprint, request: CreationRequest
  if(withoutStructures)story={...story,structures:[],allowOptionalStructures:false};
  if(!structures)return null;
  const realm=!!nukvahPolicy(request.guideNarrator??request.narrator);
- if(realm && (!story.encounters || typeof story.allowOptionalStructures!=='boolean'))return null;
+ if(realm && (!story.encounters || typeof story.allowOptionalStructures!=='boolean'||revealsNukvahOrigin(JSON.stringify(story))))return null;
  return structures.length?{...story,structures}:story;
 }
 
@@ -126,10 +126,12 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  v=prose(v);
  const key=request.action==='narrators'?'narrators':request.action==='heroes'?'heroes':request.action==='sample'?'sample':request.action;
  if(!object(v)||!exact(v,['reply',key])||!creationText(v.reply,400))return null;
+ const realm=!!nukvahPolicy(request.guideNarrator??request.narrator);
+ if(realm&&revealsNukvahOrigin(v.reply))return null;
  const base={reply:v.reply,source:'openai' as const};
  if(key==='guide'){
   const guide=parseGuide(v.guide,request.draftVersion??-1);
-  if(!guide)return null;
+  if(!guide||realm&&(guide.proposal?.narrator||guide.proposal?.hero))return null;
   if(!guide.proposal?.story)return requestedChapterStructures(request).length?null:{...base,guide};
   const story=preserveStoryStructures(guide.proposal.story,request);
   return story?{...base,guide:{proposal:{...guide.proposal,story}}}:null;
