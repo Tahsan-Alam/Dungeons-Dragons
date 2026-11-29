@@ -4,7 +4,7 @@ import {HERO_COLORS} from './types.ts';
 import {chapterStructuresSchema,parseChapterStructures,type ChapterStructure} from './structure-recipe.ts';
 import {asksNukvahOrigin,NUKVAH_ORIGIN_REDIRECT,isNukvahPersonality,NUKVAH_NAME,nukvahDisposition,nukvahPolicy,nukvahProfile,revealsNukvahOrigin,type NukvahPersonality} from './nukvah.ts';
 import {parseRealmChapters,realmChaptersSchema,type RealmChapter} from './realm-encounters.ts';
-import {excludesStructures,realmFixture} from './realm-fixture.ts';
+import {allowsOptionalStructures,excludesOptionalStructures,excludesStructures,realmFixture} from './realm-fixture.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
 
 export const TRAITS={
@@ -115,8 +115,15 @@ function preserveStoryStructures(story: StoryBlueprint, request: CreationRequest
  if(withoutStructures)story={...story,structures:[],allowOptionalStructures:false};
  if(!structures)return null;
  const realm=!!nukvahPolicy(request.guideNarrator??request.narrator);
- if(realm&&request.story?.allowOptionalStructures===false&&!mentionsStructure(latest))story={...story,allowOptionalStructures:false};
- if(realm && (!story.encounters || typeof story.allowOptionalStructures!=='boolean'||revealsNukvahOrigin(JSON.stringify(story))))return null;
+ if(realm){
+  if(!story.encounters||typeof story.allowOptionalStructures!=='boolean'||revealsNukvahOrigin(JSON.stringify(story)))return null;
+  const previous=request.story;
+  if(excludesOptionalStructures(latest)||(previous?.allowOptionalStructures===false&&!allowsOptionalStructures(latest)))story={...story,allowOptionalStructures:false};
+  const named=previous?.encounters?.flatMap(entry=>[...entry.enemies.map(enemy=>enemy.name),...(entry.event?[entry.event.name]:[])])??[];
+  const revisesEncounters=/\b(?:encounters?|enemies|monsters?|creatures?|foes?|events?|hazards?|omens?|guardians?|storms?|ambush|relief)\b/i.test(latest)
+   ||named.some(name=>latest.toLowerCase().includes(name.toLowerCase()));
+  if(previous?.encounters&&!revisesEncounters)story={...story,encounters:previous.encounters};
+ }
  return structures.length?{...story,structures}:story;
 }
 

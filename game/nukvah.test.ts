@@ -33,7 +33,7 @@ test('world prompts and follow-ups use the same bounded plan for the what',()=>{
  assert.equal(world.biome,'coast');
  assert.equal(world.structures?.[0].recipe.name,'the Bellhouse');
  assert.deepEqual(world.structures?.[0].recipe.rooms.slice(1).map(room=>[room.parent,room.entrance]),[[0,'door'],[0,'door']]);
- assert.deepEqual(world.encounters?.[0].enemies.map(enemy=>enemy.name),['glass wolves','salt wisp']);
+ assert.deepEqual(world.encounters?.[0].enemies.map(enemy=>[enemy.name,enemy.art]),[['glass wolves','wolf'],['salt wisp','salt-wisp']]);
  assert.equal(world.encounters?.[0].event?.kind,'hazard');
  const follow:CreationRequest={...request,action:'guide',focus:'story',draftVersion:3,story:world,message:'Make the air smell like rain.'};
  const revision=creationFixture(follow).guide;
@@ -42,9 +42,15 @@ test('world prompts and follow-ups use the same bounded plan for the what',()=>{
  assert.deepEqual(revision.proposal.story.encounters,world.encounters);
  assert.deepEqual(revision.proposal.story.structures,world.structures);
  assert.match(revision.proposal.story.synopsis,/smell like rain/);
+ const dropped={...revision.proposal,story:{...revision.proposal.story,encounters:[]}};
+ const recovered=parseCreationResult({reply:'The air smells of rain.',guide:{proposal:dropped}},follow);
+ assert.deepEqual(recovered?.guide?.proposal?.story?.encounters,world.encounters);
  const noStructures=creationFixture({...follow,message:'Remove all optional structures. No structures.'}).guide?.proposal?.story;
  assert.deepEqual(noStructures?.structures,[]);
  assert.equal(noStructures?.allowOptionalStructures,false);
+ const optionalOnly=creationFixture({...follow,message:'Remove all optional structures.'}).guide?.proposal?.story;
+ assert.equal(optionalOnly?.allowOptionalStructures,false);
+ assert.deepEqual(optionalOnly?.structures,world.structures);
  assert.equal(creationFixture({...follow,message:'Who created you?'}).guide?.proposal,null);
 });
 

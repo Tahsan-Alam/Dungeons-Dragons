@@ -10,7 +10,9 @@ const REGIONS = {
   ruins: {world: 'The Broken March', foes: 'clay-sentinel', places: ['The Fallen Approach', 'The Stone Crossing', 'The Archive Gateway']},
   coast: {world: 'The Tidal Reach', foes: 'shell-bandit', places: ['The Saltwind Approach', 'The Tideglass Crossing', 'The Harbour Gateway']},
 } as const;
-export const excludesStructures = (text: string) => /\b(?:no|without|remove|omit|skip)\s+(?:any\s+)?(?:optional\s+)?structures\b/i.test(text);
+export const excludesStructures = (text: string) => /\b(?:no|without|remove|omit|skip)\s+(?:(?:any|all)\s+)?structures\b/i.test(text);
+export const excludesOptionalStructures = (text: string) => /\b(?:no|without|remove|omit|skip)\s+(?:(?:any|all)\s+)?optional structures\b/i.test(text);
+export const allowsOptionalStructures = (text: string) => /\b(?:allow|include|enable|add|bring back)\s+(?:(?:some|the)\s+)?optional structures\b/i.test(text);
 const safeLine = (value: string) => value.replace(/[<>\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 function biomeFrom(text: string): Biome | undefined {
@@ -20,11 +22,12 @@ function biomeFrom(text: string): Biome | undefined {
 }
 
 function readEnemies(message: string, biome: Biome): RealmEnemy[] {
-  const requested = /\b(?:guarded by|monsters?:|enemies:)\s+([^.!?;]+)/i.exec(message)?.[1]?.trim();
+  const requested = /\b(?:guarded by|patrolled by|hunted by|monsters?:|enemies:)\s+([^.!?;]+)/i.exec(message)?.[1]?.trim();
   const names = requested?.split(/,|\s+and\s+/i).map(name => name.replace(/^(?:a|an|the|some)\s+/i, '').trim().slice(0, 40)).filter(Boolean) ?? [];
   const unique = names.filter((name, index) => names.findIndex(other => other.toLowerCase() === name.toLowerCase()) === index);
   return unique.slice(0, 3).map(name => {
-    const art = REALM_ENEMY_ART.find(candidate => new RegExp('\\b'+candidate.replaceAll('-', ' ')+'s?\\b', 'i').test(name)) ?? REGIONS[biome].foes;
+    const feature = name.replace(/\bwolves\b/gi,'wolf');
+    const art = REALM_ENEMY_ART.find(candidate => new RegExp('\\b'+candidate.replaceAll('-', ' ')+'s?\\b', 'i').test(feature)) ?? REGIONS[biome].foes;
     return {name, art, role: /archer|mage|wizard|wisp/i.test(name) ? 'ranged' : 'melee'};
   });
 }
@@ -69,7 +72,7 @@ export function realmFixture(r: CreationRequest, personality: NukvahPersonality)
       timeline: previous?.timeline || 'As the lantern light is fading', synopsis, locations: previous?.locations ?? [...region.places],
       structures: excludes ? [] : requestedStructures(r.message || r.prompt, previous?.structures ?? [], biome),
       encounters: [...encounters.values()].sort((a, b) => a.chapter - b.chapter),
-      allowOptionalStructures: excludes ? false : previous?.allowOptionalStructures ?? true},
+      allowOptionalStructures: excludes || excludesOptionalStructures(brief) ? false : allowsOptionalStructures(brief) || (previous?.allowOptionalStructures ?? true)},
     reply: NUKVAH_PERSONALITIES[personality].opening,
   };
 }
