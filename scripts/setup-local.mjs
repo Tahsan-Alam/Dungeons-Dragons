@@ -1,9 +1,21 @@
-import {copyFileSync, constants, existsSync, readFileSync, readdirSync, writeFileSync, mkdtempSync, unlinkSync, rmdirSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync, writeFileSync, mkdtempSync, unlinkSync, rmdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {projectRoot} from './sites-env.mjs';
 import {localMigrationPlan} from './local-db-plan.mjs';
+
+const fixtureSettings = [
+  '# Local fixture settings. See TEAM-DEVELOPMENT.md for optional paid services.',
+  'AI_ACCESS_MODE=open',
+  'AI_MODE=fixture',
+  'AI_ENABLE_PAID=DISABLED',
+  'AI_ENABLE_AUDIO=DISABLED',
+  'AI_ENABLE_IMAGES=DISABLED',
+  'FAL_MODE=fixture',
+  'FAL_ENABLE_PAID=DISABLED',
+  '',
+].join('\n');
 
 function run(args, capture=false) {
   const result=spawnSync(process.execPath,args,{cwd:projectRoot,encoding:'utf8',stdio:capture?'pipe':'inherit',windowsHide:true});
@@ -12,7 +24,7 @@ function run(args, capture=false) {
 }
 try {
   if(!existsSync('.dev.vars')) {
-    copyFileSync('.dev.vars.example','.dev.vars',constants.COPYFILE_EXCL);
+    writeFileSync('.dev.vars',fixtureSettings,{flag:'wx'});
     console.log('Created ignored .dev.vars with AI off. Existing files are never overwritten.');
   }
   if(!process.argv.includes('--skip-build'))run(['scripts/run-framework.mjs','build']);

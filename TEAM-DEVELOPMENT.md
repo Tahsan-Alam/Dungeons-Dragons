@@ -15,7 +15,7 @@ git switch -c feature/your-task
 npm run dev -- --port 5347 --hostname 127.0.0.1
 ```
 
-Open the URL printed by the server. `local:setup` creates `.dev.vars` from the example only if absent, builds the application, and initializes/upgrades the checkout's local D1 database. Rerunning preserves saves, settings and spending records. Stop running servers before rebuilding on Windows. Unsupported future migrations stop with an instruction to review them rather than resetting data.
+Open the URL printed by the server. `local:setup` creates an ignored `.dev.vars` with fixture settings when absent, builds the application, and initializes/upgrades the checkout's local D1 database. Rerunning preserves saves, settings and spending records. Stop running servers before rebuilding on Windows. Unsupported future migrations stop with an instruction to review them rather than resetting data.
 
 ## Enable AI for your version
 
