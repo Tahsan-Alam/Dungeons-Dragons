@@ -122,9 +122,14 @@ function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, s
     actionUsed: false, guarding: false, potions: 0, abilityUses: 0, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false};
 }
 
+export function chapterName({options, lore}: Pick<GameState, 'options' | 'lore'>, scene: number) {
+  const locations = options.creation?.story.locations;
+  return placeName({options, lore, scene}) ?? locations?.[scene % locations.length] ?? SCENES[options.biome][scene];
+}
+
 function setupScene(game: GameState) {
   makeMap(game);
-  game.sceneName = placeName(game) ?? game.options.creation?.story.locations[game.scene % game.options.creation.story.locations.length] ?? SCENES[game.options.biome][game.scene];
+  game.sceneName = chapterName(game, game.scene);
   game.objective = 'Defeat the guardians, collect the lantern shard, then reach the gateway.';
   const heroes = game.actors.filter(a => !a.enemy);
   const spawn = [{ x: 3, y: 7 }, { x: 2, y: 6 }, { x: 2, y: 8 }, { x: 3, y: 5 }, { x: 3, y: 9 }, { x: 2, y: 4 }, { x: 2, y: 10 }, { x: 4, y: 6 }, { x: 4, y: 8 }, { x: 4, y: 4 }];

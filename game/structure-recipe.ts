@@ -20,6 +20,10 @@ export interface StructureRecipe {
   rooms: StructureRoom[];
 }
 
+export interface StructurePlan {
+  chapters: (StructureRecipe | null)[];
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const cleanText = (value: unknown, limit: number): value is string => typeof value === 'string'
   && !!value.trim() && value.length <= limit && !/[<>\u0000-\u001f\u007f]/.test(value);
@@ -40,4 +44,15 @@ export function parseStructureRecipe(value: unknown): StructureRecipe | null {
     rooms.push({name: name.trim(), description: description.trim(), entrance: entrance as PassageKind, terrain: terrain as RoomTerrain, parent, guarded});
   }
   return {name: value.name.trim(), rooms};
+}
+
+export function parseStructurePlan(value: unknown, count: number): StructurePlan | null {
+  if (!isRecord(value) || Object.keys(value).length !== 1 || !Array.isArray(value.chapters) || value.chapters.length !== count) return null;
+  const chapters: StructurePlan['chapters'] = [];
+  for (const draft of value.chapters) {
+    const recipe = draft === null ? null : parseStructureRecipe(draft);
+    if (draft !== null && !recipe) return null;
+    chapters.push(recipe);
+  }
+  return {chapters};
 }
