@@ -1,6 +1,7 @@
 import type {StoryState,StoryRecord} from './campaign.ts';
 import type {AdventureBlueprint} from './creation.ts';
 import type {StructureBoard} from './structure-board.ts';
+export const ADVENTURE_CHAPTERS = {short: 1, standard: 3, long: 5} as const;
 export type RulesMode = 'simple' | 'classic';
 export type HeroClass = 'knight' | 'ranger' | 'mage' | 'cleric' | 'guardian' | 'rogue' | 'bard' | 'druid';
 export const HERO_CLASSES: readonly HeroClass[] = ['knight','ranger','mage','cleric','guardian','rogue','bard','druid'];

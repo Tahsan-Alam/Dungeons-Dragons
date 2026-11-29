@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {creationFixture,parseCreationResult} from '../../game/creation';
+import {creationFixture,parseCreationResult,requestedChapterStructures} from '../../game/creation';
 import type {CreationRequest,CreationResult} from '../../game/creation';
 
 export function useCreation(sharedScope?:string){
@@ -13,7 +13,10 @@ export function useCreation(sharedScope?:string){
   if(!scope.current)scope.current=crypto.randomUUID();
   const request={...input,scope:sharedScope||scope.current,requestId:crypto.randomUUID()},active=++epoch.current,abort=new AbortController();
   // Ordinary solo setup works without credentials, a database or a provider request.
-  if(!request.enabled){setError('');return creationFixture(request);}
+  if(!request.enabled){
+   if(requestedChapterStructures(request).length){setError('Turn on Team AI to shape a requested chapter structure.');return null;}
+   setError('');return creationFixture(request);
+  }
   controller.current=abort;setPending(true);setError('');
   try{
    const response=await fetch('/api/quest/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal:AbortSignal.any([abort.signal,AbortSignal.timeout(40_000)])});

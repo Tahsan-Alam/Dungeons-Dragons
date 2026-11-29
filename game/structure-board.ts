@@ -1,5 +1,6 @@
 import {cellKey, connectedCells, distance, generateTerrain, sealPockets} from './board-map.ts';
 import {hash, random} from './seed.ts';
+import {structureFixture} from './structure-fixtures.ts';
 import type {Actor, Biome, Cell, GameState, Tile} from './types.ts';
 import type {PassageKind, StructurePlan, StructureRecipe} from './structure-recipe.ts';
 
@@ -49,6 +50,13 @@ export function boardBiome(game: GameState): Biome {
   return room ? room.terrain === 'cavern' ? 'coast' : 'ruins' : game.options.biome;
 }
 
+export function chapterStructureRecipe(game: GameState): StructureRecipe | null {
+  const required = game.options.creation?.story.structures?.find(item => item.chapter === game.scene + 1);
+  if (required) return required.recipe;
+  const plan = game.structure?.plan;
+  return plan ? plan.chapters[game.scene] ?? null : structureFixture(game.options.seed, game.options.biome, game.scene);
+}
+
 export function installChapterStructure(game: GameState, recipe: StructureRecipe | null) {
   const structure = game.structure;
   if (!structure || structure.room !== CHAPTER) return;
@@ -56,9 +64,10 @@ export function installChapterStructure(game: GameState, recipe: StructureRecipe
   structure.clearedRooms = [];
   if (!recipe) return;
   const occupied = new Set([game.chest, game.exit, ...game.actors].map(p => cellKey(p.x, p.y)));
-  const candidates = connectedCells(game, RETURN)
-    .filter(p => p.x >= 6 && p.x <= 15 && p.y >= 4 && p.y <= 10 && !occupied.has(cellKey(p.x, p.y)))
+  const reachable = connectedCells(game, RETURN).filter(p => !occupied.has(cellKey(p.x, p.y)));
+  const central = reachable.filter(p => p.x >= 6 && p.x <= 15 && p.y >= 4 && p.y <= 10)
     .sort((a, b) => distance(a, {x: 8, y: 8}) - distance(b, {x: 8, y: 8}));
+  const candidates = central.length ? central : reachable;
   const at = candidates[hash(`${game.options.seed}|entrance|${game.scene}`) % Math.min(8, candidates.length)];
   if (at) structure.site = {recipe: structuredClone(recipe), at};
 }

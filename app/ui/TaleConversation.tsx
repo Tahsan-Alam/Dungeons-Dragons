@@ -9,6 +9,7 @@ import {useCreation} from './useCreation';
 import {useLiveNarrator} from './useLiveNarrator';
 import {adoptLegacyAIUnlock,useAIPreference} from './ai-preferences';
 import LiveTranscript from './LiveTranscript';
+import RequestedStructures from './RequestedStructures';
 import {RealmButton,RealmTools,QuestSteps,Portrait} from './RealmKit';
 
 type Line={role:'player'|'narrator';text:string};
@@ -81,6 +82,7 @@ export default function TaleConversation({gm,initialIdea,initialStory,onKeep,onB
       <h2>{shown.title}</h2><p className="realm-eyebrow">{shown.world} · {shown.biome}</p>
       <p className="tc-synopsis">{shown.synopsis}</p>
       <p className="tc-places"><span className="realm-eyebrow">Places</span>{shown.locations.join(' · ')}</p>
+      <RequestedStructures structures={shown.structures}/>
      </div>
      {proposal?<div className="tc-tale-actions"><RealmButton small variant="primary" onClick={accept}>Use this</RealmButton><RealmButton small onClick={()=>setProposal(null)}>Not yet</RealmButton></div>
       :undo!==undefined?<button type="button" className="qs-link tc-undo" onClick={revert}>Undo last change</button>:null}

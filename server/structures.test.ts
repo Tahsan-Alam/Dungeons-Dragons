@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createGame} from '../game/engine.ts';
+import {applyAction,createGame} from '../game/engine.ts';
 import {newReplay, reconstructReplay} from '../game/replay.ts';
 import {boardName, passagesFor} from '../game/structure-board.ts';
 import {structureFixture} from '../game/structure-fixtures.ts';
 import type {StructurePlan} from '../game/structure-recipe.ts';
+import {AETHER} from '../game/creation.ts';
 import {DEFAULT_OPTIONS, type PlayerSpec, type RoomView, type Session} from '../game/types.ts';
 import {BudgetLedger, MemoryLedger} from './ai-ledger.ts';
 import {GameAI} from './ai-service.ts';
 import {MemoryRoomStore} from './room-store.ts';
-import {RoomService} from './rooms.ts';
+import {RoomService, validateOptions} from './rooms.ts';
 
 const config={mode:'openai',enabled:'I_ACCEPT_SMALL_API_CHARGES',key:'mock-only'};
 const plan: StructurePlan={chapters:[{name:'The Well House',rooms:[
@@ -38,6 +39,54 @@ test('the narrator plan is validated, cached, and falls back to the chapter fixt
  assert.deepEqual(await ai.planStructures('opted-out',{...game,options:{...options,aiEnabled:false}}),expected);
  assert.deepEqual(await new GameAI({...config,mode:'fixture'},ledger,transport).planStructures('offline',game),expected);
  assert.equal(attempts,2);
+});
+
+test('reviewed chapter recipes win over accepted, omitted and invalid optional plans',async()=>{
+ const required={...plan.chapters[0]!,rooms:[
+  ...plan.chapters[0]!.rooms,
+  {name:'The Cistern',description:'Water gleams.',entrance:'door' as const,terrain:'cavern' as const,parent:0,guarded:false},
+ ]};
+ const creation={narrator:AETHER,hero:{name:'Ari',heroClass:'ranger' as const,color:'#ef997c',personality:['Curious'],background:'A watchful traveler.'},
+  story:{title:'The Bell Above',synopsis:'Find the missing bell in the first chapter.',timeline:'After harvest',world:'Wickmarket',
+   locations:['The market','The Well House','The dawn road'],biome:'woodland' as const,structures:[{chapter:1,recipe:required}]}};
+ const opts={...options,seed:'quest-06cc5269',creation}, game=createGame(players,opts);
+ const moved={chapters:[null,required,null]};
+ const replaced={chapters:[plan.chapters[0],null,null]};
+ for(const generated of [moved,replaced,{chapters:[null]}]){
+  const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async(_url,request)=>{
+   const payload=JSON.parse(String(request?.body));
+   assert.deepEqual(JSON.parse(payload.input).requiredChapters,[1]);
+   return reply(generated);
+  });
+  const effective=await ai.planStructures('test',game);
+  assert.deepEqual(effective.chapters[0],required);
+  assert.ok(effective.chapters.slice(1).every(chapter=>chapter?.name!==required.name));
+ }
+ const offline=createGame(players,{...opts,aiEnabled:false});
+ assert.deepEqual(offline.structure?.site?.recipe,required);
+ assert.match(passagesFor(offline)[0].label,/Well House/);
+ const later={...opts,creation:{...creation,story:{...creation.story,structures:[{chapter:2,recipe:required}]}}};
+ assert.throws(()=>validateOptions({...later,duration:'short'}),/includes every requested/);
+ assert.throws(()=>createGame(players,{...later,duration:'short'}),/includes every requested/);
+ const before=createGame(players,later),active=before.actors.find(actor=>actor.id===before.activeActorId)!;
+ for(const enemy of before.actors.filter(actor=>actor.enemy)){enemy.hp=0;enemy.defeated=true;}
+ before.chest.opened=true;
+ Object.assign(active,before.exit);
+ const after=applyAction(before,active.playerId!,{type:'advance'});
+ assert.equal(after.scene,1);
+ assert.deepEqual(after.structure?.site?.recipe,required);
+ const store=new MemoryRoomStore(), ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async(_url,request)=>{
+  return JSON.parse(String(request?.body)).text.format.name==='structure'?reply(moved):new Response('',{status:503});
+ });
+ const rooms=new RoomService(store,Date.now,ai);
+ const created=await rooms.create({name:'Ari',heroClass:'ranger',options:opts});
+ const response=await rooms.command(created.room.code,created.session.token,{version:created.room.version,requestId:'structure-locked',command:{type:'start'}});
+ assert.ok('room' in response);
+ const {room}=response;
+ assert.equal(room.game?.scene,0);
+ assert.deepEqual(room.game?.structure?.site?.recipe,required);
+ assert.deepEqual(room.game?.structure?.plan?.chapters[0],required);
+ assert.deepEqual(reconstructReplay(room.replay!).at(-1),room.game);
 });
 
 test('room start records the chosen plan and authenticated traversal is shared and replayable',async()=>{

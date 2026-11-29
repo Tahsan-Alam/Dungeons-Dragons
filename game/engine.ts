@@ -1,14 +1,13 @@
 import type { Actor, GameAction, GameEvent, GameOptions, GameState, HeroClass, PlayerSpec } from './types';
 import {LORE_EDITION,builtInTale,chapterPlace,loreOpening,placeName} from './lore.ts';
 import {applySetPiece,isRefuge,setPieceFor} from './set-pieces.ts';
-import { SUPPORT_ABILITY } from './types.ts';
+import { ADVENTURE_CHAPTERS, SUPPORT_ABILITY } from './types.ts';
 import {campaignFixture,installCampaign,rememberChapter,storyGoal} from './campaign.ts';
 import {parseBlueprint} from './creation.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
 import {hash, random} from './seed.ts';
-import {currentRoom, installChapterStructure, passagesFor, visitPassage, type Passage} from './structure-board.ts';
-import {structureFixture} from './structure-fixtures.ts';
+import {chapterStructureRecipe, currentRoom, installChapterStructure, passagesFor, visitPassage, type Passage} from './structure-board.ts';
 import {cellKey as key, distance as manhattan, generateTerrain, neighbors, sealPockets, walkable} from './board-map.ts';
 
 // This module deliberately has no network, clock, browser, or model dependencies.
@@ -185,10 +184,7 @@ function setupScene(game: GameState) {
   };
   const standard=!game.options.duration||game.options.duration==='standard';
   const opening=loreOpening(game,standard,final,storyGoal(game))??(standard?openings[game.options.narrator][game.scene]:`${game.sceneName}. ${game.relics} of ${storyGoal(game)} lantern shards recovered. ${final?'The final shard is here. Face the Hollow Keeper and bring the lantern home.':'Defeat the guardians, recover this shard, and follow its light onward.'}`);
-  if (game.structure) {
-    const plan = game.structure.plan;
-    installChapterStructure(game, plan ? plan.chapters[game.scene] ?? null : structureFixture(game.options.seed, game.options.biome, game.scene));
-  }
+  if (game.structure) installChapterStructure(game, chapterStructureRecipe(game));
   event(game, 'story', bossWords(game, opening));
   if (game.options.rules === 'classic') event(game, 'system', 'Initiative rolled. Each turn: move up to your speed, take one action, then end your turn.');
 }
@@ -207,6 +203,7 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
   if(options.duration!==undefined&&!['short','standard','long'].includes(options.duration))throw new Error('Choose a supported adventure length.');
   if(options.aiEnabled!==undefined&&typeof options.aiEnabled!=='boolean')throw new Error('Choose whether to use AI.');
   if(options.creation&&(!parseBlueprint(options.creation)||players[0].name!==options.creation.hero.name||players[0].heroClass!==options.creation.hero.heroClass))throw new Error('Review the selected story and character.');
+  if(options.creation?.story.structures?.some(item=>item.chapter>ADVENTURE_CHAPTERS[options.duration??'standard']))throw new Error('Choose a length that includes every requested structure chapter.');
   const game: GameState = { schemaVersion: 1, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
     tiles: [], actors: [], activeActorId: '', turnOrder: [], round: 1, scene: 0, sceneName: '', objective: '', relics: 0,
     exit: { x: 18, y: 7 }, chest: { x: 10, y: 7, opened: false }, events: [], eventSequence: 0 };

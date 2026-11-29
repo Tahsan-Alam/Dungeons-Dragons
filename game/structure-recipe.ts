@@ -20,6 +20,12 @@ export interface StructureRecipe {
   rooms: StructureRoom[];
 }
 
+export interface ChapterStructure {
+  /** Chapter numbers shown to players start at one. */
+  chapter: number;
+  recipe: StructureRecipe;
+}
+
 export interface StructurePlan {
   chapters: (StructureRecipe | null)[];
 }
@@ -44,6 +50,38 @@ export function parseStructureRecipe(value: unknown): StructureRecipe | null {
     rooms.push({name: name.trim(), description: description.trim(), entrance: entrance as PassageKind, terrain: terrain as RoomTerrain, parent, guarded});
   }
   return {name: value.name.trim(), rooms};
+}
+
+const objectSchema = (properties: Record<string, unknown>) => ({
+  type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
+});
+const plainText = (maxLength: number) => ({type: 'string', minLength: 1, maxLength});
+export const structureRecipeSchema = objectSchema({
+  name: plainText(48),
+  rooms: {type: 'array', minItems: 1, maxItems: MAX_STRUCTURE_ROOMS, items: objectSchema({
+    name: plainText(48), description: plainText(200),
+    entrance: {type: 'string', enum: PASSAGE_KINDS}, terrain: {type: 'string', enum: ROOM_TERRAINS},
+    parent: {type: 'integer'}, guarded: {type: 'boolean'},
+  })},
+});
+export const chapterStructuresSchema = {
+  type: 'array', maxItems: 5, items: objectSchema({
+    chapter: {type: 'integer', enum: [1, 2, 3, 4, 5]}, recipe: structureRecipeSchema,
+  }),
+};
+
+export function parseChapterStructures(value: unknown): ChapterStructure[] | null {
+  if (!Array.isArray(value) || value.length > 5) return null;
+  const structures: ChapterStructure[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || Object.keys(item).length !== 2 || typeof item.chapter !== 'number'
+      || !Number.isInteger(item.chapter) || item.chapter < 1 || item.chapter > 5
+      || structures.some(structure => structure.chapter === item.chapter)) return null;
+    const recipe = parseStructureRecipe(item.recipe);
+    if (!recipe) return null;
+    structures.push({chapter: item.chapter, recipe});
+  }
+  return structures.sort((a, b) => a.chapter - b.chapter);
 }
 
 export function parseStructurePlan(value: unknown, count: number): StructurePlan | null {

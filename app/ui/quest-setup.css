@@ -111,6 +111,11 @@ html:root[data-color-mode][data-theme] body .realm button.qs-filter.on{color:var
 .qs-setout-gm{position:absolute;left:14.6%;top:35.9%;height:60%}
 .qs-setout-hero{position:absolute;left:57%;top:36.6%;height:58%}
 .qs-setout-shadow{position:absolute;top:90.4%;width:9%;height:2.8%;margin-left:-4.5%;border-radius:50%;background:rgba(3,5,8,.75)}
+.qs-structures{font:500 13px/1.4 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+.qs-structures details{border-top:1px solid var(--realm-edge,#5c6e82);padding:6px 0}
+.qs-structures summary{font-weight:700;cursor:pointer}
+.qs-structures ul{list-style:none;margin:6px 0 0;padding:0 0 0 12px;display:grid;gap:6px}
+.qs-structures li span{display:block}
 .qs-summary{display:flex;flex-direction:column;gap:12px;padding:12px 20px 18px}
 .qs-summary-rows{display:flex;flex-direction:column}
 .qs-summary-row{display:flex;align-items:center;gap:12px;padding:7px 0}
