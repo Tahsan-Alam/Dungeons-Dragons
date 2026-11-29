@@ -33,6 +33,7 @@ Keep this as the short checkpoint overview. Use GitHub issues for individual tas
 - [x] Verify the new setup, Continue card, Pip, ordinary actions, style identity and resume at desktop/narrow sizes in both Paint and Pixel through the explicitly approved local browser fallback; synthetic microphone capture/transcription/review and stubbed speech animation also passed. Human microphone/audio and physical devices remain unverified.
 - [x] Complete the three-model UI/gameplay/AI panel and fix supported findings within ten quality rounds; measured mean 90.87/100 before final corrections, below the aspirational95 target.
 - [ ] Add optional novel generated image assets that preserve character identity; current AI art uses paired reusable SVG recipes.
+- [x] Add optional enterable structures with narrator plans, cached fixtures, nested local boards and shared party traversal.
 - [ ] Improve encounter variety and balancing using human playtest feedback; longer adventures currently reuse the validated encounter families.
 
 ### The Lantern Marches

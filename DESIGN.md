@@ -129,6 +129,14 @@ Built from the design canvas (Play screen page and the Chapter and Ask boards); 
 - **Your own Game Master.** `game/own-game-master.ts` turns the player's choices (name, who they are, Hopeful/Wry/Grave, shape, accessory, colour) into a narrator profile checked by `parseNarrator`, the same boundary as AI-made Game Masters. The tone sets the narration voice (`narratorTone`); the shape, accessory and colour are drawn as a full figure in the built-in Game Masters' kit (`app/ui/game-master-figure.ts`), so no image is generated. Built-in Game Master names are reserved because the game recognises them by name.
 - **Sealed note.** `game/secrets.ts` holds each built-in hero's secret per built-in Game Master; `sealedNoteFor` gives a player only their own, never a companion's. The play screen offers it once, after chapter I's opening (`SealedNote`, a full-screen scene with the Game Master beside a wax-sealed envelope; breaking the seal unfolds the note, signed with the Game Master's name). Which notes were opened is a per-browser convenience in local storage; the note is always in the player's own hero sheet. The note changes no rule.
 
+## Enterable structures
+
+A chapter can offer one optional entrance. The active hero leads the shared party through it from an adjacent square once the local guardians are defeated. Rooms can open into several deeper rooms, and each has a passage back to its parent. The chapter number stays the same and the board title follows the party’s location.
+
+`game/structure-board.ts` places entrances on connected ground and uses the chapter terrain generator to build room boards. Stone, cavern and timber are supported floor treatments. A room can contain a regional guardian using ordinary combat rules. Returning restores the parked chapter board, while cleared room guardians stay defeated and the party keeps its health, turn resources and shard progress.
+
+For AI-enabled adventures, the room server can ask the chosen narrator for one structure plan at the start. It uses the existing budget ledger and validates bounded recipes of up to four rooms per chapter. The narrator chooses room names, descriptions, entrance kinds, terrain, connections and guardian presence. Offline play and unavailable generation use cached recipes chosen by seed. The saved initial state and accepted passage actions reproduce the route in replay.
+
 ## Styles
 
 The interface is hand-written CSS in `app/`; there is no component library. Before adding `!important`, look for the rule being overridden and raise or reorder that instead. The overrides that remain are reduced-motion rules, focus and pressed states, and a few specificity conflicts between `globals.css` and the `.play-refined` and creator layers that still need untangling.

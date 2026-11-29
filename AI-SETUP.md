@@ -39,6 +39,10 @@ local:setup builds and applies missing local schema statements from drizzle/*.sq
 
 npm start -- --port 5347 runs the built application and explicitly loads the ignored root .dev.vars. Dev and built servers share .wrangler/state within that checkout. Separate clones have independent databases. Local setup never changes the hosted database or publishes code.
 
+## Structure generation
+
+An AI-enabled room can request one text plan at the start of the adventure. The selected narrator chooses which chapters have structures and supplies validated room recipes. The request uses the existing campaign, day and month allowances. Fixture mode, unavailable allowance and invalid output use the bundled seed-based recipes. Entering rooms and replaying the adventure use the saved plan.
+
 ## Spending boundaries
 
 The hosted configured ceiling remains **$25/month**, with $8/day and $2/campaign. Fresh local defaults are $4/month, $1/day and $0.40/campaign; fixture mode remains the initial setup. All are conservative reservation caps, not billing statements. Invalid/zero caps disable paid work. [AI-USAGE-LIMITS.md](AI-USAGE-LIMITS.md) lists the full inventory.
