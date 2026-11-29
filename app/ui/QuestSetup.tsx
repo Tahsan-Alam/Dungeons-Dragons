@@ -89,7 +89,7 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  if(ready&&s.step===1)return <WorldCreation personality={s.personality} initialBrief={s.brief} approved={s.world}
   onApprove={(world,brief)=>update({world,brief})} onBack={()=>go(0)} onContinue={()=>go(2)} onAISettings={onAISettings}/>;
 
- const title=bench?'Make your hero':['Nukvah’s personality','Create your world',sheet?hero.name:'Who will you be?','Ready to set out?'][s.step];
+ const title=bench?'Make your hero':['Shape your Game Master','Create your world',sheet?hero.name:'Who will you be?','Ready to set out?'][s.step];
  const openBench=()=>{setSheet(false);setBench(s.hero);update({hero:'own'});};
  const back=()=>{if(bench){update({hero:bench});setBench(null);}else if(sheet)setSheet(false);else if(s.step===0)onBack();else go(s.step-1);};
  const wait=ownHeroProfile?'Pick a painting':s.ownHero.name.trim()?'Choose another name':'Name them first';
