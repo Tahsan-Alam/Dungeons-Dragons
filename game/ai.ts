@@ -2,6 +2,8 @@ import type { Biome, GameAction, GameEvent, GameState, HeroClass, Narrator } fro
 import { HERO_CLASSES as ALL_CLASSES } from './types.ts';
 
 /** Local integration boundaries. Nothing in this module connects to an AI service. */
+import {boardName} from './structure-board.ts';
+
 export const AI_CAPABILITIES = ['narration', 'decisions', 'art', 'speech'] as const;
 export const NARRATION_LIMITS = { recentEvents: 6, eventText: 240, caption: 1200, summary: 900 } as const;
 export const DECISION_TYPES = ['move', 'attack', 'ability', 'guard', 'potion', 'end', 'interact', 'advance', 'passage', 'clarify'] as const;
@@ -86,7 +88,7 @@ export function currentNarration(game: GameState): string {
   const accepted=game.story?.narrations.find(n=>n.eventId===game.eventSequence);
   if(accepted)return accepted.caption;
   const story = [...game.events].reverse().find(event => event.kind === 'story');
-  return boundedText(story?.text ?? `${game.sceneName}. ${game.objective}`, NARRATION_LIMITS.caption);
+  return boundedText(story?.text ?? `${boardName(game)}. ${game.objective}`, NARRATION_LIMITS.caption);
 }
 
 /** Deliberately omits the full map, random-generator state, player credentials and history. */
@@ -99,7 +101,7 @@ export function buildNarrationRequest(game: GameState): NarrationRequest {
   return {
     eventId: game.eventSequence,
     narrator: game.options.narrator,
-    scene: { number: game.scene, name: boundedText(game.sceneName, 100), biome: game.options.biome, objective: boundedText(game.objective, 240) },
+    scene: { number: game.scene, name: boundedText(boardName(game), 100), biome: game.options.biome, objective: boundedText(game.objective, 240) },
     recentEvents,
     summary: boundedText(recentEvents.map(event => event.text).join(' '), NARRATION_LIMITS.summary),
     caption: currentNarration(game),

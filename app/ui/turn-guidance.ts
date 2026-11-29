@@ -1,5 +1,6 @@
 import type {Actor,GameState} from '../../game/types';
-import {getQuestAction,getValidTargets} from '../../game/engine.ts';
+import {canUsePassage,encounterCleared,getQuestAction,getValidTargets} from '../../game/engine.ts';
+import {currentRoom,passagesFor} from '../../game/structure-board.ts';
 import {CLASS_INFO,SUPPORT_ABILITY} from '../../game/types.ts';
 import {KEEPER_PROFILE,threatsAt} from '../../game/keepers.ts';
 
@@ -9,11 +10,17 @@ export function turnGuidance(game:GameState,actor:Actor|undefined,myTurn:boolean
  if(!myTurn||!actor)return `Waiting for ${actor?.name??'the party'}. You can inspect characters or read the log.`;
  const danger=threatsAt(game,actor)[0];
  if(danger)return keeperWarning(danger,actor,danger.plan?.move==='hunt'&&game.tiles.some(t=>t.decoration==='refuge'));
+ const passages=passagesFor(game),nearby=passages.find(p=>canUsePassage(game,actor,p));
+ if(nearby)return `${nearby.label}. Select the passage to lead the party through.`;
+ if(currentRoom(game)&&encounterCleared(game)){
+  if(!actor.movement)return 'End your turn to recover movement, then reach a passage.';
+  return tool==='move'?'Move beside a passage to explore or return.':'Choose Move, then head to a passage.';
+ }
  const quest=getQuestAction(game,actor);
  if(quest){
   if(!quest.available&&actor.movement===0)return `End your turn to recover movement, then reach the ${game.chest.opened?'gateway':'chest'}.`;
   if(!quest.available&&tool!=='move')return `Choose Move. ${quest.hint}`;
-  return quest.hint;
+  return passages.length&&!quest.available?`${quest.hint} You can also explore the marked passage.`:quest.hint;
  }
  if(actor.actionUsed)return actor.movement>0?'Action used. Reposition or end your turn.':'Turn complete. End your turn to continue.';
  if(tool==='attack'||tool==='ability'){

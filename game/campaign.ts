@@ -2,6 +2,8 @@ import type {GameOptions, GameState, PlayerSpec, HeroClass} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {builtInTale,loreResolution} from './lore.ts';
 import {SETTING} from './presets.ts';
+import {currentRoom,passagesFor} from './structure-board.ts';
+
 export const NARRATION_LIMIT=400;
 export interface CharacterRecipe {id:string; name:string; heroClass:HeroClass; color:string; personality:string;}
 export interface Campaign {title:string; premise:string; resolution?:string; facts:string[]; chapters:string[]; characters:CharacterRecipe[]; source:'fixture'|'openai';}
@@ -58,11 +60,22 @@ export function guidanceFixture(game:GameState,text:string,playerId:string):stri
  if(/\b(faster|hurry|quicker|speed\s*up|brisk|pace)\b/i.test(text))return game.story?.direction?.pace==='brisk'?'I’ll keep narration brief and guide you toward the next objective. Turns and dice still follow the game rules.':'The host can choose “Quicker pace” for shorter narration and direct guidance. Turns and dice still follow the game rules.';
  const active=game.actors.find(a=>a.id===game.activeActorId),mine=game.actors.find(a=>a.playerId===playerId);
  const foes=game.actors.filter(a=>a.enemy&&a.hp>0&&!a.defeated),near=(a:{x:number;y:number})=>mine?Math.abs(a.x-mine.x)+Math.abs(a.y-mine.y):0;
+ const room=currentRoom(game);
+ if(room&&(!foes.length||/\b(exit|back|return|passage|gateway|chest)\b/i.test(text))){
+  const exit=passagesFor(game)[0];
+  return foes.length?`Defeat the room’s guardian first. Then stand by the passage and choose ${exit.label}.`
+   : `Move beside a marked passage to explore. Choose ${exit.label} at the passage you came through.`;
+ }
+ if(!room&&/\b(door|trapdoor|structure|cave|passage)\b/i.test(text)){
+  const entrance=passagesFor(game)[0];
+  return entrance?`${entrance.label} is marked on the board. Once the guardians fall, move beside it and select the passage to enter with your party.`
+   : 'This chapter has no structure to explore. Follow the shard objective to the gateway.';
+ }
  // Questions about the place itself are answered whoever's turn it is.
  if(/\b(guardians?|enem(y|ies)|foes?|monsters?|keeper)\b/i.test(text)){
   if(!foes.length)return 'No guardians stand here now. The chest is yours to open.';
   const nearest=[...foes].sort((a,b)=>near(a)-near(b))[0];
-  return `${foes.length===1?'One guardian stands':`${foes.length} guardians stand`} between you and the chest: ${foes.map(f=>`${f.name} (${f.hp} of ${f.maxHp} health)`).join(', ')}. ${mine?`The nearest is ${nearest.name}, ${near(nearest)} ${near(nearest)===1?'tile':'tiles'} away. `:''}Select one to see its armour and what you need to hit.`;
+  return `${foes.length===1?'One guardian stands':`${foes.length} guardians stand`} between you and ${room?'the passages':'the chest'}: ${foes.map(f=>`${f.name} (${f.hp} of ${f.maxHp} health)`).join(', ')}. ${mine?`The nearest is ${nearest.name}, ${near(nearest)} ${near(nearest)===1?'tile':'tiles'} away. `:''}Select one to see its armour and what you need to hit.`;
  }
  if(/\bchest\b/i.test(text))return game.chest.opened?'The chest is open and its lantern shard is safe with the party. Make for the gateway.':foes.length?'The chest holds this chapter’s lantern shard. Its guardians must fall first; then stand beside it and choose Loot chest.':'The guardians are gone. Stand beside the chest and choose Loot chest to take the lantern shard.';
  if(/\b(gateway|gate|exit|way out|way on)\b/i.test(text))return game.chest.opened?`The gateway is open to you. Stand beside it and choose ${game.scene>=storyGoal(game)-1?'Finish adventure':'Next chapter'}.`:'The gateway leads on once this chapter’s shard is taken from the chest. Until then it will not carry you anywhere.';

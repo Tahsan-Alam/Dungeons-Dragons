@@ -1,6 +1,7 @@
 /* What the table sounds like, worked out from the game state alone: the music and ambience for where the party
    stands, and the cues for what just happened between two states. Pure functions, so replays, solo and multiplayer
    all sound the same, and nothing here touches rules or saves. */
+import {boardKey,currentRoom} from '../../../game/structure-board.ts';
 import type {Actor,Biome,GameEvent,GameState,HeroClass,KeeperKind} from '../../../game/types';
 import type {Bed,CueName,MusicName} from './catalog';
 
@@ -78,10 +79,11 @@ export function soundsForChange(prev:GameState|undefined,next:GameState,options:
  const add=(cue:CueName,at:number,extra:Partial<SoundCue>={})=>out.push({cue,at,...extra});
  const before=new Map(prev.actors.map(a=>[a.id,a])),after=new Map(next.actors.map(a=>[a.id,a]));
  const tile=(x:number,y:number)=>next.tiles.find(c=>c.x===x&&c.y===y);
- const coast=next.options.biome==='coast';
+ const room=currentRoom(next),coast=next.options.biome==='coast'&&!room;
  const fresh:GameEvent[]=next.events.filter(e=>e.id>prev.eventSequence);
  // A new chapter: the gateway carries the party through; nothing else from the old board sounds.
  if(next.scene!==prev.scene){add('gateway',0);return out}
+ if(boardKey(next)!==boardKey(prev)){add(room?.terrain==='timber'?'step-wood':'step-stone',0);return out}
  const moved=new Set<string>();
  for(const event of fresh){
   const actor=event.actorId?after.get(event.actorId):undefined,was=event.actorId?before.get(event.actorId):undefined;
@@ -89,7 +91,7 @@ export function soundsForChange(prev:GameState|undefined,next:GameState,options:
    moved.add(actor.id);
    const distance=Math.abs(actor.x-was.x)+Math.abs(actor.y-was.y);if(!distance)continue;
    const duration=Math.min(.85,Math.max(.16,distance*.115)),steps=Math.min(distance,6),kind=tile(actor.x,actor.y)?.kind??'path';
-   const cue=coast&&kind==='path'?'step-wood':STEP[kind];
+   const cue=room?.terrain==='timber'||coast&&kind==='path'?'step-wood':room?'step-stone':STEP[kind];
    for(let i=0;i<steps;i++)add(cue,t+i*duration/steps,{gain:actor.enemy?.7:1});
    t+=duration;continue;
   }

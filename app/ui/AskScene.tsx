@@ -1,4 +1,5 @@
 'use client';
+import {boardName} from '../../game/structure-board';
 import {useEffect,useRef,useState} from 'react';
 import type {GameState,RoomView,Session} from '../../game/types';
 import {currentNarration} from '../../game/ai';
@@ -27,7 +28,7 @@ export default function AskScene({game,room,session,thread,talking=false,onExcha
   finally{if(request.current===controller){request.current=null;setPending('')}}
  }
  function keys(e:React.KeyboardEvent){if(custom)return;const n=Number(e.key);if(n>=1&&n<=questions.length){e.preventDefault();setPick(n-1);void ask(questions[n-1])}}
- const chapter=`Chapter ${ROMAN[game.scene]??game.scene+1} · ${game.sceneName}`;
+ const chapter=`Chapter ${ROMAN[game.scene]??game.scene+1} · ${boardName(game)}`;
  return <GameMasterScene game={game} label={`Ask ${narrator}`} title={`Ask ${narrator}`} eyebrow={chapter} talking={talking} onClose={onClose} className="gm-ask">
   <div className="gm-ask-grid" onKeyDown={keys}>
    <div className="gm-ask-reply">
