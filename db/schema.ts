@@ -27,8 +27,17 @@ export const roomRateLimits = sqliteTable('room_rate_limits', {
   expiresAt: integer('expires_at').notNull(),
 }, table => [index('room_rate_limits_expiry_idx').on(table.expiresAt)]);
 
-// Game Master portraits painted with the image model (app/api/ai/paint). Immutable once written;
-// a save or room refers to one by its id, so every player and replay shows the same picture.
+export const sfxAssets = sqliteTable('sfx_assets', {
+ id:text('id').primaryKey(),
+ payload:text('payload').notNull(),
+ pollAfter:integer('poll_after').notNull().default(0),
+});
+export const sfxPacks = sqliteTable('sfx_packs', {
+ id:text('id').primaryKey(),
+ payload:text('payload').notNull(),
+});
+
+// Immutable painted portraits, referred to by saves, rooms and replays.
 export const paintedImages = sqliteTable('painted_images', {
   id: text('id').primaryKey(),
   contentType: text('content_type').notNull(),

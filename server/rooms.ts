@@ -195,6 +195,13 @@ export class RoomService {
     return reject('The room is busy. Reconnecting…',503,'BUSY');
   }
 
+  /** Read-only audio preparation context: validates the seat without changing game state. */
+  async soundContext(codeInput:unknown,token:string){
+    const record=await this.load(this.code(codeInput));
+    const playerId=this.authenticate(record,await hash(token));
+    return {room:publicView(record),playerId};
+  }
+
   async command(codeInput: unknown, token: string, input: {requestId:unknown;version:unknown;command:unknown}): Promise<{room:RoomView}|{left:true}> {
     const code=this.code(codeInput),tokenHash=await hash(token);
     if(typeof input.requestId!=='string' || input.requestId.length<8 || input.requestId.length>100) return reject('A unique request ID is required.');

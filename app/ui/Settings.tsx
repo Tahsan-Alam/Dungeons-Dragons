@@ -52,6 +52,7 @@ export default function Settings({onClose,onAI,audio,game,initialSection='appear
  <MenuRow name="Music volume"><Notches label="Music volume" disabled={!audio.music} value={audio.preferences.musicVolume} onChange={audio.setMusicVolume}/></MenuRow>
  <h4 className="mk-group">The world</h4>
  <MenuRow name="Sounds of play" why="Dice, steps, blows, spells, creatures, chests and the road."><OnOff label="Sounds of play" on={audio.effects} onChange={()=>audio.toggleEffects()}/></MenuRow>
+ <MenuRow name="Generated effects" why="Prepare custom sounds as chapters open. Uses the shared AI allowance when available. Recorded sounds play while new sounds prepare or whenever generation is unavailable."><OnOff label="Generated effects" on={audio.preferences.generatedSfx} onChange={audio.setGeneratedSfx}/></MenuRow>
  <MenuRow name="Effects volume"><Notches label="Effects volume" disabled={!audio.effects} value={audio.preferences.effectsVolume} onChange={audio.setEffectsVolume}/></MenuRow>
  <MenuRow name="Surroundings" why="Birds, wind, crickets, waves and the camp fire."><Notches label="Surroundings volume" disabled={!audio.effects} value={audio.preferences.ambienceVolume} onChange={audio.setAmbienceVolume}/></MenuRow>
  <h4 className="mk-group">The table</h4>
