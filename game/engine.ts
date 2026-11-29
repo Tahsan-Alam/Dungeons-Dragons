@@ -6,6 +6,7 @@ import {campaignFixture,installCampaign,rememberChapter,storyGoal} from './campa
 import {parseBlueprint} from './creation.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
+import {hash} from './seed.ts';
 
 // This module deliberately has no network, clock, browser, or model dependencies.
 // A saved state contains its random generator, so the same action is reproducible.
@@ -38,12 +39,6 @@ export const LONG_CREATURE = {woodland: 'Mirewisp', ruins: 'Star moth', coast: '
 const manhattan = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const key = (x: number, y: number) => `${x},${y}`;
 const neighbors = (x: number, y: number) => [{ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 }];
-
-function hash(value: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < value.length; i++) { h ^= value.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0 || 1;
-}
 
 function random(game: GameState): number {
   let x = game.rng;
