@@ -1,12 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BudgetLedger,MemoryLedger} from './ai-ledger.ts';
-import {MemoryImageStore,heroPaintPrompt,imagesConfigured,imagesPerPlayerDay,paintPicture,paintPrompt,parsePaintRequest,type PaintRequest} from './ai-image.ts';
-import {parseNarrator} from '../game/creation.ts';
-import {ownGameMaster} from '../game/own-game-master.ts';
+import {MemoryImageStore,heroPaintPrompt,imagesConfigured,imagesPerPlayerDay,paintPicture,parsePaintRequest,type HeroPaintRequest} from './ai-image.ts';
 
 const env={FAL_KEY:'fal-test-only',FAL_LORA_URL:'https://v3b.fal.media/files/b/lora/pytorch_lora_weights.safetensors',AI_ENABLE_IMAGES:'I_ACCEPT_PAID_IMAGES'};
-const request:PaintRequest={kind:'gm',description:'a retired lighthouse keeper with a lantern',requestId:'paint-0001'};
+const request:HeroPaintRequest={kind:'hero',heroClass:'ranger',description:'a retired lighthouse keeper with a lantern',requestId:'paint-0001'};
 const jpeg=(n:number)=>new Uint8Array([0xff,0xd8,0xff,n,1,2,3]);
 
 function fakeFal(options:{nsfw?:boolean[];urls?:string[];status?:number;flagged?:boolean}={}){
@@ -31,11 +29,13 @@ test('a paint request is the player description (required, up to 200 characters)
  assert.equal(parsePaintRequest({...raw,description:'ab'}),null);
  assert.equal(parsePaintRequest({...raw,description:'<script>'}),null);
  assert.equal(parsePaintRequest({...raw,requestId:'x'}),null);
+ assert.equal(parsePaintRequest({...raw,kind:'gm'}),null);
+ assert.equal(parsePaintRequest({...raw,kind:undefined}),null);
 });
 
 test('the prompt wraps the player words in the style trigger and the framing the cut-out needs',()=>{
- const prompt=paintPrompt(request);
- assert.equal(prompt.indexOf('PRSTYLE, full body from head to feet, fantasy storyteller, a retired lighthouse keeper with a lantern, '),0);
+ const prompt=heroPaintPrompt(request);
+ assert.equal(prompt.indexOf('PRSTYLE, full body from head to feet, fantasy hero, a ranger in a hood and cloak with a longbow and a quiver, a retired lighthouse keeper with a lantern, '),0);
  assert.match(prompt,/feet visible/);assert.match(prompt,/plain white background/);assert.match(prompt,/no text, no signature$/);
 });
 
@@ -93,15 +93,6 @@ test('a failed paint keeps its reservation and is not retried blindly',async()=>
  const receipt=(await memory.read()).entries['paint:paint-0001'];
  assert.equal(receipt.status,'done');assert.equal(receipt.diagnostic?.outcome,'fal 500');
  await assert.rejects(paintPicture(request,{env,ledger,store:new MemoryImageStore(),fetcher}),{code:'PAINT_UNAVAILABLE'});
-});
-
-test('a narrator carries a painted portrait only as a server id, and only when painted',()=>{
- const base={name:'Mother Ash',who:'',tone:'hopeful',form:'owl',accessory:'none',color:'#87bdcf'} as const;
- const own=ownGameMaster({...base,mode:'paint',portrait:'a'.repeat(32)})!;
- assert.equal(own.portrait,'a'.repeat(32));
- assert.equal(parseNarrator({...own,portrait:'https://example.com/x.png'}),null);
- assert.equal(ownGameMaster({...base,mode:'paint',portrait:'nope'})!.portrait,undefined);
- assert.equal(ownGameMaster({...base,mode:'draw',portrait:'a'.repeat(32)})!.portrait,undefined,'a drawn Game Master keeps their drawing');
 });
 
 test('a description naming a character from another story is refused before anything is reserved',async()=>{

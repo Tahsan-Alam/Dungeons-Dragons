@@ -66,7 +66,7 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  useEffect(()=>{if(!ready||quick)return;try{localStorage.setItem(key,JSON.stringify(s));}catch{/* Storage is optional. */}},[ready,quick,key,s]);
  useEffect(()=>{heading.current?.focus({preventScroll:true});},[s.step,sheet,bench]);
 
- const ownHeroProfile=ownHero(s.ownHero),paintedHero=usePaintedFigure(ownPortrait(s.ownHero),'hero');
+ const ownHeroProfile=ownHero(s.ownHero),paintedHero=usePaintedFigure(ownPortrait(s.ownHero));
  const hero=s.hero==='own'?ownHeroPreset(s.ownHero,ownHeroProfile,paintedHero):HEROES.find(h=>h.id===s.hero)??HEROES[0];
  const heroDone=!!ownHeroProfile&&(s.ownHero.mode!=='paint'||!!paintedHero);
  const heroReady=s.hero!=='own'||heroDone;
