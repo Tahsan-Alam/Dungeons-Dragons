@@ -3,7 +3,7 @@ import {useOpenCue} from './sound/useCue';
 import {useLayoutEffect,useRef,type ReactNode} from 'react';
 import type {GameState} from '../../game/types';
 import type {Biome} from '../../game/types';
-import {useGameMasterDrawing} from './painted-portrait';
+import {gameMasterArt} from './GameMasterArt';
 import {useTheme} from './Theme';
 import './gm-scene.css';
 
@@ -22,12 +22,12 @@ export default function GameMasterScene({game,label,eyebrow,title,talking=false,
   const cancel=(e:Event)=>{e.preventDefault();close.current()};el?.addEventListener('cancel',cancel);
   return()=>{el?.removeEventListener('cancel',cancel);el?.close()};
  },[]);
- const figure=useGameMasterDrawing(game.options.creation?.narrator);
+ const figure=gameMasterArt(game.options.creation?.narrator);
  const night=useTheme().resolvedColorMode==='dark',scene=regionScene(game.options.biome,night);
  return <dialog ref={dialog} className={`gm-scene realm ${night?'dusk':'day'} ${className}`} aria-label={label}>
   <img className="gm-backdrop" src={scene} alt="" aria-hidden="true"/>
   <div className="gm-wash" aria-hidden="true"/>
-  <div className={`gm-figure${talking?' speaking':''}`} aria-hidden="true"><img src={figure.art} alt=""/><span className="gm-shadow"/></div>
+  <div className={`gm-figure${figure.legacy?'':' gm-tower'}${talking&&figure.legacy?' speaking':''}`} aria-hidden="true"><img src={figure.art} alt=""/>{figure.legacy?<span className="gm-shadow"/>:null}</div>
   <header className="gm-title">{eyebrow?<p className="gm-eyebrow">{eyebrow}</p>:null}<h1>{title}</h1></header>
   <section className="gm-panel">{children}</section>
  </dialog>;

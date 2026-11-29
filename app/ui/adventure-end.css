@@ -9,6 +9,7 @@
 .ae-wash{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,11,16,.2),rgba(8,11,16,.7))}
 .adventure-end.lost .ae-scene{filter:saturate(.5) brightness(.75)}
 .ae-figure{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);height:70%;aspect-ratio:400/520;display:flex;align-items:flex-end;justify-content:center}
+.ae-tower.ae-figure{aspect-ratio:1;max-width:90%}
 .ae-figure img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 8px 20px rgba(0,0,0,.55))}
 .ae-panel{display:flex;flex-direction:column;gap:14px;padding:24px;background:rgba(13,17,23,.96);border:1px solid #435263;border-radius:3px}
 .ae-panel .realm-eyebrow{text-align:left}

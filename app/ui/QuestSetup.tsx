@@ -5,11 +5,12 @@ import type {GameOptions,HeroClass} from '../../game/types';
 import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME,TALES,type HeroPreset,type Role} from '../../game/presets';
 import {settingLine} from '../../game/lore';
 import {lastPlannedChapter,narratorTone,parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint} from '../../game/creation';
-import {DEFAULT_NUKVAH_PERSONALITY,isNukvahPersonality,NUKVAH_ART,NUKVAH_NAME,NUKVAH_PERSONALITIES,nukvahProfile,type NukvahPersonality} from '../../game/nukvah';
+import {DEFAULT_NUKVAH_PERSONALITY,isNukvahPersonality,NUKVAH_NAME,NUKVAH_PERSONALITIES,nukvahProfile,type NukvahPersonality} from '../../game/nukvah';
 import {useAIPreference} from './ai-preferences';
 import {RealmButton,RealmTools,QuestSteps,Portrait,Diamond,CheckBadge} from './RealmKit';
 import WorldCreation from './WorldCreation';
 import NukvahStep from './NukvahStep';
+import {GameMasterPortrait} from './GameMasterArt';
 import RequestedStructures from './RequestedStructures';
 import {usePaintedFigure} from './painted-portrait';
 import OwnHeroBench,{ownHeroPreset,stagePlacement} from './OwnHeroBuilder';
@@ -108,8 +109,6 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  </main>;
 }
 
-function NukvahPortrait(){return <img className="qs-summary-thumb nukvah-thumb" src={NUKVAH_ART} alt=""/>;}
-
 export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed=true,own}:{hero:HeroPreset;role:'All'|Role;setRole:(r:'All'|Role)=>void;pick:(id:string)=>void;sheet:boolean;openSheet:()=>void;taken?:Record<string,string>;sealed?:boolean;
  /** Offers "Your own hero" first in the roster (quest setup only). A blank one opens the workbench; a named one from earlier (saved) comes back on a click. */
  own?:{saved:HeroPreset|null;open:()=>void}}){
@@ -186,11 +185,11 @@ function SetOutStep({s,length,lengths,hero,story,art,thumb,update,advanced,setAd
     <span className="qs-setout-shadow" style={{left:'68%'}} aria-hidden="true"/>
     <img className="qs-setout-hero" src={hero.art} alt=""/>
    </section>
-   <div className="qs-line realm-panel"><NukvahPortrait/><p><span className="realm-eyebrow">{NUKVAH_NAME}</span>“{personality.opening}”</p></div>
+   <div className="qs-line realm-panel"><GameMasterPortrait/><p><span className="realm-eyebrow">{NUKVAH_NAME}</span>“{personality.opening}”</p></div>
   </div>
   <section className="qs-summary realm-panel" aria-label="Your quest">
    <div className="qs-summary-rows">
-    <div className="qs-summary-row"><NukvahPortrait/><div><span className="realm-eyebrow">Game Master</span><strong>{NUKVAH_NAME}</strong><span>{personality.label}</span></div></div>
+    <div className="qs-summary-row"><GameMasterPortrait/><div><span className="realm-eyebrow">Game Master</span><strong>{NUKVAH_NAME}</strong><span>{personality.label}</span></div></div>
     <div className="qs-summary-row"><img src={thumb} alt="" className="qs-summary-thumb"/><div><span className="realm-eyebrow">World</span><strong>{story.title}</strong><span>{settingLine(story)}</span></div></div>
     <div className="qs-summary-row"><Portrait art={hero.art} face={hero.face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/><div><span className="realm-eyebrow">Hero</span><strong>{hero.name}</strong><span>{hero.className} · {hero.subclass}</span></div></div>
    </div>

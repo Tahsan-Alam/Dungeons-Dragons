@@ -1,8 +1,6 @@
 'use client';
 import {useSyncExternalStore} from 'react';
 import type {FaceCentre} from '../../game/presets.ts';
-import type {NarratorProfile} from '../../game/creation.ts';
-import {gameMasterDrawing} from './game-master-figure.ts';
 
 /* A painted Game Master arrives as a picture on a plain light background. Before it stands in a scene it is
    cut out and placed in the built-in Game Masters' frame (400 × 520, feet on y 488, centred), so every crop,
@@ -74,11 +72,5 @@ export function usePaintedTick(){
  return useSyncExternalStore(subscribe,()=>version,()=>0);
 }
 
-/** The figure that stands for a narrator: their painted portrait once it is ready, otherwise their drawing
-    (a built-in Game Master's painting, or the drawn figure from app/ui/game-master-figure.ts). */
-export function useGameMasterDrawing(profile?:NarratorProfile|null):PaintedFigure{
- const painted=usePaintedFigure(profile?.portrait);
- return painted??gameMasterDrawing(profile);
-}
 /** True once a picture has been tried and could not be cut out. */
 export const paintedFailed=(id:string,kind:PaintedKind='gm')=>done.get(`${kind}:${id}`)==='failed';
