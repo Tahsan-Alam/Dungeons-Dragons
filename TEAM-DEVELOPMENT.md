@@ -59,7 +59,7 @@ Either arrangement uses the project's billing and does not combine the separate 
 AI_ENABLE_IMAGES=I_ACCEPT_PAID_IMAGES
 FAL_KEY=<your fal key>
 FAL_LORA_URL=<the team's LoRA URL>
-# Optional; default 4 paintings per player per day for each of Game Master and hero, at most 12.
+# Optional; default 4 hero paintings per player per day, at most 12.
 AI_IMAGES_PER_PLAYER_DAY=4
 ```
 

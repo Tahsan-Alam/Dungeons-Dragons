@@ -49,7 +49,7 @@ Keep this as the short checkpoint overview. Use GitHub issues for individual tas
 - [x] The road during play: the road map from the table (The road beside Journal, or the lantern shards).
 - [x] Long runs: five distinct places per built-in tale (two new middle places per region) with a new creature each.
 - [x] Decide whether the creator's narrator keeps the name Aether: it does. The guide is the voice of the light the party follows.
-- [x] Create your own Game Master: the fourth card on the Game Master step.
+- [x] Give new adventures one guide, Nukvah, with player-selected personality and one world prompt and review flow. Personality applies deterministic gameplay effects, and approved worlds carry into solo, rooms and replay.
 
 ### Sound
 
