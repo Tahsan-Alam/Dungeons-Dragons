@@ -2,8 +2,9 @@ import type {Biome,HeroClass} from './types.ts';
 import {HERO_CLASSES} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {chapterStructuresSchema,parseChapterStructures,type ChapterStructure} from './structure-recipe.ts';
-import {isNukvahPersonality,NUKVAH_NAME,nukvahPolicy,nukvahProfile,type NukvahPersonality} from './nukvah.ts';
+import {isNukvahPersonality,NUKVAH_NAME,nukvahDisposition,nukvahPolicy,nukvahProfile,type NukvahPersonality} from './nukvah.ts';
 import {parseRealmChapters,realmChaptersSchema,type RealmChapter} from './realm-encounters.ts';
+import {excludesStructures,realmFixture} from './realm-fixture.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
 
 export const TRAITS={
@@ -109,7 +110,10 @@ export function requestedChapterStructures(request: CreationRequest) {
 }
 
 function preserveStoryStructures(story: StoryBlueprint, request: CreationRequest): StoryBlueprint | null {
- const structures=reconcileChapterStructures(story.structures,request.story?.structures,requestedChapterStructures(request),mentionsStructure(request.message||request.prompt));
+ const latest=request.message||request.prompt;
+ const withoutStructures=!!nukvahPolicy(request.guideNarrator??request.narrator)&&excludesStructures(latest);
+ const structures=withoutStructures?[]:reconcileChapterStructures(story.structures,request.story?.structures,requestedChapterStructures(request),mentionsStructure(latest));
+ if(withoutStructures)story={...story,structures:[],allowOptionalStructures:false};
  if(!structures)return null;
  const realm=!!nukvahPolicy(request.guideNarrator??request.narrator);
  if(realm && (!story.encounters || typeof story.allowOptionalStructures!=='boolean'))return null;
@@ -158,6 +162,8 @@ export function creationFixture(r:CreationRequest):CreationResult {
   {name:'Brindle',persona:'An old knight with a dry observation for every impossible doorway.',personality:[...new Set([...personality,'Sarcastic'])].slice(0,3),speakingStyle:[...new Set([...style,'Dry wit'])].slice(0,3),appearance,model:'knight',color:HERO_COLORS[0]},
  ]};
  if(r.action==='story'){
+  const disposition=nukvahDisposition(r.guideNarrator??r.narrator);
+  if(disposition)return {source:'fixture',...realmFixture(r,disposition)};
   const previous=r.story,seed=r.prompt.trim()||'A city built on a sleeping dragon has lost its guiding star.';
   return {source:'fixture',reply:r.message?'I’ve kept your premise and woven in that direction. You can edit every detail below.':'A small beginning, with room for a very strange journey.',story:{title:previous?.title??'The Star Beneath the City',synopsis:r.message?`${(previous?.synopsis??seed).slice(0,380)} ${r.message.slice(0,220)}`:`${seed} Guided by ${r.narrator!.name}, a band of unlikely heroes must recover the lantern shards before the paths between villages vanish. Their final choice will bring the lost light home.`,timeline:previous?.timeline??'An age of wandering magic',world:previous?.world??'Asterfall',locations:previous?.locations??['Starfall market','The hollow observatory','The lantern gate'],biome:previous?.biome??'ruins',...(previous?.structures?{structures:structuredClone(previous.structures)}:{})}};
  }
@@ -176,6 +182,14 @@ function guideFixture(r:CreationRequest):CreationResult {
  const baseVersion=r.draftVersion??0,narrator=r.narrator??AETHER;
  const question=(reply:string):CreationResult=>({source:'fixture',reply,guide:{proposal:null}});
  const proposal=(reply:string,changes:Partial<Omit<CreatorProposal,'baseVersion'>>):CreationResult=>({source:'fixture',reply,guide:{proposal:{baseVersion,narrator:null,story:null,hero:null,...structuredClone(changes)}}});
+ const disposition=nukvahDisposition(r.guideNarrator??r.narrator);
+ if(disposition&&r.focus==='story'){
+  const message=r.message.trim();
+  if(!message||/^(?:hi|hello|hey|thanks|thank you|okay)[.!? ]*$/i.test(message))return question(nukvahPolicy(r.guideNarrator??narrator)!.greeting);
+  if(/^(?:how|what|why|who|where|can|will|does|is)\b/i.test(message)&&message.endsWith('?'))return question('Review the world beside our conversation. Tell me what to change before you set out.');
+  const {story,reply}=realmFixture(r,disposition);
+  return proposal(reply,{story});
+ }
  const conversational=r.message.trim().toLowerCase().replace(/[.!?,]+$/g,'').trim();
  if(/^(?:hi|hello|hey|hiya|greetings|good (?:morning|afternoon|evening))(?: there| aether)?$/.test(conversational))return question('Hello, traveler. Would you like to begin with your world, or the narrator who brings it to life?');
  if(/^(?:thanks|thank you|okay|ok|great|cool|yes|no)$/.test(conversational))return question('Take your time. Describe a change, or use the choices in the editor when you are ready.');
