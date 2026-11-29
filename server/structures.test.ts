@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createGame} from '../game/engine.ts';
+import {newReplay, reconstructReplay} from '../game/replay.ts';
+import {boardName, passagesFor} from '../game/structure-board.ts';
+import {structureFixture} from '../game/structure-fixtures.ts';
+import type {StructurePlan} from '../game/structure-recipe.ts';
+import {DEFAULT_OPTIONS, type PlayerSpec, type RoomView, type Session} from '../game/types.ts';
+import {BudgetLedger, MemoryLedger} from './ai-ledger.ts';
+import {GameAI} from './ai-service.ts';
+import {MemoryRoomStore} from './room-store.ts';
+import {RoomService} from './rooms.ts';
+
+const config={mode:'openai',enabled:'I_ACCEPT_SMALL_API_CHARGES',key:'mock-only'};
+const plan: StructurePlan={chapters:[{name:'The Well House',rooms:[
+ {name:'The Rope Room',description:'The winch smells of damp hemp.',entrance:'door',terrain:'timber',parent:-1,guarded:false},
+]},null,null]};
+const options={...DEFAULT_OPTIONS,aiEnabled:true,companions:0};
+const players: PlayerSpec[]=[{id:'you',name:'Ari',heroClass:'ranger',color:'#ef997c',bot:false}];
+const reply=(value:unknown)=>Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(value)}]}],usage:{input_tokens:200,output_tokens:100}});
+
+test('the narrator plan is validated, cached, and falls back to the chapter fixtures',async()=>{
+ const game=createGame(players,options), ledger=new BudgetLedger(new MemoryLedger());
+ let attempts=0;
+ const transport:typeof fetch=async(_url,request)=>{
+  attempts++;
+  const payload=JSON.parse(String(request?.body));
+  assert.equal(payload.text.format.name,'structure');
+  assert.equal(JSON.parse(payload.input).chapters.length,3);
+  return attempts===1?reply(plan):reply({chapters:[{name:'Injected',rooms:[{...plan.chapters[0]!.rooms[0],parent:0}]},null,null]});
+ };
+ assert.deepEqual(await new GameAI(config,ledger,transport).planStructures('generated',game),plan);
+ assert.deepEqual(await new GameAI(config,ledger,transport).planStructures('generated',game),plan);
+ const expected={chapters:Array.from({length:3},(_,i)=>structureFixture(options.seed,options.biome,i))};
+ const ai=new GameAI(config,ledger,transport);
+ assert.deepEqual(await ai.planStructures('bad',game),expected);
+ assert.deepEqual(await ai.planStructures('bad',game),expected);
+ assert.deepEqual(await ai.planStructures('opted-out',{...game,options:{...options,aiEnabled:false}}),expected);
+ assert.deepEqual(await new GameAI({...config,mode:'fixture'},ledger,transport).planStructures('offline',game),expected);
+ assert.equal(attempts,2);
+});
+
+test('room start records the chosen plan and authenticated traversal is shared and replayable',async()=>{
+ const store=new MemoryRoomStore(), ledger=new BudgetLedger(new MemoryLedger());
+ let structureRequests=0;
+ const ai=new GameAI(config,ledger,async(_url,request)=>{
+  if(JSON.parse(String(request?.body)).text.format.name!=='structure')return new Response('',{status:503});
+  structureRequests++;return reply(plan);
+ });
+ const service=new RoomService(store,Date.now,ai);
+ const host=await service.create({name:'Ari',heroClass:'ranger',options});
+ const guest=await service.join({code:host.session.code,name:'Wren',heroClass:'mage'});
+ async function command(session:Session,room:RoomView,command:unknown,requestId=crypto.randomUUID()){
+  const result=await service.command(room.code,session.token,{version:room.version,command,requestId});
+  assert.ok('room' in result);
+  return result.room;
+ }
+ const ready=await command(guest.session,guest.room,{type:'ready',ready:true});
+ const started=await command(host.session,ready,{type:'start'});
+ assert.equal(structureRequests,1);
+ assert.deepEqual(started.game!.structure?.plan,plan);
+ assert.deepEqual(started.replay!.initial.structure?.plan,plan);
+ assert.deepEqual(reconstructReplay(started.replay!).at(-1),started.game);
+ assert.match(passagesFor(started.game!)[0].label,/Well House/);
+ const record=(await store.read(started.code))!;
+ const game=record.room.game!, actor=game.actors.find(a=>a.id===game.activeActorId)!;
+ const leader=actor.playerId===host.session.playerId?host.session:guest.session;
+ const other=leader===host.session?guest.session:host.session;
+ for(const foe of game.actors.filter(a=>a.enemy)){foe.hp=0;foe.defeated=true;}
+ Object.assign(actor,passagesFor(game)[0].at);
+ record.room.replay=newReplay(game,false);
+ assert.ok(await store.compareAndSwap(started.code,record.revision,record));
+ const action={type:'action',action:{type:'passage',passageId:0}};
+ await assert.rejects(command(leader,started,{type:'action',action:{type:'passage',passageId:4}}),/valid passage/);
+ await assert.rejects(command(other,started,action),/your turn/);
+ const id=crypto.randomUUID(), entered=await command(leader,started,action,id);
+ assert.equal(boardName(entered.game!),'The Rope Room');
+ assert.equal(entered.game!.actors.filter(a=>!a.enemy).length,2);
+ assert.equal((await command(leader,started,action,id)).replay!.commands.length,1);
+ const restored=await new RoomService(store).get(started.code,other.token);
+ assert.ok('room' in restored);
+ assert.deepEqual(restored.room.game,entered.game);
+ assert.deepEqual(reconstructReplay(restored.room.replay!).at(-1),entered.game);
+ const returned=await command(leader,entered,{type:'action',action:{type:'passage',passageId:-1}});
+ assert.equal(boardName(returned.game!),game.sceneName);
+ assert.deepEqual(reconstructReplay(returned.replay!).at(-1),returned.game);
+ assert.equal(structureRequests,1);
+});
