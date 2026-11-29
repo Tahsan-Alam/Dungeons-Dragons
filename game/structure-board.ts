@@ -19,6 +19,7 @@ interface ChapterBoard {
 export interface StructureBoard {
   site: {recipe: StructureRecipe; at: Cell} | null;
   room: number;
+  clearedRooms: number[];
   chapter?: ChapterBoard;
 }
 
@@ -50,7 +51,7 @@ export function boardBiome(game: GameState): Biome {
 export function installChapterStructure(game: GameState, recipe: StructureRecipe | null) {
   if (!game.structure || game.structure.room !== CHAPTER) return;
   if (!recipe) {
-    game.structure = {site: null, room: CHAPTER};
+    game.structure = {site: null, room: CHAPTER, clearedRooms: []};
     return;
   }
   const occupied = new Set([game.chest, game.exit, ...game.actors].map(p => cellKey(p.x, p.y)));
@@ -58,7 +59,7 @@ export function installChapterStructure(game: GameState, recipe: StructureRecipe
     .filter(p => p.x >= 6 && p.x <= 15 && p.y >= 4 && p.y <= 10 && !occupied.has(cellKey(p.x, p.y)))
     .sort((a, b) => distance(a, {x: 8, y: 8}) - distance(b, {x: 8, y: 8}));
   const at = candidates[hash(`${game.options.seed}|entrance|${game.scene}`) % Math.min(8, candidates.length)];
-  game.structure = {site: at ? {recipe: structuredClone(recipe), at} : null, room: CHAPTER};
+  game.structure = {site: at ? {recipe: structuredClone(recipe), at} : null, room: CHAPTER, clearedRooms: []};
 }
 
 function childPassages(recipe: StructureRecipe, room: number): Passage[] {

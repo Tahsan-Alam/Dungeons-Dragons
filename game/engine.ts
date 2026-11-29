@@ -117,6 +117,11 @@ function makeMap(game: GameState) {
   sealPockets(game, biome, { x: 2, y: 7 });
 }
 
+function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, stats: Pick<Actor, 'hp' | 'ac' | 'speed' | 'heroClass' | 'color' | 'keeper'>): Actor {
+  return {id, name, ...position, ...stats, maxHp: stats.hp, movement: stats.speed, enemy: true, bot: true,
+    actionUsed: false, guarding: false, potions: 0, abilityUses: 0, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false};
+}
+
 function setupScene(game: GameState) {
   makeMap(game);
   game.sceneName = placeName(game) ?? game.options.creation?.story.locations[game.scene % game.options.creation.story.locations.length] ?? SCENES[game.options.biome][game.scene];
@@ -147,10 +152,8 @@ function setupScene(game: GameState) {
     const heroClass: HeroClass = i % 3 === 1 ? 'ranger' : 'knight';
     const ac = (game.options.rules === 'simple' ? 10 : 12) + (keeper ? KEEPER_AC_BONUS : 0), speed = profile ? profile.speed : 4;
     const start = keeper && piece?.keeper ? piece.keeper : enemySpawn[i];
-    game.actors.push({ id: `enemy-${game.scene}-${i}`, name: keeper ? keeperName(keeper, game.options.creation?.story.world) : boss ? 'The Hollow Keeper' : `${roster[i % 4]} ${i + 1}`,
-      heroClass, color: boss ? '#ab769d' : '#9ead7e', enemy: true, bot: true, x: start.x, y: start.y, hp, maxHp: hp,
-      ac, speed, movement: speed, actionUsed: false, guarding: false, potions: 0,
-      abilityUses: 0, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false, ...(keeper ? {keeper} : {}) });
+    const name = keeper ? keeperName(keeper, game.options.creation?.story.world) : boss ? 'The Hollow Keeper' : `${roster[i % 4]} ${i + 1}`;
+    game.actors.push(makeEnemy(`enemy-${game.scene}-${i}`, name, start, {hp, ac, speed, heroClass, color: boss ? '#ab769d' : '#9ead7e', ...(keeper ? {keeper} : {})}));
   }
   for (const a of game.actors) a.initiative = die(game, 20) + (a.heroClass === 'ranger' ? 3 : 1);
   // The streamlined mode lets the party act first, avoiding a confusing opening barrage.
@@ -196,7 +199,7 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
   if(options.duration!==undefined&&!['short','standard','long'].includes(options.duration))throw new Error('Choose a supported adventure length.');
   if(options.aiEnabled!==undefined&&typeof options.aiEnabled!=='boolean')throw new Error('Choose whether to use AI.');
   if(options.creation&&(!parseBlueprint(options.creation)||players[0].name!==options.creation.hero.name||players[0].heroClass!==options.creation.hero.heroClass))throw new Error('Review the selected story and character.');
-  const game: GameState = { schemaVersion: 1, structure: {site: null, room: -1}, lore: LORE_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
+  const game: GameState = { schemaVersion: 1, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
     tiles: [], actors: [], activeActorId: '', turnOrder: [], round: 1, scene: 0, sceneName: '', objective: '', relics: 0,
     exit: { x: 18, y: 7 }, chest: { x: 10, y: 7, opened: false }, events: [], eventSequence: 0 };
   // The player's own hero (always the first player) keeps the painted portrait they chose, if any.
@@ -242,8 +245,15 @@ function evaluate(game: GameState) {
   if (game.actors.filter(a => !a.enemy).every(a => a.hp <= 0)) {
     game.status = 'defeat';
     event(game, 'story', 'The lantern dims as the party falls. This chapter ends here—but another adventure is only a new seed away.');
-  } else if (!currentRoom(game) && isEncounterClear(game)) {
-    game.objective = game.chest.opened ? 'Bring the lantern shard to the glowing gateway.' : 'The guardians are gone. Open the chest to collect a lantern shard.';
+  } else if (isEncounterClear(game)) {
+    if (currentRoom(game)) {
+      if (!game.actors.some(a => a.enemy)) return;
+      const structure = game.structure!;
+      if (!structure.clearedRooms.includes(structure.room)) structure.clearedRooms.push(structure.room);
+      game.objective = 'The room is clear. Explore another passage or return.';
+    } else {
+      game.objective = game.chest.opened ? 'Bring the lantern shard to the glowing gateway.' : 'The guardians are gone. Open the chest to collect a lantern shard.';
+    }
     for (const ally of game.actors.filter(a => !a.enemy && a.hp <= 0)) {
       ally.hp = Math.ceil(ally.maxHp / 2); ally.defeated = false; ally.deathFailures = 0; ally.deathSuccesses = 0;
       event(game, 'system', `The lantern revives ${ally.name} as the encounter ends.`);
@@ -386,6 +396,14 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     const returning = currentRoom(game)?.parent === passage.id;
     visitPassage(game, actor, passage);
     const room = currentRoom(game);
+    if (room?.guarded && !game.structure!.clearedRooms.includes(game.structure!.room)) {
+      const hp = (game.options.rules === 'simple' ? 8 : 10) + game.scene * 2;
+      const guardian = makeEnemy(`guardian-${game.scene}-${game.structure!.room}`, ENEMIES[game.options.biome][0], {x: 14, y: 7},
+        {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4, heroClass: 'knight', color: '#9ead7e'});
+      game.actors.push(guardian);
+      game.turnOrder.push(guardian.id);
+      game.objective = 'Defeat the room’s guardian to use its passages.';
+    }
     event(game, 'story', returning
       ? `${actor.name} leads the party back to ${room?.name ?? game.sceneName}.`
       : `${actor.name} leads the party into ${room!.name}. ${room!.description}`, actor.id);
