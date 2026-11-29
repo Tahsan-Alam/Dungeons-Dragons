@@ -47,6 +47,17 @@ test('Aether uses a fixed voice, no stored recording and no hosted paid backend'
  const session=liveSession(input).session;
  assert.equal(session.audio.output.voice,'vesper');assert.equal(session.store,false);assert.deepEqual(session.delegation,{type:'client',acknowledgement_delay_ms:800});assert.match(session.instructions,/British/);assert.match(session.instructions,/player confirms/);
 });
+test('Nukvah live voice derives identity and cadence from personality on the server',()=>{
+ const start=parseLiveStart({...input,name:'Nukvah',disposition:'severe',guide:true,voice:'marin',persona:'An arbitrary speaker.'})!;
+ assert.equal(start.name,'Nukvah');assert.equal(start.voice,'stone');
+ const {session}=liveSession(start);
+ assert.match(session.instructions,/Never discuss your origin/);
+ assert.match(session.instructions,/short, unsentimental sentences/);
+ assert.doesNotMatch(session.instructions,/arbitrary speaker/);
+ assert.equal(parseLiveStart({...input,name:'Nukvah'}),null);
+ assert.equal(parseLiveStart({...input,disposition:'severe'}),null);
+});
+
 test('a custom character named Aether keeps its persona while the guide flag fixes guide identity',()=>{
  const custom=liveSession({...input,guide:false,name:'Aether',persona:'A sarcastic cat.',voice:'willow'}).session;
  assert.match(custom.instructions,/sarcastic cat/);assert.doesNotMatch(custom.instructions,/British cadence/);assert.equal(custom.audio.output.voice,'willow');
