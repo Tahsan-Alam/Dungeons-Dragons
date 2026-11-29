@@ -5,16 +5,17 @@ import {Miniflare,createFetchMock} from 'miniflare';
 import {readFileSync} from 'node:fs';
 import {pbkdf2Sync} from 'node:crypto';
 import {creationFixture} from '../game/creation.ts';
-import type {CreationRequest} from '../game/creation.ts';
+import {nukvahProfile} from '../game/nukvah.ts';
+import type {CreationRequest,StoryBlueprint} from '../game/creation.ts';
 /** The parts of a reply these tests read: an error's code and message, or where a result came from. */
 type Reply={code?:string;error?:string;source?:string};
 
 const password='creator-worker-test',salt='b'.repeat(32),passwordHash=`pbkdf2-sha256:100000:${salt}:${pbkdf2Sync(password,Buffer.from(salt,'hex'),100_000,32,'sha256').toString('hex')}`;
-const input:CreationRequest={action:'narrators',scope:'worker-creator',requestId:'one',enabled:true,prompt:'A library at the edge of the stars.',message:'A soft-spoken wizard.',traits:{},history:[]};
+const input:CreationRequest={action:'story',scope:'worker-creator',requestId:'one',enabled:true,prompt:'A library at the edge of the stars.',message:'',narrator:nukvahProfile('steady'),traits:{},history:[]};
 test('creator route enforces team access, player opt-out, origin and validation before any paid request',async()=>{
  const bundle=await build({stdin:{contents:`import {POST} from './app/api/quest/create/route.ts';import {POST as access} from './app/api/ai/access/route.ts';export default {fetch(request){return new URL(request.url).pathname==='/api/ai/access'?access(request):POST(request)}};`,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
  const mock=createFetchMock();mock.disableNetConnect();const fixture=creationFixture(input);
- mock.get('https://api.openai.com').intercept({path:'/v1/responses',method:'POST',headers:{authorization:'Bearer creator-worker-only'}}).reply(200,JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({reply:'Three guides for a star library.',narrators:fixture.narrators})}]}],usage:{input_tokens:200,output_tokens:300}}));
+ mock.get('https://api.openai.com').intercept({path:'/v1/responses',method:'POST',headers:{authorization:'Bearer creator-worker-only'}}).reply(200,JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({reply:'A realm among the stars.',story:fixture.story})}]}],usage:{input_tokens:200,output_tokens:300}}));
  mock.get('https://api.openai.com').intercept({path:'/v1/responses',method:'POST'}).reply(429,JSON.stringify({error:{code:'insufficient_quota'}}));
  const mf=new Miniflare({modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-05-15',fetchMock:mock,d1Databases:['DB'],bindings:{OPENAI_API_KEY:'creator-worker-only',AI_MODE:'openai',AI_ENABLE_PAID:'I_ACCEPT_SMALL_API_CHARGES',AI_ACCESS_MODE:'password',AI_ACCESS_PASSWORD_HASH:passwordHash}});
  try{
@@ -28,8 +29,8 @@ test('creator route enforces team access, player opt-out, origin and validation 
   await post({action:'disable'},cookie,'http://localhost','/api/ai/access');const disabled=await post(input,cookie);assert.equal(disabled.status,403);assert.equal((await disabled.json() as Reply).code,'AI_DISABLED');
   await post({action:'enable'},cookie,'http://localhost','/api/ai/access');
   assert.equal((await(await post({...input,enabled:false},cookie)).json() as Reply).source,'fixture');assert.equal(await db.prepare('SELECT payload FROM ai_ledger WHERE id=1').first(),null);
-  const result=await(await post(input,cookie)).json() as Reply&{narrators:unknown[]};assert.equal(result.source,'openai');assert.equal(result.narrators.length,3);assert.ok(!JSON.stringify(result).includes('creator-worker-only'));
-  assert.deepEqual(await(await post(input,cookie)).json(),result);const failed=await post({...input,requestId:'two',message:'Make the second guide warmer.',candidates:result.narrators},cookie);assert.equal(failed.status,503);assert.match((await failed.json() as Reply).error??'',/draft is unchanged/);const ledger=JSON.parse((await db.prepare('SELECT payload FROM ai_ledger WHERE id=1').first<{payload:string}>())!.payload);assert.equal(Object.keys(ledger.entries).length,2);mock.assertNoPendingInterceptors();
+  const result=await(await post(input,cookie)).json() as Reply&{story:StoryBlueprint};assert.equal(result.source,'openai');assert.equal(result.story.world,fixture.story!.world);assert.ok(!JSON.stringify(result).includes('creator-worker-only'));
+  assert.deepEqual(await(await post(input,cookie)).json(),result);const failed=await post({...input,requestId:'two',message:'Bring the library closer to the sea.',story:result.story},cookie);assert.equal(failed.status,503);assert.match((await failed.json() as Reply).error??'',/draft is unchanged/);const ledger=JSON.parse((await db.prepare('SELECT payload FROM ai_ledger WHERE id=1').first<{payload:string}>())!.payload);assert.equal(Object.keys(ledger.entries).length,2);mock.assertNoPendingInterceptors();
  }finally{await mf.dispose();}
 });
 
