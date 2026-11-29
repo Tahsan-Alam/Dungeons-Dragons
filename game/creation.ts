@@ -3,6 +3,7 @@ import {HERO_CLASSES} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {chapterStructuresSchema,parseChapterStructures,type ChapterStructure} from './structure-recipe.ts';
 import {isNukvahPersonality,NUKVAH_NAME,nukvahPolicy,nukvahProfile,type NukvahPersonality} from './nukvah.ts';
+import {parseRealmChapters,realmChaptersSchema,type RealmChapter} from './realm-encounters.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
 
 export const TRAITS={
@@ -18,11 +19,12 @@ export const NARRATOR_ACCESSORIES=['none','glasses','crown','hood'] as const;
 export const NARRATOR_VOICES=['vesper','willow','stone','marin','cedar','gleam','meridian'] as const;
 export interface NarratorAvatar {form:typeof NARRATOR_FORMS[number];accessory:typeof NARRATOR_ACCESSORIES[number];}
 export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;disposition?:NukvahPersonality;}
-export interface StoryBlueprint {title:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];}
+export interface StoryBlueprint {title:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];encounters?:RealmChapter[];allowOptionalStructures?:boolean;}
 export interface HeroProfile {name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
  /** A painted portrait the player chose for their own hero (app/api/ai/paint), as a server id. Presentation only. */
  portrait?:string;}
 export interface AdventureBlueprint {narrator:NarratorProfile;story:StoryBlueprint;hero:HeroProfile;}
+export const WORLD_PROMPT_LIMIT=1600;
 export type CreationAction='narrators'|'story'|'heroes'|'hero'|'trait'|'sample'|'guide';
 export type CreatorFocus='narrator'|'story'|'hero';
 export interface CreatorProposal {baseVersion:number;narrator:NarratorProfile|null;story:StoryBlueprint|null;hero:HeroProfile|null;}
@@ -53,10 +55,11 @@ export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
 }
 export function parseStory(v:unknown,editing=false):StoryBlueprint|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');
- if(!object(v)||!exact(v,['title','synopsis','timeline','world','locations','biome',...('structures' in v?['structures']:[])])||!text(v.title,80)||!text(v.synopsis,700)||!text(v.timeline,80)||!text(v.world,80)||!Array.isArray(v.locations)||v.locations.length<1||v.locations.length>4||!v.locations.every(l=>text(l,60))||!['woodland','ruins','coast'].includes(String(v.biome)))return null;
+ if(!object(v)||!exact(v,['title','synopsis','timeline','world','locations','biome',...('structures' in v?['structures']:[]),...('encounters' in v?['encounters']:[]),...('allowOptionalStructures' in v?['allowOptionalStructures']:[])])||!text(v.title,80)||!text(v.synopsis,700)||!text(v.timeline,80)||!text(v.world,80)||!Array.isArray(v.locations)||v.locations.length<1||v.locations.length>('encounters' in v?5:4)||!v.locations.every(l=>text(l,60))||!['woodland','ruins','coast'].includes(String(v.biome)))return null;
  const structures='structures' in v?parseChapterStructures(v.structures):undefined;
- if(structures===null)return null;
- return {...structuredClone(v),...(structures?{structures}:{})} as unknown as StoryBlueprint;
+ const encounters='encounters' in v?parseRealmChapters(v.encounters):undefined;
+ if(structures===null||encounters===null||(v.allowOptionalStructures!==undefined&&typeof v.allowOptionalStructures!=='boolean'))return null;
+ return {...structuredClone(v),...(structures?{structures}:{}),...(encounters?{encounters}:{})} as unknown as StoryBlueprint;
 }
 export function parseHero(v:unknown,editing=false):HeroProfile|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');
@@ -69,9 +72,11 @@ export function parseBlueprint(v:unknown):AdventureBlueprint|null {
  return narrator&&story&&hero?{narrator,story,hero}:null;
 }
 export function parseCreationRequest(v:unknown):CreationRequest|null {
- if(!object(v)||!['narrators','story','heroes','hero','trait','sample','guide'].includes(String(v.action))||typeof v.enabled!=='boolean'||typeof v.scope!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.scope)||typeof v.requestId!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.requestId)||typeof v.prompt!=='string'||v.prompt.length>400||typeof v.message!=='string'||v.message.length>400||!object(v.traits)||Object.entries(v.traits).some(([k,value])=>!(k in TRAITS)||(!list(value,3)&&!(Array.isArray(value)&&value.length===0)))||!Array.isArray(v.history)||v.history.length>6||!v.history.every(h=>object(h)&&['player','narrator'].includes(String(h.role))&&typeof h.text==='string'&&h.text.length<=400&&creationText(prose(h.text),400)))return null;
+ if(!object(v)||!['narrators','story','heroes','hero','trait','sample','guide'].includes(String(v.action))||typeof v.enabled!=='boolean'||typeof v.scope!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.scope)||typeof v.requestId!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.requestId)||typeof v.prompt!=='string'||v.prompt.length>WORLD_PROMPT_LIMIT||typeof v.message!=='string'||v.message.length>WORLD_PROMPT_LIMIT||!object(v.traits)||Object.entries(v.traits).some(([k,value])=>!(k in TRAITS)||(!list(value,3)&&!(Array.isArray(value)&&value.length===0)))||!Array.isArray(v.history)||v.history.length>6||!v.history.every(h=>object(h)&&['player','narrator'].includes(String(h.role))&&typeof h.text==='string'&&h.text.length<=WORLD_PROMPT_LIMIT&&creationText(prose(h.text),WORLD_PROMPT_LIMIT)))return null;
  if(v.action==='guide'&&(!['narrator','story','hero'].includes(String(v.focus))||!Number.isSafeInteger(v.draftVersion)||Number(v.draftVersion)<0||Number(v.draftVersion)>1_000_000))return null;
  const narrator=v.narrator===undefined?undefined:parseNarrator(v.narrator,true),guideNarrator=v.guideNarrator===undefined?undefined:parseNarrator(v.guideNarrator),story=v.story===undefined?undefined:parseStory(v.story,true),hero=v.hero===undefined?undefined:parseHero(v.hero,true);
+ const realm=!!nukvahPolicy(guideNarrator??narrator)&&(v.action==='story'||v.action==='guide'&&v.focus==='story');
+ if(!realm&&(v.prompt.length>400||v.message.length>400||v.history.some(h=>h.text.length>400)))return null;
  if(v.narratorBrief!==undefined&&(typeof v.narratorBrief!=='string'||v.narratorBrief.length>400))return null;
  if(v.candidates!==undefined&&(!Array.isArray(v.candidates)||v.candidates.length!==3||v.candidates.some(c=>!parseNarrator(c))))return null;
  if(narrator===null||guideNarrator===null||story===null||hero===null||(['story','heroes','hero','sample'].includes(String(v.action))&&!narrator)||(['heroes','hero'].includes(String(v.action))&&!story))return null;
@@ -83,10 +88,11 @@ const plain=(max:number)=>({type:'string',pattern:`^[^<>\\u0000-\\u001f\\u007f]{
 const labels={type:'array',minItems:1,maxItems:3,items:{type:'string',pattern:'^[^\\s<>]{1,20}(?: [^\\s<>]{1,19})?$'}};
 const narratorSchema=obj({name:plain(28),persona:plain(240),personality:labels,speakingStyle:labels,appearance:labels,model:{type:'string',enum:[...HERO_CLASSES]},color:{type:'string',enum:HERO_COLORS}});
 const storySchema=obj({title:plain(80),synopsis:plain(700),timeline:plain(80),world:plain(80),locations:{type:'array',minItems:1,maxItems:4,items:plain(60)},biome:{type:'string',enum:['woodland','ruins','coast']},structures:chapterStructuresSchema});
+const realmStorySchema=obj({...storySchema.properties,locations:{type:'array',minItems:1,maxItems:5,items:plain(60)},encounters:realmChaptersSchema,allowOptionalStructures:{type:'boolean'}});
 const heroSchema=obj({name:plain(24),background:plain(240),personality:labels,heroClass:{type:'string',enum:[...HERO_CLASSES]},color:{type:'string',enum:HERO_COLORS}});
 const creativeNarratorSchema=obj({...narratorSchema.properties,avatar:obj({form:{type:'string',enum:NARRATOR_FORMS},accessory:{type:'string',enum:NARRATOR_ACCESSORIES}}),voice:{type:'string',enum:NARRATOR_VOICES}});
 const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});
-export function creationSchema(action:CreationAction,category?:TraitCategory,draftVersion=0){return obj({reply:plain(400),...(action==='guide'?{guide:obj({proposal:nullable(obj({baseVersion:{type:'integer',enum:[draftVersion]},narrator:nullable(creativeNarratorSchema),story:nullable(storySchema),hero:nullable(heroSchema)}))})}:action==='narrators'?{narrators:{type:'array',minItems:3,maxItems:3,items:narratorSchema}}:action==='story'?{story:storySchema}:action==='heroes'?{heroes:{type:'array',minItems:3,maxItems:3,items:heroSchema}}:action==='hero'?{hero:heroSchema}:action==='trait'?{trait:obj({accepted:{type:'boolean'},suggestion:{type:'string',enum:category?[...TRAITS[category]]:[...TRAITS.personality]}})}:{sample:plain(180)})});}
+export function creationSchema(action:CreationAction,category?:TraitCategory,draftVersion=0,realm=false){const story=realm?realmStorySchema:storySchema;return obj({reply:plain(400),...(action==='guide'?{guide:obj({proposal:nullable(obj({baseVersion:{type:'integer',enum:[draftVersion]},narrator:nullable(creativeNarratorSchema),story:nullable(story),hero:nullable(heroSchema)}))})}:action==='narrators'?{narrators:{type:'array',minItems:3,maxItems:3,items:narratorSchema}}:action==='story'?{story}:action==='heroes'?{heroes:{type:'array',minItems:3,maxItems:3,items:heroSchema}}:action==='hero'?{hero:heroSchema}:action==='trait'?{trait:obj({accepted:{type:'boolean'},suggestion:{type:'string',enum:category?[...TRAITS[category]]:[...TRAITS.personality]}})}:{sample:plain(180)})});}
 export function parseGuide(v:unknown,baseVersion:number):CreatorGuide|null {
  if(!object(v)||!exact(v,['proposal']))return null;
  if(v.proposal===null)return {proposal:null};
@@ -105,6 +111,8 @@ export function requestedChapterStructures(request: CreationRequest) {
 function preserveStoryStructures(story: StoryBlueprint, request: CreationRequest): StoryBlueprint | null {
  const structures=reconcileChapterStructures(story.structures,request.story?.structures,requestedChapterStructures(request),mentionsStructure(request.message||request.prompt));
  if(!structures)return null;
+ const realm=!!nukvahPolicy(request.guideNarrator??request.narrator);
+ if(realm && (!story.encounters || typeof story.allowOptionalStructures!=='boolean'))return null;
  return structures.length?{...story,structures}:story;
 }
 
