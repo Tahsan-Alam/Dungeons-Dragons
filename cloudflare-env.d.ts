@@ -1,5 +1,8 @@
 declare namespace Cloudflare {
   interface Env {
+    FAL_KEY?:string;
+    FAL_MODE?:string;
+    FAL_ENABLE_PAID?:string;
     OPENAI_API_KEY?:string;
     AI_ACCESS_PASSWORD_HASH?:string;
     AI_ACCESS_MODE?:string;
@@ -10,7 +13,6 @@ declare namespace Cloudflare {
     AI_CAMPAIGN_MICRO_USD?:string;
     AI_DAY_MICRO_USD?:string;
     AI_MONTH_MICRO_USD?:string;
-    FAL_KEY?:string;
     FAL_LORA_URL?:string;
     AI_ENABLE_IMAGES?:string;
     AI_IMAGES_PER_PLAYER_DAY?:string;

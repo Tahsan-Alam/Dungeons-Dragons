@@ -75,6 +75,10 @@ To add or replace a sound:
 
 Budget: the whole set is about 18 MB (music 15 MB). Music is 96 kb/s stereo, ambience 64 kb/s mono, effects 80 kb/s mono. Only what a screen needs is downloaded.
 
+## Optional generated effects
+
+`POST /api/audio/effects` provides a server-only MMAudio adapter through fal, with fixtures, input validation, shared spending reservations and duplicate suppression. See [FAL-SETUP.md](FAL-SETUP.md). It does not yet replace catalogue cues or automatically generate chapter packs. Keep the local samples as the immediate fallback when adding that feature.
+
 ## Next
 
 - **Listen-through.** The tracks were chosen from their descriptions, loudness and spectrograms, not by ear. A playtest pass should confirm each region's pair, the levels against each other and any loop seam; swapping a track is a one-line change in the build script.

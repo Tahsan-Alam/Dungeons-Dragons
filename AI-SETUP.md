@@ -49,6 +49,10 @@ D1 reserves allowance atomically before outbound calls. Failures retain reservat
 
 Text uses the bounded Responses adapter and validated structured outputs. Narration uses committed events; dice, actions, combat and maps stay engine-owned. Character recipes preserve identity across the supported 2D/2.5D views. Voice uses a server relay without exposing the provider credential; see [live voice](server/live-voice.md). Removed dictation is not part of current setup.
 
+## fal sound effects
+
+MMAudio has a separate server key and explicit opt-in; see [FAL-SETUP.md](FAL-SETUP.md). Its requests use the existing D1 spending ledger and caps. Adding a key does not enable paid generation, and no OpenAI settings or spending ceilings are changed.
+
 ## Hosted publishing
 
 Keep the existing Site identity and DB binding in .openai/hosting.json. Pushes and merges do not deploy. The release coordinator publishes after the user asks, preserving the audience. Local .dev.vars is never packaged; deployed credentials stay in the host's secret store. Open access shares the configured allowance among all visitors who can reach the Site.
