@@ -1,7 +1,7 @@
 'use client';
 import {playSound} from './sound/engine';
 import {useEffect,useRef,useState} from 'react';
-import {DEFAULT_OPTIONS,HERO_COLORS as HERO_COLOURS} from '../../game/types';
+import {ADVENTURE_CHAPTERS,DEFAULT_OPTIONS,HERO_COLORS as HERO_COLOURS} from '../../game/types';
 import type {GameOptions,HeroClass} from '../../game/types';
 import {GAME_MASTERS,TALES,HEROES,HERO_ART_RATIO,GAME_MASTER_ART_RATIO,SCENE_FOR_BIOME,SETTING} from '../../game/presets';
 import {settingLine} from '../../game/lore';
@@ -12,6 +12,7 @@ import {useCreation} from './useCreation';
 import {useAIPreference} from './ai-preferences';
 import {RealmButton,RealmTools,QuestSteps,Portrait,Diamond,CheckBadge} from './RealmKit';
 import TaleConversation from './TaleConversation';
+import RequestedStructures from './RequestedStructures';
 import {DRAWN_GM_FACE,customGameMasterArt} from './game-master-figure';
 import {usePaintedFigure,type PaintedFigure} from './painted-portrait';
 import PaintPanel,{ModeSwitch,useImageAccess} from './PaintPanel';
@@ -71,6 +72,9 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  const presetTale=TALES.find(t=>t.id===s.tale);
  const story:StoryBlueprint=s.tale==='custom'&&s.custom?s.custom:(presetTale??TALES[0]).story;
  const taleArt=SCENE_FOR_BIOME[story.biome];
+ const lastRequiredChapter=story.structures?.at(-1)?.chapter??1;
+ const lengthChoices=LENGTHS.filter(([length])=>ADVENTURE_CHAPTERS[length]>=lastRequiredChapter);
+ const length=lengthChoices.some(([choice])=>choice===s.length)?s.length:lengthChoices[0][0];
  const go=(step:number)=>{setSheet(false);update({step});};
 
  async function shape(){
@@ -83,7 +87,7 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  function tellAnother(){const others=TALES.filter(t=>t.id!==s.tale);update({tale:others[Math.floor(Math.random()*others.length)].id});}
  function begin(){
   if(busy||(s.gm==='own'&&!gmDone)||!heroReady)return;
-  const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,seed:s.seed.trim()||fresh().seed,duration:s.length,companions:s.companions,aiEnabled:savedAI,
+  const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,seed:s.seed.trim()||fresh().seed,duration:length,companions:s.companions,aiEnabled:savedAI,
    narrator:narratorTone(gm.profile),biome:story.biome,narratorPrompt:[gm.profile.persona,...gm.profile.speakingStyle].join('. ').slice(0,400),characterPrompt:hero.profile.background,
    creation:{narrator:gm.profile,story,hero:hero.profile}};
   playSound('ui-confirm');
@@ -115,7 +119,7 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
    :s.step===0?<GameMasterStep gm={gm} pick={id=>update({gm:id})} own={s.own} ownName={gmDone?ownProfile!.name:''} openBench={()=>openBench('gm')}/>
    :s.step===1?<TaleStep s={s} gm={gm} story={story} art={taleArt.scene} pick={id=>update({tale:id})} idea={idea} setIdea={setIdea} shape={shape} tellAnother={tellAnother} pending={creation.pending} error={creation.error} onCreateWithNarrator={()=>setTalking(true)}/>
    :s.step===2?<HeroStep hero={hero} role={role} setRole={setRole} pick={id=>update({hero:id})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={s.gm!=='own'&&s.hero!=='own'} own={{saved:heroDone&&ownHeroProfile?ownHeroPreset(s.ownHero,ownHeroProfile,paintedHero):null,open:()=>openBench('hero')}}/>
-   :<SetOutStep s={s} gm={gm} hero={hero} story={story} art={taleArt.scene} thumb={taleArt.thumb} update={update} advanced={advanced} setAdvanced={setAdvanced} mode={mode}/>}
+   :<SetOutStep s={s} length={length} lengths={lengthChoices} gm={gm} hero={hero} story={story} art={taleArt.scene} thumb={taleArt.thumb} update={update} advanced={advanced} setAdvanced={setAdvanced} mode={mode}/>}
   <footer className="qs-footer">
    <RealmButton onClick={back}><BackArrow/>{bench?'Back to the list':sheet?'Back to heroes':'Back'}</RealmButton>
    {forward}
@@ -256,6 +260,7 @@ function TaleStep({s,gm,story,art,pick,idea,setIdea,shape,tellAnother,pending,er
    <div className="qs-tale-caption" aria-live="polite">
     <div className="qs-tale-title"><h2>{story.title}</h2><span>{preset?`${SETTING} · ${preset.region} · ${preset.chapters} chapters`:story.world}</span></div>
     <p>{story.synopsis}</p>
+    <RequestedStructures structures={story.structures}/>
    </div>
   </section>
   <div className="qs-tale-side">
@@ -344,8 +349,8 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
  </div>;
 }
 
-type SetOutProps={s:Saved;gm:GameMasterPreset;hero:HeroPreset;story:StoryBlueprint;art:string;thumb:string;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
-function SetOutStep({s,gm,hero,story,art,thumb,update,advanced,setAdvanced,mode}:SetOutProps){
+type SetOutProps={s:Saved;length:Saved['length'];lengths:ReadonlyArray<(typeof LENGTHS)[number]>;gm:GameMasterPreset;hero:HeroPreset;story:StoryBlueprint;art:string;thumb:string;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
+function SetOutStep({s,length,lengths,gm,hero,story,art,thumb,update,advanced,setAdvanced,mode}:SetOutProps){
  const seg=<T extends string>(label:string,value:T,items:readonly (readonly [T,string,string])[],set:(v:T)=>void)=><div className="qs-field">
   <span className="realm-eyebrow">{label}</span>
   <div className="qs-seg" role="radiogroup" aria-label={label}>{items.map(([id,name])=><button key={id} type="button" role="radio" aria-checked={value===id} className="realm-choice qs-seg-option" onClick={()=>set(id)}>{value===id?<CheckBadge/>:null}{name}</button>)}</div>
@@ -366,7 +371,8 @@ function SetOutStep({s,gm,hero,story,art,thumb,update,advanced,setAdvanced,mode}
     <div className="qs-summary-row"><img src={thumb} alt="" className="qs-summary-thumb"/><div><span className="realm-eyebrow">Tale</span><strong>{story.title}</strong><span>{settingLine(story)}</span></div></div>
     <div className="qs-summary-row"><Portrait art={hero.art} face={hero.face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/><div><span className="realm-eyebrow">Hero</span><strong>{hero.name}</strong><span>{hero.className} · {hero.subclass}</span></div></div>
    </div>
-   {seg('Length',s.length,LENGTHS,v=>update({length:v}))}
+   <RequestedStructures structures={story.structures}/>
+   {seg('Length',length,lengths,v=>update({length:v}))}
    {seg('Rules',s.rules,RULES,v=>update({rules:v}))}
    <button type="button" className="qs-link" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced options</button>
    {advanced?<div className="qs-advanced">

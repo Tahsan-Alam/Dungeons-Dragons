@@ -88,6 +88,35 @@ test('new narrator form and voice are bounded metadata, while legacy profiles st
  assert.deepEqual(reconstructReplay(newReplay(game)).at(-1)!.options.creation!.narrator,made.narrator);
 });
 
+test('chapter-specific structure requests become reviewed recipes independent of chapter titles',()=>{
+ const created=blueprint();
+ const guide:CreationRequest={...request,action:'guide',focus:'story',draftVersion:7,narrator:created.narrator,prompt:'',
+  message:'In CH1, the party can enter the Lamplighter’s Workshop. Its first room is Wickmakers’ Hall. Inside the hall, place two separate doors, one to Ember Cellar and one to Bell Archive.'};
+ const recipe={name:'Lamplighter’s Workshop',rooms:[
+  {name:'Wickmakers’ Hall',description:'The floor smells of wax.',parent:-1,entrance:'door',terrain:'timber',guarded:false},
+  {name:'Ember Cellar',description:'Copper pots line the walls.',parent:0,entrance:'trapdoor',terrain:'stone',guarded:true},
+  {name:'Bell Archive',description:'A silent bell hangs overhead.',parent:0,entrance:'secret',terrain:'stone',guarded:false},
+ ]};
+ const story={...created.story,locations:['Chapter board','Lamplighter’s Workshop','Ember Cellar']};
+ const proposal=(structures:unknown)=>({reply:'Here is a proposed tale.',guide:{proposal:{baseVersion:7,narrator:null,hero:null,story:{...story,structures}}}});
+ const result=parseCreationResult(proposal([{chapter:2,recipe}]),guide);
+ assert.ok(result?.guide?.proposal?.story);
+ const reviewed=result.guide.proposal.story;
+ const required=reviewed.structures?.[0];
+ assert.equal(required?.chapter,1);
+ assert.deepEqual(required?.recipe.rooms.slice(1).map(r=>[r.name,r.parent,r.entrance,r.terrain,r.guarded]),
+  [['Ember Cellar',0,'door','stone',true],['Bell Archive',0,'door','stone',false]]);
+ assert.deepEqual(parseBlueprint({...created,story:reviewed})?.story,reviewed);
+ assert.equal(parseCreationResult(proposal([]),guide),null);
+ assert.equal(parseCreationResult(proposal([{chapter:1,recipe:{...recipe,rooms:recipe.rooms.slice(0,2)}}]),guide),null);
+ assert.equal(parseCreationResult(proposal([{chapter:1,recipe},{chapter:1,recipe}]),guide),null);
+ const refinement=parseCreationResult(proposal([]),{...guide,story:reviewed,message:'Make the narration more hopeful.'});
+ assert.deepEqual(refinement?.guide?.proposal?.story?.structures,reviewed.structures);
+ const direct=parseCreationResult({reply:'Here is the tale.',story:{...story,structures:[{chapter:2,recipe}]}},
+  {...guide,action:'story',message:'',prompt:guide.message});
+ assert.deepEqual(direct?.story?.structures,reviewed.structures);
+});
+
 test('guided traits appear in proposals and built-in corrections are conservative',()=>{
  const start:CreationRequest={...request,action:'guide',focus:'narrator',draftVersion:3,message:'A sarcastic cat with glasses',traits:{speakingStyle:['Soft-spoken']},prompt:'',narrator:AETHER};
  const result=creationFixture(start),profile=result.guide!.proposal!.narrator!;

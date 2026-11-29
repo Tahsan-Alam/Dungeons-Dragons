@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
+import {boardBiome} from '../../game/structure-board.ts';
 import {createGame} from '../../game/engine.ts';
 import {createBoardProjection} from './board-projection.ts';
 import {ART_PALETTE,TREE_TONES,worldPigment} from './artPalette.ts';
@@ -24,14 +25,14 @@ function load(file:string,overrides:Record<string,unknown>){
  vm.runInNewContext(code,{exports,require:(name:string)=>name.endsWith('.css')?{}:overrides[name]??require(name)});
  return exports;
 }
-const shared={'./Theme':{useTheme:()=>presentation},'./artPalette':{ART_PALETTE,TREE_TONES,worldPigment}};
+const shared={'./Theme':{useTheme:()=>presentation},'./artPalette':{ART_PALETTE,TREE_TONES,worldPigment},'../../game/structure-board':{boardBiome}};
 const longPlace=load('./LongPlaceArt.tsx',shared),place=load('./PlaceArt.tsx',{...shared,'./LongPlaceArt':longPlace}),pieces=load('./SetPieceArt.tsx',{...shared,'./PlaceArt':place}),setPieces={isGroundMark,isSetPieceProp,groundOf,refugeEdges};
 const art=load('./Art.tsx',shared),veil=load('./NightVeil.tsx',{...shared,'./night-light':nightLight}),depth=load('./DepthArt.tsx',{...shared,'./Art':art,'./SetPieceArt':pieces,'./NightVeil':veil,'../../game/set-pieces':setPieces});
 function render(component:React.ElementType,props:Record<string,unknown>){const html=renderToStaticMarkup(React.createElement(component,props));assert.doesNotMatch(html,/NaN|Infinity|<image|<filter/);return html}
 const player={id:'you',name:'Hero',heroClass:'knight' as const,color:'#ef997c',bot:false};
 
 test('interface icons keep their outline geometry in either view',()=>{
- for(const name of ['pin','dice','arrow','back','close','sword','shield','heart','move','spark','potion','book','sound','mute','people','plus','minus','fit','check','flag','gear','link','chest','leaf','music','eye']){
+ for(const name of ['pin','dice','arrow','back','close','sword','shield','heart','move','spark','potion','book','sound','mute','people','plus','minus','fit','check','flag','gear','link','passage','chest','leaf','music','eye']){
   presentation={viewMode:'2d'};const flat=render(art.Icon,{name,size:24});
   presentation={viewMode:'2.5d'};const dimensional=render(art.Icon,{name,size:24});
   for(const html of [flat,dimensional]){assert.match(html,/width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"/);assert.doesNotMatch(html,/fill="currentColor"/);}

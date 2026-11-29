@@ -1,9 +1,10 @@
 import type {GameState} from '../../game/types.ts';
+import {boardBiome} from '../../game/structure-board.ts';
 import type {BoardPoint} from './board-motion.ts';
 
 /** Terrain is unchanged by actor turns, but imported maps must invalidate every visual field. */
 export function sameBoardTerrain(before:GameState,after:GameState):boolean{
- return before===after||before.width===after.width&&before.height===after.height&&before.options.biome===after.options.biome&&before.tiles.length===after.tiles.length&&before.tiles.every((tile,index)=>{
+ return before===after||before.width===after.width&&before.height===after.height&&boardBiome(before)===boardBiome(after)&&before.tiles.length===after.tiles.length&&before.tiles.every((tile,index)=>{
   const next=after.tiles[index];return tile.x===next.x&&tile.y===next.y&&tile.kind===next.kind&&tile.decoration===next.decoration;
  });
 }

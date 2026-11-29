@@ -216,7 +216,7 @@ test('only host steering changes the ending; guidance works outside a turn and s
 
 test('AI-enabled room saves exactly one automatic telling on start and chapter advance, with exact replay',async()=>{
  let tellings=0;
- const ai={async plan(_scope:string,options:typeof DEFAULT_OPTIONS,heroes:typeof players){return campaignFixture(options,heroes);},async narrate(_scope:string,state:GameState){tellings++;return narrationFixture(state);}} as unknown as GameAI;
+ const ai={async plan(_scope:string,options:typeof DEFAULT_OPTIONS,heroes:typeof players){return campaignFixture(options,heroes);},async planStructures(_scope:string,state:GameState){return {chapters:Array.from({length:storyGoal(state)},()=>null)};},async narrate(_scope:string,state:GameState){tellings++;return narrationFixture(state);}} as unknown as GameAI;
  const service=new RoomService(new MemoryRoomStore(),Date.now,ai),created=await service.create({name:'Ada',heroClass:'ranger',options:{...DEFAULT_OPTIONS,seed:'automatic-chapter-story',companions:3,aiEnabled:true,duration:'standard'}});
  const started=await service.command(created.room.code,created.session.token,{requestId:'automatic-story-start',version:created.room.version,command:{type:'start'}});assert.ok('room'in started);
  let room=started.room,steps=0;assert.equal(tellings,1);assert.equal(room.game!.story!.narrations.length,1);assert.deepEqual(reconstructReplay(room.replay!).at(-1),room.game);

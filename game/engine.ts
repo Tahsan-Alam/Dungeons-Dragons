@@ -1,11 +1,14 @@
-import type { Actor, GameAction, GameEvent, GameOptions, GameState, HeroClass, PlayerSpec, Tile } from './types';
+import type { Actor, GameAction, GameEvent, GameOptions, GameState, HeroClass, PlayerSpec } from './types';
 import {LORE_EDITION,builtInTale,chapterPlace,loreOpening,placeName} from './lore.ts';
 import {applySetPiece,isRefuge,setPieceFor} from './set-pieces.ts';
-import { SUPPORT_ABILITY } from './types.ts';
+import { ADVENTURE_CHAPTERS, SUPPORT_ABILITY } from './types.ts';
 import {campaignFixture,installCampaign,rememberChapter,storyGoal} from './campaign.ts';
 import {parseBlueprint} from './creation.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
+import {hash, random} from './seed.ts';
+import {chapterStructureRecipe, currentRoom, installChapterStructure, passagesFor, visitPassage, type Passage} from './structure-board.ts';
+import {cellKey as key, distance as manhattan, generateTerrain, neighbors, sealPockets, walkable} from './board-map.ts';
 
 // This module deliberately has no network, clock, browser, or model dependencies.
 // A saved state contains its random generator, so the same action is reproducible.
@@ -35,23 +38,6 @@ export const ENEMIES = {
 };
 /** The new creature of each region, met in a long built-in tale's two middle places (lore edition 6). */
 export const LONG_CREATURE = {woodland: 'Mirewisp', ruins: 'Star moth', coast: 'Mist eel'} as const;
-const manhattan = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-const key = (x: number, y: number) => `${x},${y}`;
-const neighbors = (x: number, y: number) => [{ x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 }];
-
-function hash(value: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < value.length; i++) { h ^= value.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0 || 1;
-}
-
-function random(game: GameState): number {
-  let x = game.rng;
-  x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
-  game.rng = x >>> 0 || 1;
-  return game.rng / 4294967296;
-}
-
 function die(game: GameState, sides: number) { return Math.floor(random(game) * sides) + 1; }
 
 /** Whole numbers below n from a fixed seed, separate from the dice: choosing a roster never shifts a roll. */
@@ -63,11 +49,6 @@ function seededPick(seed: string) {
 function event(game: GameState, kind: GameEvent['kind'], text: string, actorId?: string, roll?: number, attack?: GameEvent['attack']) {
   game.events.push({ id: ++game.eventSequence, kind, text, ...(actorId ? { actorId } : {}), ...(roll !== undefined ? { roll } : {}), ...(attack ? {attack} : {}) });
   if (game.events.length > MAX_EVENTS) game.events.splice(0, game.events.length - MAX_EVENTS);
-}
-
-function walkable(game: GameState, x: number, y: number) {
-  const tile = game.tiles[y * game.width + x];
-  return x >= 0 && y >= 0 && x < game.width && y < game.height && !!tile && tile.kind !== 'wall' && tile.kind !== 'water';
 }
 
 function occupied(game: GameState, x: number, y: number, ignoreId?: string) {
@@ -126,47 +107,28 @@ export function getValidTargets(game: GameState, actor: Actor, ability = false):
 
 function makeMap(game: GameState) {
   const { biome } = game.options;
-  game.tiles = [];
   const bend = game.scene === 1 ? -1 : game.scene === 2 ? 1 : 0;
-  for (let y = 0; y < HEIGHT; y++) for (let x = 0; x < WIDTH; x++) {
-    const border = x === 0 || y === 0 || x === WIDTH - 1 || y === HEIGHT - 1;
-    const centerY = 7 + (x > 6 && x < 14 ? bend : 0);
-    const road = Math.abs(y - centerY) <= 1;
-    const clearing = (x <= 5 && y >= 3 && y <= 11) || (x >= 13 && y >= 3 && y <= 11) || (x >= 8 && x <= 11 && y >= 4 && y <= 10);
-    const tile: Tile = { x, y, kind: border ? 'wall' : road ? 'path' : 'grass' };
-    if (border) tile.decoration = biome === 'woodland' ? 'tree' : biome === 'ruins' ? 'ruin' : 'rock';
-    else if (!road && !clearing && random(game) < 0.4) {
-      tile.kind = biome === 'coast' && random(game) < 0.7 ? 'water' : 'wall';
-      if (tile.kind === 'wall') tile.decoration = biome === 'woodland' ? 'tree' : biome === 'ruins' ? 'ruin' : 'rock';
-    } else if (!road && random(game) < 0.13) tile.decoration = biome === 'woodland' ? (random(game) < 0.5 ? 'flower' : 'mushroom') : 'rock';
-    game.tiles.push(tile);
-  }
+  game.tiles = generateTerrain(game.width, game.height, biome, bend, () => random(game));
   game.exit = { x: 18, y: 7 };
   game.chest = { x: 10, y: 7 + bend, opened: false };
   const piece = setPieceFor(game);
   if (piece) applySetPiece(game, piece);
-  sealPockets(game);
+  sealPockets(game, biome, { x: 2, y: 7 });
 }
 
-/** Remove isolated decorative pockets, preserving a single connected playing area. */
-function sealPockets(game: GameState) {
-  const { biome } = game.options;
-  const visited = new Set<string>();
-  const queue = [{ x: 2, y: 7 }];
-  for (let i = 0; i < queue.length; i++) {
-    const p = queue[i], k = key(p.x, p.y);
-    if (visited.has(k) || !walkable(game, p.x, p.y)) continue;
-    visited.add(k);
-    queue.push(...neighbors(p.x, p.y));
-  }
-  for (const tile of game.tiles) if (tile.kind !== 'wall' && tile.kind !== 'water' && !visited.has(key(tile.x, tile.y))) {
-    tile.kind = 'wall'; tile.decoration = biome === 'woodland' ? 'tree' : 'rock';
-  }
+function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, stats: Pick<Actor, 'hp' | 'ac' | 'speed' | 'heroClass' | 'color' | 'keeper'>): Actor {
+  return {id, name, ...position, ...stats, maxHp: stats.hp, movement: stats.speed, enemy: true, bot: true,
+    actionUsed: false, guarding: false, potions: 0, abilityUses: 0, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false};
+}
+
+export function chapterName({options, lore}: Pick<GameState, 'options' | 'lore'>, scene: number) {
+  const locations = options.creation?.story.locations;
+  return placeName({options, lore, scene}) ?? locations?.[scene % locations.length] ?? SCENES[options.biome][scene];
 }
 
 function setupScene(game: GameState) {
   makeMap(game);
-  game.sceneName = placeName(game) ?? game.options.creation?.story.locations[game.scene % game.options.creation.story.locations.length] ?? SCENES[game.options.biome][game.scene];
+  game.sceneName = chapterName(game, game.scene);
   game.objective = 'Defeat the guardians, collect the lantern shard, then reach the gateway.';
   const heroes = game.actors.filter(a => !a.enemy);
   const spawn = [{ x: 3, y: 7 }, { x: 2, y: 6 }, { x: 2, y: 8 }, { x: 3, y: 5 }, { x: 3, y: 9 }, { x: 2, y: 4 }, { x: 2, y: 10 }, { x: 4, y: 6 }, { x: 4, y: 8 }, { x: 4, y: 4 }];
@@ -194,10 +156,8 @@ function setupScene(game: GameState) {
     const heroClass: HeroClass = i % 3 === 1 ? 'ranger' : 'knight';
     const ac = (game.options.rules === 'simple' ? 10 : 12) + (keeper ? KEEPER_AC_BONUS : 0), speed = profile ? profile.speed : 4;
     const start = keeper && piece?.keeper ? piece.keeper : enemySpawn[i];
-    game.actors.push({ id: `enemy-${game.scene}-${i}`, name: keeper ? keeperName(keeper, game.options.creation?.story.world) : boss ? 'The Hollow Keeper' : `${roster[i % 4]} ${i + 1}`,
-      heroClass, color: boss ? '#ab769d' : '#9ead7e', enemy: true, bot: true, x: start.x, y: start.y, hp, maxHp: hp,
-      ac, speed, movement: speed, actionUsed: false, guarding: false, potions: 0,
-      abilityUses: 0, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false, ...(keeper ? {keeper} : {}) });
+    const name = keeper ? keeperName(keeper, game.options.creation?.story.world) : boss ? 'The Hollow Keeper' : `${roster[i % 4]} ${i + 1}`;
+    game.actors.push(makeEnemy(`enemy-${game.scene}-${i}`, name, start, {hp, ac, speed, heroClass, color: boss ? '#ab769d' : '#9ead7e', ...(keeper ? {keeper} : {})}));
   }
   for (const a of game.actors) a.initiative = die(game, 20) + (a.heroClass === 'ranger' ? 3 : 1);
   // The streamlined mode lets the party act first, avoiding a confusing opening barrage.
@@ -224,6 +184,7 @@ function setupScene(game: GameState) {
   };
   const standard=!game.options.duration||game.options.duration==='standard';
   const opening=loreOpening(game,standard,final,storyGoal(game))??(standard?openings[game.options.narrator][game.scene]:`${game.sceneName}. ${game.relics} of ${storyGoal(game)} lantern shards recovered. ${final?'The final shard is here. Face the Hollow Keeper and bring the lantern home.':'Defeat the guardians, recover this shard, and follow its light onward.'}`);
+  if (game.structure) installChapterStructure(game, chapterStructureRecipe(game));
   event(game, 'story', bossWords(game, opening));
   if (game.options.rules === 'classic') event(game, 'system', 'Initiative rolled. Each turn: move up to your speed, take one action, then end your turn.');
 }
@@ -242,7 +203,8 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
   if(options.duration!==undefined&&!['short','standard','long'].includes(options.duration))throw new Error('Choose a supported adventure length.');
   if(options.aiEnabled!==undefined&&typeof options.aiEnabled!=='boolean')throw new Error('Choose whether to use AI.');
   if(options.creation&&(!parseBlueprint(options.creation)||players[0].name!==options.creation.hero.name||players[0].heroClass!==options.creation.hero.heroClass))throw new Error('Review the selected story and character.');
-  const game: GameState = { schemaVersion: 1, lore: LORE_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
+  if(options.creation?.story.structures?.some(item=>item.chapter>ADVENTURE_CHAPTERS[options.duration??'standard']))throw new Error('Choose a length that includes every requested structure chapter.');
+  const game: GameState = { schemaVersion: 1, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
     tiles: [], actors: [], activeActorId: '', turnOrder: [], round: 1, scene: 0, sceneName: '', objective: '', relics: 0,
     exit: { x: 18, y: 7 }, chest: { x: 10, y: 7, opened: false }, events: [], eventSequence: 0 };
   // The player's own hero (always the first player) keeps the painted portrait they chose, if any.
@@ -271,7 +233,7 @@ export interface QuestAction {
 
 /** Quest interactions cost no action or movement, but require the active hero nearby. */
 export function getQuestAction(game: GameState, actor?: Actor | null): QuestAction | null {
-  if (!actor || game.status !== 'playing' || !isEncounterClear(game)) return null;
+  if (!actor || game.status !== 'playing' || currentRoom(game) || !isEncounterClear(game)) return null;
   const advancing = game.chest.opened, final = game.scene >= storyGoal(game)-1;
   const destination = advancing ? game.exit : game.chest;
   const nearby = manhattan(actor, destination) <= 1;
@@ -283,13 +245,25 @@ export function getQuestAction(game: GameState, actor?: Actor | null): QuestActi
   return {type: advancing ? 'advance' : 'interact', label: advancing ? final ? 'Finish adventure' : 'Next chapter' : 'Loot chest', available, hint};
 }
 
+export function canUsePassage(game: GameState, actor: Actor | undefined, passage: Passage): boolean {
+  return game.status === 'playing' && !!actor && actor.id === game.activeActorId && !actor.enemy && !actor.bot
+    && actor.hp > 0 && !actor.defeated && isEncounterClear(game) && manhattan(actor, passage.at) <= 1;
+}
+
 function evaluate(game: GameState) {
   if (game.status !== 'playing') return;
   if (game.actors.filter(a => !a.enemy).every(a => a.hp <= 0)) {
     game.status = 'defeat';
     event(game, 'story', 'The lantern dims as the party falls. This chapter ends here—but another adventure is only a new seed away.');
   } else if (isEncounterClear(game)) {
-    game.objective = game.chest.opened ? 'Bring the lantern shard to the glowing gateway.' : 'The guardians are gone. Open the chest to collect a lantern shard.';
+    if (currentRoom(game)) {
+      if (!game.actors.some(a => a.enemy)) return;
+      const structure = game.structure!;
+      if (!structure.clearedRooms.includes(structure.room)) structure.clearedRooms.push(structure.room);
+      game.objective = 'The room is clear. Explore another passage or return.';
+    } else {
+      game.objective = game.chest.opened ? 'Bring the lantern shard to the glowing gateway.' : 'The guardians are gone. Open the chest to collect a lantern shard.';
+    }
     for (const ally of game.actors.filter(a => !a.enemy && a.hp <= 0)) {
       ally.hp = Math.ceil(ally.maxHp / 2); ally.defeated = false; ally.deathFailures = 0; ally.deathSuccesses = 0;
       event(game, 'system', `The lantern revives ${ally.name} as the encounter ends.`);
@@ -424,7 +398,27 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     const amount = Math.min(actor.maxHp - actor.hp, die(game, 4) + die(game, 4) + 6);
     actor.hp += amount; actor.potions--; actor.actionUsed = true;
     event(game, 'action', `${actor.name} drinks a potion and recovers ${amount} HP.`, actor.id);
+  } else if (action.type === 'passage') {
+    const passage = passagesFor(game).find(p => p.id === action.passageId);
+    if (!passage || actor.enemy) throw new Error('Choose a passage on this board.');
+    if (!isEncounterClear(game)) throw new Error('Defeat the guardians before using a passage.');
+    if (!canUsePassage(game, actor, passage)) throw new Error('Move next to the passage first.');
+    const returning = currentRoom(game)?.parent === passage.id;
+    visitPassage(game, actor, passage);
+    const room = currentRoom(game);
+    if (room?.guarded && !game.structure!.clearedRooms.includes(game.structure!.room)) {
+      const hp = (game.options.rules === 'simple' ? 8 : 10) + game.scene * 2;
+      const guardian = makeEnemy(`guardian-${game.scene}-${game.structure!.room}`, ENEMIES[game.options.biome][0], {x: 14, y: 7},
+        {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4, heroClass: 'knight', color: '#9ead7e'});
+      game.actors.push(guardian);
+      game.turnOrder.push(guardian.id);
+      game.objective = 'Defeat the room’s guardian to use its passages.';
+    }
+    event(game, 'story', returning
+      ? `${actor.name} leads the party back to ${room?.name ?? game.sceneName}.`
+      : `${actor.name} leads the party into ${room!.name}. ${room!.description}`, actor.id);
   } else if (action.type === 'interact') {
+    if (currentRoom(game)) throw new Error('Return to the chapter to collect its lantern shard.');
     if (!isEncounterClear(game)) throw new Error('Defeat the guardians before opening the shard chest.');
     if (game.chest.opened) throw new Error('The shard is collected. Head to the gateway.');
     if (!getQuestAction(game, actor)?.available) throw new Error('Move next to the chest first.');
@@ -433,6 +427,7 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     event(game, 'story', `${actor.name} lifts a lantern shard from the chest. ${game.relics} of ${storyGoal(game)} recovered! The gateway flickers awake, and everyone finds a fresh potion.`, actor.id);
     game.objective = 'Bring the lantern shard to the glowing gateway.';
   } else if (action.type === 'advance') {
+    if (currentRoom(game)) throw new Error('Return to the chapter to use its gateway.');
     if (!isEncounterClear(game) || !game.chest.opened) throw new Error('Collect the lantern shard before leaving.');
     if (!getQuestAction(game, actor)?.available) throw new Error('Move next to the glowing gateway first.');
     rememberChapter(game);
@@ -479,6 +474,7 @@ function approach(game: GameState, actor: Actor, target: { x: number; y: number 
 function botTurn(game: GameState, actor: Actor, observe?:FrameObserver) {
   if (actor.keeper && keeperTurn(game, actor, observe)) return;
   if (!actor.enemy && isEncounterClear(game)) {
+    if (currentRoom(game)) return;
     const destination = game.chest.opened ? game.exit : game.chest;
     approach(game, actor, destination, 1, observe);
     if (manhattan(actor, destination) <= 1) perform(game, actor, { type: game.chest.opened ? 'advance' : 'interact' });

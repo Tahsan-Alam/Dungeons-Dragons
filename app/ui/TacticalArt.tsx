@@ -4,6 +4,7 @@ import type {Actor,Biome,GameState,SetPieceProp,Tile} from '../../game/types';
 import {ART_PALETTE as P,TREE_TONES} from './artPalette';
 import {ActorPortrait} from './ActorArt';
 import {FlatSetPiece,GroundLight,GroundMarkArt,RefugeEdges} from './SetPieceArt';
+import {boardBiome} from '../../game/structure-board';
 import {groundOf,isGroundMark,isSetPieceProp,refugeEdges} from '../../game/set-pieces';
 import {NightVeil} from './NightVeil';
 import {TacticalPlace} from './TacticalPlaces';
@@ -98,7 +99,7 @@ export function TacticalPiece({prop}:{prop:SetPieceProp}){
 
 /** The ground, its marks and everything that rises from it, seen from above. */
 export const TacticalTerrain=memo(function TacticalTerrain({game,grid}:{game:GameState;grid:boolean}){
- const biome=game.options.biome,w=game.width*T,h=game.height*T;
+ const biome=boardBiome(game),w=game.width*T,h=game.height*T;
  const tiles=new Map(game.tiles.map(t=>[key(t.x,t.y),t]));
  const grounds=new Map(game.tiles.map(t=>[key(t.x,t.y),groundOf(game,t)]));
  const kindAt=(x:number,y:number)=>grounds.get(key(x,y))?.kind;

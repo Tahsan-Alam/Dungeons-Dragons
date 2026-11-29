@@ -1,4 +1,5 @@
 'use client';
+import {boardName} from '../../game/structure-board';
 import {type CSSProperties,useEffect,useEffectEvent,useRef,useState,useSyncExternalStore} from 'react';
 import type {GameState,ReplayArchive} from '../../game/types';
 import {reconstructReplayAsync} from '../../game/replay';
@@ -52,7 +53,7 @@ export default function Replay({archive,title,onBack,onSettings,onHelp,suspended
  return <div className="replay-screen rp-theatre" aria-label={`Replay of ${title}`}>
  {top}
  <div className="replay-layout"><main className="replay-main" inert={compact&&panel}>
-  <div className="replay-scene game-menu"><div className="rp-title"><span className="rp-eyebrow">Replay · Chapter {ROMAN[game.scene]??game.scene+1} · Round {game.round}</span><h1>{title}</h1><span className="rp-place">{game.sceneName}</span></div><button type="button" className="mk-link replay-details-button" onClick={togglePanel} aria-expanded={panel}>The party &amp; the tale</button></div>
+  <div className="replay-scene game-menu"><div className="rp-title"><span className="rp-eyebrow">Replay · Chapter {ROMAN[game.scene]??game.scene+1} · Round {game.round}</span><h1>{title}</h1><span className="rp-place">{boardName(game)}</span></div><button type="button" className="mk-link replay-details-button" onClick={togglePanel} aria-expanded={panel}>The party &amp; the tale</button></div>
   <Board game={game} actor={actor} tool="move" myTurn={false} selectedId={selectedId} onTile={()=>{}} onActor={a=>setSelectedId(a.id)} controlsRef={board} caption="Replay" animateMovement={playing} motionResetKey={seekVersion}/>
   <p className="replay-event" aria-live={playing?'off':'polite'}>{game.story?.narrations.find(n=>n.eventId===game.eventSequence)?.caption||event?.text||'The tale begins.'}</p>
   <div className="replay-controls game-menu">

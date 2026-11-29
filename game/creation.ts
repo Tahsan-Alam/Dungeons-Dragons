@@ -1,6 +1,8 @@
 import type {Biome,HeroClass} from './types.ts';
 import {HERO_CLASSES} from './types.ts';
 import {HERO_COLORS} from './types.ts';
+import {chapterStructuresSchema,parseChapterStructures,type ChapterStructure} from './structure-recipe.ts';
+import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
 
 export const TRAITS={
  personality:['Sarcastic','Bubbly','Compassionate','Mysterious','Playful','Stoic','Curious','Dramatic','Courageous','Gentle'],
@@ -15,7 +17,7 @@ export const NARRATOR_ACCESSORIES=['none','glasses','crown','hood'] as const;
 export const NARRATOR_VOICES=['vesper','willow','stone','marin','cedar','gleam','meridian'] as const;
 export interface NarratorAvatar {form:typeof NARRATOR_FORMS[number];accessory:typeof NARRATOR_ACCESSORIES[number];}
 export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;}
-export interface StoryBlueprint {title:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;}
+export interface StoryBlueprint {title:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];}
 export interface HeroProfile {name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
  /** A painted portrait the player chose for their own hero (app/api/ai/paint), as a server id. Presentation only. */
  portrait?:string;}
@@ -45,8 +47,10 @@ export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
 }
 export function parseStory(v:unknown,editing=false):StoryBlueprint|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');
- if(!object(v)||!exact(v,['title','synopsis','timeline','world','locations','biome'])||!text(v.title,80)||!text(v.synopsis,700)||!text(v.timeline,80)||!text(v.world,80)||!Array.isArray(v.locations)||v.locations.length<1||v.locations.length>4||!v.locations.every(l=>text(l,60))||!['woodland','ruins','coast'].includes(String(v.biome)))return null;
- return structuredClone(v) as unknown as StoryBlueprint;
+ if(!object(v)||!exact(v,['title','synopsis','timeline','world','locations','biome',...('structures' in v?['structures']:[])])||!text(v.title,80)||!text(v.synopsis,700)||!text(v.timeline,80)||!text(v.world,80)||!Array.isArray(v.locations)||v.locations.length<1||v.locations.length>4||!v.locations.every(l=>text(l,60))||!['woodland','ruins','coast'].includes(String(v.biome)))return null;
+ const structures='structures' in v?parseChapterStructures(v.structures):undefined;
+ if(structures===null)return null;
+ return {...structuredClone(v),...(structures?{structures}:{})} as unknown as StoryBlueprint;
 }
 export function parseHero(v:unknown,editing=false):HeroProfile|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');
@@ -72,7 +76,7 @@ const obj=(properties:Record<string,unknown>)=>({type:'object',properties,requir
 const plain=(max:number)=>({type:'string',pattern:`^[^<>\\u0000-\\u001f\\u007f]{1,${max}}$`});
 const labels={type:'array',minItems:1,maxItems:3,items:{type:'string',pattern:'^[^\\s<>]{1,20}(?: [^\\s<>]{1,19})?$'}};
 const narratorSchema=obj({name:plain(28),persona:plain(240),personality:labels,speakingStyle:labels,appearance:labels,model:{type:'string',enum:[...HERO_CLASSES]},color:{type:'string',enum:HERO_COLORS}});
-const storySchema=obj({title:plain(80),synopsis:plain(700),timeline:plain(80),world:plain(80),locations:{type:'array',minItems:1,maxItems:4,items:plain(60)},biome:{type:'string',enum:['woodland','ruins','coast']}});
+const storySchema=obj({title:plain(80),synopsis:plain(700),timeline:plain(80),world:plain(80),locations:{type:'array',minItems:1,maxItems:4,items:plain(60)},biome:{type:'string',enum:['woodland','ruins','coast']},structures:chapterStructuresSchema});
 const heroSchema=obj({name:plain(24),background:plain(240),personality:labels,heroClass:{type:'string',enum:[...HERO_CLASSES]},color:{type:'string',enum:HERO_COLORS}});
 const creativeNarratorSchema=obj({...narratorSchema.properties,avatar:obj({form:{type:'string',enum:NARRATOR_FORMS},accessory:{type:'string',enum:NARRATOR_ACCESSORIES}}),voice:{type:'string',enum:NARRATOR_VOICES}});
 const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});
@@ -86,6 +90,18 @@ export function parseGuide(v:unknown,baseVersion:number):CreatorGuide|null {
  if((p.narrator!==null&&!narrator)||(p.story!==null&&!story)||(p.hero!==null&&!hero)||(!narrator&&!story&&!hero))return null;
  return {proposal:{baseVersion,narrator,story,hero}};
 }
+export function requestedChapterStructures(request: CreationRequest) {
+ if(request.action==='story')return chapterStructureRequests(request.message||request.prompt);
+ if(request.action==='guide'&&request.focus==='story')return chapterStructureRequests(request.message);
+ return [];
+}
+
+function preserveStoryStructures(story: StoryBlueprint, request: CreationRequest): StoryBlueprint | null {
+ const structures=reconcileChapterStructures(story.structures,request.story?.structures,requestedChapterStructures(request),mentionsStructure(request.message||request.prompt));
+ if(!structures)return null;
+ return structures.length?{...story,structures}:story;
+}
+
 export function parseCreationResult(v:unknown,request:CreationRequest):CreationResult|null {
  // Model prose may contain paragraph breaks. Flatten whitespace for plain-text
  // cards and read-aloud input; markup and other control characters still fail.
@@ -93,13 +109,19 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  const key=request.action==='narrators'?'narrators':request.action==='heroes'?'heroes':request.action==='sample'?'sample':request.action;
  if(!object(v)||!exact(v,['reply',key])||!creationText(v.reply,400))return null;
  const base={reply:v.reply,source:'openai' as const};
- if(key==='guide'){const guide=parseGuide(v.guide,request.draftVersion??-1);return guide?{...base,guide}:null;}
+ if(key==='guide'){
+  const guide=parseGuide(v.guide,request.draftVersion??-1);
+  if(!guide)return null;
+  if(!guide.proposal?.story)return requestedChapterStructures(request).length?null:{...base,guide};
+  const story=preserveStoryStructures(guide.proposal.story,request);
+  return story?{...base,guide:{proposal:{...guide.proposal,story}}}:null;
+ }
  if(key==='narrators'||key==='heroes'){
   const values=v[key];if(!Array.isArray(values)||values.length!==3)return null;
   const parsed=values.map(value=>key==='narrators'?parseNarrator(value):parseHero(value));if(parsed.some(x=>!x)||new Set(parsed.map(x=>x!.name.toLowerCase())).size!==3)return null;
   return {...base,[key]:parsed};
  }
- if(key==='story'){const story=parseStory(v.story);return story?{...base,story}:null;}
+ if(key==='story'){const draft=parseStory(v.story),story=draft&&preserveStoryStructures(draft,request);return story?{...base,story}:null;}
  if(key==='hero'){const hero=parseHero(v.hero);return hero?{...base,hero}:null;}
  if(key==='trait'){
   const t=v.trait;if(!object(t)||!(exact(t,['accepted','value','suggestion'])||exact(t,['accepted','suggestion']))||typeof t.accepted!=='boolean'||!creationText(request.value,40)||!creationText(t.suggestion,40)||t.suggestion.trim().split(/\s+/).length>2||('value'in t&&(typeof t.value!=='string'||t.value.toLowerCase()!==request.value.toLowerCase())))return null;
@@ -123,7 +145,7 @@ export function creationFixture(r:CreationRequest):CreationResult {
  ]};
  if(r.action==='story'){
   const previous=r.story,seed=r.prompt.trim()||'A city built on a sleeping dragon has lost its guiding star.';
-  return {source:'fixture',reply:r.message?'I’ve kept your premise and woven in that direction. You can edit every detail below.':'A small beginning, with room for a very strange journey.',story:{title:previous?.title??'The Star Beneath the City',synopsis:r.message?`${(previous?.synopsis??seed).slice(0,380)} ${r.message.slice(0,220)}`:`${seed} Guided by ${r.narrator!.name}, a band of unlikely heroes must recover the lantern shards before the paths between villages vanish. Their final choice will bring the lost light home.`,timeline:previous?.timeline??'An age of wandering magic',world:previous?.world??'Asterfall',locations:previous?.locations??['Starfall market','The hollow observatory','The lantern gate'],biome:previous?.biome??'ruins'}};
+  return {source:'fixture',reply:r.message?'I’ve kept your premise and woven in that direction. You can edit every detail below.':'A small beginning, with room for a very strange journey.',story:{title:previous?.title??'The Star Beneath the City',synopsis:r.message?`${(previous?.synopsis??seed).slice(0,380)} ${r.message.slice(0,220)}`:`${seed} Guided by ${r.narrator!.name}, a band of unlikely heroes must recover the lantern shards before the paths between villages vanish. Their final choice will bring the lost light home.`,timeline:previous?.timeline??'An age of wandering magic',world:previous?.world??'Asterfall',locations:previous?.locations??['Starfall market','The hollow observatory','The lantern gate'],biome:previous?.biome??'ruins',...(previous?.structures?{structures:structuredClone(previous.structures)}:{})}};
  }
  const story=r.story!;
  if(r.action==='hero')return {source:'fixture',reply:'Here is your character. Adjust their name, class or background before continuing.',hero:{name:r.hero?.name??'Wren',heroClass:r.hero?.heroClass??'ranger',color:r.hero?.color??HERO_COLORS[4],background:(r.message?`${r.message.slice(0,180)} A traveler of ${story.world}.`:`A ${r.traits.background?.join(', ').toLowerCase()??'wanderer'} from ${story.locations[0]}.`).slice(0,240),personality}};

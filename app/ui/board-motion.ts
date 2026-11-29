@@ -1,4 +1,5 @@
 import type {Actor,GameState} from '../../game/types.ts';
+import {boardKey} from '../../game/structure-board.ts';
 import type {BoardProjection} from './board-projection.ts';
 export type BoardPoint={x:number;y:number};
 export type ActorMotion={id:string;path:BoardPoint[];duration:number};
@@ -23,7 +24,7 @@ export function findBoardPath(game:GameState,actor:Actor,target:BoardPoint,maxSt
 }
 /** A different adventure, map, or backwards timeline should never glide between positions. */
 export function isBoardDiscontinuity(before:GameState,after:GameState):boolean {
- return before.options.seed!==after.options.seed||before.options.biome!==after.options.biome||before.options.rules!==after.options.rules||before.scene!==after.scene||before.width!==after.width||before.height!==after.height||after.eventSequence<before.eventSequence||after.round<before.round||before.tiles.some((t,i)=>t.kind!==after.tiles[i]?.kind)||before.actors.filter(a=>!a.enemy).some(a=>{const next=after.actors.find(b=>b.id===a.id);return !next||next.name!==a.name||next.heroClass!==a.heroClass;});
+ return before.options.seed!==after.options.seed||before.options.biome!==after.options.biome||before.options.rules!==after.options.rules||boardKey(before)!==boardKey(after)||before.width!==after.width||before.height!==after.height||after.eventSequence<before.eventSequence||after.round<before.round||before.tiles.some((t,i)=>t.kind!==after.tiles[i]?.kind)||before.actors.filter(a=>!a.enemy).some(a=>{const next=after.actors.find(b=>b.id===a.id);return !next||next.name!==a.name||next.heroClass!==a.heroClass;});
 }
 export function planActorMotions(before:GameState,after:GameState,options:{enabled?:boolean;reducedMotion?:boolean;interruptedIds?:ReadonlySet<string>}={}):ActorMotion[]{
  if(options.enabled===false||options.reducedMotion||isBoardDiscontinuity(before,after)||after.eventSequence<=before.eventSequence)return [];
