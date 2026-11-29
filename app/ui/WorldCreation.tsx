@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Mic,MicOff,PhoneOff,Volume2,VolumeX} from 'lucide-react';
 import {parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint} from '../../game/creation';
-import {NUKVAH_ART,NUKVAH_ART_DESCRIPTION,NUKVAH_NAME,NUKVAH_PERSONALITIES,nukvahProfile,type NukvahPersonality} from '../../game/nukvah';
+import {asksNukvahOrigin,NUKVAH_ORIGIN_REDIRECT,NUKVAH_ART,NUKVAH_ART_DESCRIPTION,NUKVAH_NAME,NUKVAH_PERSONALITIES,nukvahProfile,type NukvahPersonality} from '../../game/nukvah';
 import {SCENE_FOR_BIOME,TALES} from '../../game/presets';
 import {useCreation} from './useCreation';
 import {useLiveNarrator} from './useLiveNarrator';
@@ -43,6 +43,10 @@ export default function WorldCreation({personality,initialBrief,approved,onAppro
  async function converse(text:string,fromVoice=false){
   const said=text.trim().slice(0,WORLD_PROMPT_LIMIT);
   if(!said||creation.pending)return null;
+  if(asksNukvahOrigin(said)){
+   setLines(previous=>[...previous,{role:'player' as const,text:said},{role:'narrator' as const,text:NUKVAH_ORIGIN_REDIRECT}].slice(-12));
+   return {reply:NUKVAH_ORIGIN_REDIRECT};
+  }
   const sent=version.current, current=proposal??approved;
   const common={enabled:savedAI,narrator:profile,guideNarrator:profile,traits:{personality:profile.personality},history:lines.slice(-4)};
   const result=current

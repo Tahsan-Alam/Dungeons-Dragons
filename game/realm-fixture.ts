@@ -1,5 +1,5 @@
 import {chapterStructureRequests} from './chapter-requests.ts';
-import {NUKVAH_PERSONALITIES,type NukvahPersonality} from './nukvah.ts';
+import {NUKVAH_PERSONALITIES,revealsNukvahOrigin,type NukvahPersonality} from './nukvah.ts';
 import {REALM_ENEMY_ART,type RealmChapter,type RealmEnemy} from './realm-encounters.ts';
 import type {CreationRequest,StoryBlueprint} from './creation.ts';
 import type {ChapterStructure,StructureRoom} from './structure-recipe.ts';
@@ -48,7 +48,7 @@ function requestedStructures(text: string, previous: ChapterStructure[], biome: 
 /** Offline understands a limited vocabulary. Keep the player's words in the reviewed premise. */
 export function realmFixture(r: CreationRequest, personality: NukvahPersonality): {story: StoryBlueprint; reply: string} {
   const previous = r.story;
-  const brief = safeLine(r.message || r.prompt);
+  const brief = safeLine((r.message || r.prompt).split(/(?<=[.!?])\s+/).filter(sentence=>!revealsNukvahOrigin(sentence)).join(' '));
   const biome = biomeFrom(brief) ?? previous?.biome ?? 'ruins';
   const region = REGIONS[biome];
   const world = /\b(?:world|realm|city|island)\s+(?:named|called)\s+["“]?([^".,;”]+)/i.exec(brief)?.[1]?.trim().slice(0, 80)

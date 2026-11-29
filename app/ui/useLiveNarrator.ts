@@ -3,6 +3,7 @@ import {playSound} from './sound/engine';
 import {useCallback,useEffect,useReducer,useRef,useState} from 'react';
 import type {NarratorProfile} from '../../game/creation';
 import {AETHER} from '../../game/creation';
+import {nukvahDisposition} from '../../game/nukvah';
 import {LIVE_LIMITS,LIVE_RATE,LIVE_VOICES} from '../../server/live-protocol';
 import type {LiveServerEvent,LiveVoice} from '../../server/live-protocol';
 import {createLiveDelegationQueue} from './live-delegation';
@@ -75,7 +76,7 @@ export function useLiveNarrator(options:LiveNarratorOptions){
     if(active.current!==s)return;
     const narrator=current.current.narrator,voice=LIVE_VOICES.includes(narrator?.voice as LiveVoice)?narrator!.voice!:'vesper';
     const guide=!narrator||(Object.keys(AETHER) as (keyof NarratorProfile)[]).every(key=>JSON.stringify(narrator[key])===JSON.stringify(AETHER[key]));
-    socket.send(JSON.stringify({type:'start',scope:current.current.scope,requestId:crypto.randomUUID(),mode,voice,guide,name:narrator?.name??'Aether',persona:narrator?[narrator.persona,...narrator.personality,...narrator.speakingStyle].join('. ').slice(0,600):'',context:current.current.context.slice(0,2000),opening:opening.slice(0,600)}));
+    socket.send(JSON.stringify({type:'start',scope:current.current.scope,requestId:crypto.randomUUID(),mode,voice,guide,disposition:nukvahDisposition(narrator),name:narrator?.name??'Aether',persona:narrator?[narrator.persona,...narrator.personality,...narrator.speakingStyle].join('. ').slice(0,600):'',context:current.current.context.slice(0,2000),opening:opening.slice(0,600)}));
    });
    socket.addEventListener('message',event=>{
     if(active.current!==s||typeof event.data!=='string')return;

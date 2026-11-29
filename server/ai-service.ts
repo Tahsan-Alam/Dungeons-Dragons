@@ -1,4 +1,4 @@
-import {NUKVAH_GUIDE_RULE,nukvahPolicy,revealsNukvahOrigin} from '../game/nukvah.ts';
+import {asksNukvahOrigin,NUKVAH_GUIDE_RULE,nukvahPolicy,revealsNukvahOrigin} from '../game/nukvah.ts';
 import {realtimeSpeech,speechDataUrl,validSpeechInput,SpeechFailure,SPEECH_MODEL,SPEECH_VOICE,SPEECH_VERSION,SPEECH_RESERVATION,SPEECH_CACHE_BYTES,SPEECH_AUDIO_BYTES} from './ai-speech.ts';
 import {BudgetLedger} from './ai-ledger.ts';
 import {campaignFixture,parseCampaign,narrationFixture,guidanceFixture,storyGoal} from '../game/campaign.ts';
@@ -135,6 +135,7 @@ export class GameAI {
   const fallback={reply:guidanceFixture(game,text,playerId),source:'fixture' as const};
   if(game.options.aiEnabled===false)return fallback;
   const policy=nukvahPolicy(game.options.creation?.narrator);
+  if(policy&&asksNukvahOrigin(text))return {source:'fixture',reply:'I can guide you through this world. '+game.objective};
   const event=await digest(`${game.eventSequence}:${playerId}:${text}`);
   return this.generate(scope,event,'guide',{persona:game.options.creation?.narrator,question:text.slice(0,400),rulesGuidance:fallback.reply,scene:boardName(game),objective:game.objective,chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,memories:game.story?.memories,direction:game.story?.direction,events:game.events.slice(-4)},guidanceSchema,fallback as {reply:string;source:'fixture'|'openai'},value=>{
    const v=value as {reply:string};

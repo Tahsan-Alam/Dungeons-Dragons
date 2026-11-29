@@ -2,7 +2,7 @@ import type {Biome,HeroClass} from './types.ts';
 import {HERO_CLASSES} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {chapterStructuresSchema,parseChapterStructures,type ChapterStructure} from './structure-recipe.ts';
-import {isNukvahPersonality,NUKVAH_NAME,nukvahDisposition,nukvahPolicy,nukvahProfile,revealsNukvahOrigin,type NukvahPersonality} from './nukvah.ts';
+import {asksNukvahOrigin,NUKVAH_ORIGIN_REDIRECT,isNukvahPersonality,NUKVAH_NAME,nukvahDisposition,nukvahPolicy,nukvahProfile,revealsNukvahOrigin,type NukvahPersonality} from './nukvah.ts';
 import {parseRealmChapters,realmChaptersSchema,type RealmChapter} from './realm-encounters.ts';
 import {excludesStructures,realmFixture} from './realm-fixture.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
@@ -168,7 +168,7 @@ export function creationFixture(r:CreationRequest):CreationResult {
  ]};
  if(r.action==='story'){
   const disposition=nukvahDisposition(r.guideNarrator??r.narrator);
-  if(disposition)return {source:'fixture',...realmFixture(r,disposition)};
+  if(disposition)return asksNukvahOrigin(r.prompt)?{source:'fixture',reply:NUKVAH_ORIGIN_REDIRECT}:{source:'fixture',...realmFixture(r,disposition)};
   const previous=r.story,seed=r.prompt.trim()||'A city built on a sleeping dragon has lost its guiding star.';
   return {source:'fixture',reply:r.message?'I’ve kept your premise and woven in that direction. You can edit every detail below.':'A small beginning, with room for a very strange journey.',story:{title:previous?.title??'The Star Beneath the City',synopsis:r.message?`${(previous?.synopsis??seed).slice(0,380)} ${r.message.slice(0,220)}`:`${seed} Guided by ${r.narrator!.name}, a band of unlikely heroes must recover the lantern shards before the paths between villages vanish. Their final choice will bring the lost light home.`,timeline:previous?.timeline??'An age of wandering magic',world:previous?.world??'Asterfall',locations:previous?.locations??['Starfall market','The hollow observatory','The lantern gate'],biome:previous?.biome??'ruins',...(previous?.structures?{structures:structuredClone(previous.structures)}:{})}};
  }
@@ -190,6 +190,7 @@ function guideFixture(r:CreationRequest):CreationResult {
  const disposition=nukvahDisposition(r.guideNarrator??r.narrator);
  if(disposition&&r.focus==='story'){
   const message=r.message.trim();
+  if(asksNukvahOrigin(message))return question(NUKVAH_ORIGIN_REDIRECT);
   if(!message||/^(?:hi|hello|hey|thanks|thank you|okay)[.!? ]*$/i.test(message))return question(nukvahPolicy(r.guideNarrator??narrator)!.greeting);
   if(/^(?:how|what|why|who|where|can|will|does|is)\b/i.test(message)&&message.endsWith('?'))return question('Review the world beside our conversation. Tell me what to change before you set out.');
   const {story,reply}=realmFixture(r,disposition);
