@@ -83,7 +83,7 @@ export default function WorldCreation({personality,initialBrief,approved,onAppro
     <form className="world-form" onSubmit={event=>{event.preventDefault();void send();}}>
      <label htmlFor="world-message">{shown?'What would you change?':'Describe the world you want to play in'}</label>
      <textarea id="world-message" maxLength={WORLD_PROMPT_LIMIT} value={message} rows={5} onChange={e=>setMessage(e.target.value)}
-      placeholder={shown?'Ask a question or describe a change to the draft.':'A tidebound city called Veyra. Chapter 1 has a tower called the Bellhouse, glass wolves, and a storm.'}
+      placeholder={shown?'Ask a question or describe a change to the draft.':'A coastal city named Veyra. Chapter 1 has a tower called the Bellhouse. Monsters: glass wolves. Event: a sudden storm.'}
       onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();void send();}}}/>
      {creation.error?<p role="alert">{creation.error}</p>:null}
      <div className="world-actions"><RealmButton type="submit" variant="primary" disabled={creation.pending||!message.trim()}>{shown?'Send to Nukvah':'Create world'}</RealmButton>

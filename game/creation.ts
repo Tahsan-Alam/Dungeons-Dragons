@@ -115,6 +115,7 @@ function preserveStoryStructures(story: StoryBlueprint, request: CreationRequest
  if(withoutStructures)story={...story,structures:[],allowOptionalStructures:false};
  if(!structures)return null;
  const realm=!!nukvahPolicy(request.guideNarrator??request.narrator);
+ if(realm&&request.story?.allowOptionalStructures===false&&!mentionsStructure(latest))story={...story,allowOptionalStructures:false};
  if(realm && (!story.encounters || typeof story.allowOptionalStructures!=='boolean'||revealsNukvahOrigin(JSON.stringify(story))))return null;
  return structures.length?{...story,structures}:story;
 }

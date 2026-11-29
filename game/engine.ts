@@ -216,12 +216,13 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
     exit: { x: 18, y: 7 }, chest: { x: 10, y: 7, opened: false }, events: [], eventSequence: 0 };
   // The player's own hero (always the first player) keeps the painted portrait they chose, if any.
   const portrait = options.creation?.hero.portrait;
+  const startingPotions = nukvahPolicy(options.creation?.narrator)?.minimumPotions ?? 2;
   for (const p of players) {
     if (!Object.hasOwn(CLASS, p.heroClass) || typeof p.name !== 'string' || !p.name.trim()) throw new Error('Each hero needs a name and a supported class.');
     const stats = CLASS[p.heroClass];
     game.actors.push({ id: `hero-${p.id}`, playerId: p.id, name: p.name.trim().slice(0, 24), heroClass: p.heroClass, color: p.color,
       enemy: false, bot: p.bot, x: 0, y: 0, hp: stats.hp, maxHp: stats.hp, ac: stats.ac, speed: stats.speed, movement: stats.speed,
-      actionUsed: false, guarding: false, potions: 2, abilityUses: 2, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false,
+      actionUsed: false, guarding: false, potions: startingPotions, abilityUses: 2, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false,
       ...(portrait && p === players[0] ? { portrait } : {}) });
   }
   setupScene(game);
@@ -439,7 +440,7 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     if (room?.guarded && !game.structure!.clearedRooms.includes(game.structure!.room)) {
       const hp = (game.options.rules === 'simple' ? 8 : 10) + game.scene * 2;
       const guardian = makeEnemy(`guardian-${game.scene}-${game.structure!.room}`, ENEMIES[game.options.biome][0], {x: 14, y: 7},
-        {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4, heroClass: 'knight', color: '#9ead7e'});
+        {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4 + (nukvahPolicy(game.options.creation?.narrator)?.enemySpeed ?? 0), heroClass: 'knight', color: '#9ead7e'});
       game.actors.push(guardian);
       game.turnOrder.push(guardian.id);
       game.objective = 'Defeat the room’s guardian to use its passages.';

@@ -103,7 +103,7 @@ export class GameAI {
    return recipe&&!named.has(recipe.name.toLowerCase())?recipe:null;
   })});
   const fallback=merge({chapters:chapters.map((_,index)=>structureFixture(seed,biome,index))});
-  if(game.options.aiEnabled!==true||required.length===count)return fallback;
+  if(game.options.aiEnabled!==true||required.length===count||nukvahPolicy(creation?.narrator))return fallback;
   const input={
    task:`Provide one entry per chapter in the same order. Use null for chapters in requiredChapters, which already have reviewed structures, and chapters without an optional structure. Each structure has 1–${MAX_STRUCTURE_ROOMS} rooms. Room 0 has parent -1 (the chapter). Each other room has a parent equal to an earlier room's zero-based index. Give every room a unique name, a sensory description (up to 200 characters), and one of the allowed entrance and terrain kinds. Keep names within 48 characters. Set guarded true only when the room should have a single existing regional guardian. Do not describe rewards, locations of shard chests or rule changes.`,
    chapters,requiredChapters:required.map(item=>item.chapter),biome,world:creation?.story.world,premise:game.story?.campaign.premise,persona:creation?.narrator,narrator,preferences:narratorPrompt,
