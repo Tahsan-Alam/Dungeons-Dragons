@@ -26,4 +26,9 @@
 .world-preview-body ol,.world-preview-body ul{padding-left:22px;margin:6px 0 10px}
 .world-starter{display:grid;gap:6px;margin:14px 0 10px}
 .world-starter select{color:inherit;background:var(--realm-surface-2,Canvas)}
-@media(max-width:760px){.world-columns{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+ .world-columns{grid-template-columns:minmax(0,1fr)}
+ .world-creation .qs-footer{flex-wrap:wrap;gap:8px}
+ .world-creation .qs-footer .realm-primary .realm-btn-face,
+ .world-creation .qs-footer .realm-secondary .realm-btn-inner{padding-inline:14px}
+}

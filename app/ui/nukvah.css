@@ -21,5 +21,6 @@
 @media(max-width:760px){
  .nukvah-step{grid-template-columns:minmax(0,1fr)}
  .nukvah-stage{min-height:clamp(200px,63vw,360px)}
+ .nukvah-art{object-position:center 12%}
  .nukvah-name{padding-bottom:12px}
 }
