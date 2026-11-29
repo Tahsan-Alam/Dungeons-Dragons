@@ -1,0 +1,29 @@
+.world-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(12px,2vw,26px);align-items:start}
+.world-conversation{padding:clamp(14px,2.8vw,28px)}
+.world-review{overflow:hidden}
+.world-speaker{display:flex;align-items:center;gap:12px}
+.world-speaker img{width:56px;height:56px;object-fit:cover;object-position:center 25%;border:1px solid #aa8e60}
+.world-speaker strong,.world-speaker span{display:block}
+.world-speaker span{margin-top:4px;font-size:.9rem}
+.world-reply{font:italic clamp(1rem,1.4vw,1.25rem)/1.45 var(--realm-prose,Georgia,serif);min-height:3em;margin:14px 0;overflow-wrap:anywhere}
+.world-form{display:grid;gap:8px}
+.world-form label,.world-starter{font-weight:650}
+.world-form textarea,.world-starter select{box-sizing:border-box;width:100%;padding:10px;border:1px solid #82778a;border-radius:3px;background:var(--realm-field,transparent);color:inherit;font:inherit}
+.world-form textarea{min-height:108px;resize:vertical}
+.world-form textarea:focus-visible,.world-starter select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.world-actions,.world-voice{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.world-voice-button{display:grid;place-items:center;min-width:38px;min-height:38px;color:inherit;background:transparent;border:1px solid currentColor}
+.world-history{margin:12px 0 0}
+.world-history summary{cursor:pointer}
+.world-history ol{list-style:none;padding:0;max-height:210px;overflow:auto;overflow-wrap:anywhere}
+.world-history li{padding:8px 0;border-bottom:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.world-history li p{margin:4px 0;white-space:pre-line}
+.world-preview-art{display:block;width:100%;height:clamp(100px,17vw,190px);object-fit:cover}
+.world-preview-body{padding:clamp(14px,2.8vw,26px);overflow-wrap:anywhere}
+.world-preview-body h2{margin:2px 0 6px;font-size:clamp(24px,3vw,34px)}
+.world-preview-body h3{margin:12px 0 4px;font-size:1rem}
+.world-preview-body p{margin:5px 0}
+.world-preview-body ol,.world-preview-body ul{padding-left:22px;margin:6px 0 10px}
+.world-starter{display:grid;gap:6px;margin:14px 0 10px}
+.world-starter select{color:inherit;background:var(--realm-paper,Canvas)}
+@media(max-width:760px){.world-columns{grid-template-columns:minmax(0,1fr)}}

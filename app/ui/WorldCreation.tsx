@@ -1,0 +1,122 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+import {Mic,MicOff,PhoneOff,Volume2,VolumeX} from 'lucide-react';
+import {parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint} from '../../game/creation';
+import {NUKVAH_ART,NUKVAH_ART_DESCRIPTION,NUKVAH_NAME,NUKVAH_PERSONALITIES,nukvahProfile,type NukvahPersonality} from '../../game/nukvah';
+import {SCENE_FOR_BIOME,TALES} from '../../game/presets';
+import {useCreation} from './useCreation';
+import {useLiveNarrator} from './useLiveNarrator';
+import {adoptLegacyAIUnlock,useAIPreference} from './ai-preferences';
+import LiveTranscript from './LiveTranscript';
+import RequestedStructures from './RequestedStructures';
+import {RealmButton,RealmTools,QuestSteps} from './RealmKit';
+import './world-creation.css';
+
+type Line={role:'player'|'narrator';text:string};
+type Access={unlocked:boolean;audioAvailable:boolean};
+type Props={personality:NukvahPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
+
+export default function WorldCreation({personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
+ const [savedAI]=useAIPreference(),[scope]=useState(()=>crypto.randomUUID());
+ const [access,setAccess]=useState<Access|null>(null);
+ const creation=useCreation(scope), profile=nukvahProfile(personality);
+ const [lines,setLines]=useState<Line[]>([{role:'narrator',text:NUKVAH_PERSONALITIES[personality].greeting}]);
+ const [message,setMessage]=useState(''),[brief,setBrief]=useState(initialBrief),[starter,setStarter]=useState(TALES[0].id);
+ const [proposal,setProposal]=useState<StoryBlueprint|null>(null);
+ const version=useRef(0), requestRef=useRef<(text:string)=>Promise<{reply:string}|null>>(async()=>null);
+ const heading=useRef<HTMLHeadingElement>(null);
+ useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
+ useEffect(()=>{
+  if(!savedAI)return;
+  const abort=new AbortController();
+  fetch('/api/ai/access',{cache:'no-store',signal:abort.signal}).then(r=>r.ok?r.json() as Promise<Access>:null)
+   .then(result=>{if(result&&typeof result.unlocked==='boolean'){adoptLegacyAIUnlock(result.unlocked);setAccess(result);}}).catch(()=>{});
+  return()=>abort.abort();
+ },[savedAI]);
+
+ const voiceAvailable=savedAI&&!!access?.unlocked&&!!access.audioAvailable;
+ const shown=proposal??approved;
+ const context=JSON.stringify({focus:'story',narrator:profile.name,personality,world:shown?.world,synopsis:shown?.synopsis.slice(0,400)});
+ const live=useLiveNarrator({enabled:voiceAvailable,scope,narrator:profile,context,onRequest:text=>requestRef.current(text)});
+ const liveActive=['connecting','listening','speaking'].includes(live.status);
+
+ async function converse(text:string,fromVoice=false){
+  const said=text.trim().slice(0,WORLD_PROMPT_LIMIT);
+  if(!said||creation.pending)return null;
+  const sent=version.current, current=proposal??approved;
+  const common={enabled:savedAI,narrator:profile,guideNarrator:profile,traits:{personality:profile.personality},history:lines.slice(-4)};
+  const result=current
+   ? await creation.run({...common,action:'guide',prompt:brief,message:said,focus:'story',draftVersion:sent,story:current})
+   : await creation.run({...common,action:'story',prompt:said,message:''});
+  if(!result||version.current!==sent)return null;
+  if(!current)setBrief(said);
+  setLines(previous=>[...previous,{role:'player' as const,text:said},{role:'narrator' as const,text:result.reply}].slice(-12));
+  const draft=result.story??result.guide?.proposal?.story;
+  if(draft)setProposal(parseStory(draft));
+  if(!fromVoice&&!live.speakerMuted)void live.speak(result.reply);
+  return {reply:result.reply};
+ }
+ useEffect(()=>{requestRef.current=text=>converse(text,true);});
+ async function send(){const sent=message;if(await converse(sent))setMessage(current=>current===sent?'':current);}
+ function previewStarter(){
+  const tale=TALES.find(candidate=>candidate.id===starter);
+  if(tale){version.current++;setProposal(tale.story);setBrief('');}
+ }
+ function approve(){
+  if(!proposal)return;
+  version.current++;
+  onApprove(proposal,brief);
+  setProposal(null);
+ }
+ function leave(next:()=>void){version.current++;creation.cancel();live.disconnect();next();}
+ const lastReply=lines.filter(line=>line.role==='narrator').at(-1)?.text;
+ return <main className="realm qs world-creation" aria-labelledby="world-title">
+  <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={1}/></div></header>
+  <div className="world-columns">
+   <section className="realm-panel world-conversation" aria-label="World prompt and conversation">
+    <div className="world-speaker"><img src={NUKVAH_ART} alt={NUKVAH_ART_DESCRIPTION}/><div><strong>{NUKVAH_NAME}</strong><span>{NUKVAH_PERSONALITIES[personality].label} · {savedAI?'AI storyteller':'Offline storyteller'}</span></div></div>
+    <p className="world-reply" role="status">{creation.pending?'Nukvah is shaping your world…':lastReply}</p>
+    <form className="world-form" onSubmit={event=>{event.preventDefault();void send();}}>
+     <label htmlFor="world-message">{shown?'What would you change?':'Describe the world you want to play in'}</label>
+     <textarea id="world-message" maxLength={WORLD_PROMPT_LIMIT} value={message} rows={5} onChange={e=>setMessage(e.target.value)}
+      placeholder={shown?'Ask a question or describe a change to the draft.':'A tidebound city called Veyra. Chapter 1 has a tower called the Bellhouse, glass wolves, and a storm.'}
+      onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();void send();}}}/>
+     {creation.error?<p role="alert">{creation.error}</p>:null}
+     <div className="world-actions"><RealmButton type="submit" variant="primary" disabled={creation.pending||!message.trim()}>{shown?'Send to Nukvah':'Create world'}</RealmButton>
+      {!voiceAvailable&&onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI settings</button>:null}
+     </div>
+    </form>
+    {voiceAvailable?<div className="world-voice">
+     <button type="button" className="world-voice-button" onClick={()=>{live.setSpeakerMuted(!live.speakerMuted);if(live.speakerMuted&&lastReply)void live.speak(lastReply);}} aria-pressed={!live.speakerMuted} aria-label={live.speakerMuted?'Unmute Nukvah':'Mute Nukvah'}>{live.speakerMuted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
+     {liveActive?<><button type="button" className="world-voice-button" onClick={()=>void live.setMicMuted(!live.micMuted)} aria-pressed={!live.micMuted} aria-label={live.micMuted?'Unmute microphone':'Mute microphone'}>{live.micMuted?<MicOff size={17}/>:<Mic size={17}/>}</button>
+      <button type="button" className="qs-link" onClick={live.disconnect}><PhoneOff size={14}/> {live.status==='connecting'?'Cancel connection':'End call'}</button></>
+      :<button type="button" className="qs-link" onClick={()=>{live.setSpeakerMuted(false);void live.setMicMuted(false);}}>Talk to Nukvah</button>}
+     {live.error?<span role="status">{live.error}</span>:null}
+    </div>:null}
+    {lines.length>1?<details className="world-history"><summary>Conversation</summary><ol>{lines.map((entry,index)=><li key={index}><strong>{entry.role==='player'?'You':NUKVAH_NAME}</strong><p>{entry.text}</p></li>)}</ol></details>:null}
+   </section>
+   <section className="realm-panel world-review" aria-label="World preview">
+    {shown?<><img className="world-preview-art" src={SCENE_FOR_BIOME[shown.biome].scene} alt=""/>
+     <div className="world-preview-body">
+      <p className="realm-eyebrow">{proposal?'Proposed world':'Approved world'} · {shown.biome}</p>
+      <h2>{shown.title}</h2><p>{shown.world} · {shown.timeline}</p><p>{shown.synopsis}</p>
+      <h3>Places</h3><ol>{shown.locations.map((place,index)=><li key={index}>{place}</li>)}</ol>
+      <RequestedStructures structures={shown.structures}/>
+      {shown.encounters?.length?<><h3>Encounters</h3><ul>{shown.encounters.map(entry=><li key={entry.chapter}>
+       <strong>Chapter {entry.chapter}</strong>{entry.enemies.length?<p>{entry.enemies.map(enemy=>enemy.name).join(' · ')}</p>:null}
+       {entry.event?<p>{entry.event.name} · {entry.event.kind}. {entry.event.description}</p>:null}</li>)}</ul></>:null}
+      {shown.allowOptionalStructures===false?<p>Only the structures listed here will appear.</p>:null}
+      {proposal?<div className="world-actions"><RealmButton variant="primary" disabled={creation.pending} onClick={approve}>Approve world</RealmButton>
+       <RealmButton disabled={creation.pending} onClick={()=>{version.current++;setProposal(null);}}>Discard proposal</RealmButton></div>:null}
+     </div></>:<div className="world-preview-body">
+      <h2>World preview</h2><p>Your world appears here for review. Nukvah uses the closest available boards and creatures.</p>
+      <label className="world-starter">Starter worlds<select value={starter} onChange={event=>setStarter(event.target.value as typeof starter)}>{TALES.map(tale=><option key={tale.id} value={tale.id}>{tale.title}</option>)}</select></label>
+      <RealmButton disabled={creation.pending} onClick={previewStarter}>Preview starter world</RealmButton>
+     </div>}
+   </section>
+  </div>
+  {liveActive||live.transcriptStarted?<LiveTranscript lines={live.transcript} active={liveActive} onClear={live.clearTranscript}/>:null}
+  <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}>Back to personality</RealmButton>
+   <RealmButton variant="primary" disabled={!approved||!!proposal||creation.pending} onClick={()=>leave(onContinue)}>Continue to hero</RealmButton></footer>
+ </main>;
+}
