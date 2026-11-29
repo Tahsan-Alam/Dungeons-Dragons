@@ -5,7 +5,7 @@ import {campaignFixture,parseCampaign,narrationFixture,guidanceFixture,storyGoal
 import type {Campaign,StoryRecord} from '../game/campaign.ts';
 import {legalChoices,fixtureChoice} from '../game/legal-actions.ts';
 import type {GameOptions,GameState,PlayerSpec} from '../game/types.ts';
-import {AETHER,creationFixture,creationSchema,parseCreationResult,requestedChapterStructures} from '../game/creation.ts';
+import {DEFAULT_GUIDE,creationFixture,creationSchema,parseCreationResult,requestedChapterStructures} from '../game/creation.ts';
 import type {CreationRequest,CreationResult} from '../game/creation.ts';
 import {chapterName} from '../game/engine.ts';
 import {boardName} from '../game/structure-board.ts';
@@ -153,7 +153,7 @@ export class GameAI {
   return this.generate(scope,event,'create',{
    task:realm?REALM_TASK+CREATION_STRUCTURES:request.action==='story'||request.action==='guide'&&request.focus==='story'?CREATION_TASKS[request.action]+' '+CREATION_STRUCTURES:CREATION_TASKS[request.action],
    requestedStructureChapters:requestedChapterStructures(request),limits:{reply:250,heroName:24,narratorName:28,persona:200,background:200,title:80,synopsis:600,world:80,timeline:80,location:60,trait:40,traitsPerCategory:3},
-   ...context,speaker:realm?speaker:request.action==='guide'?(request.guideNarrator??AETHER):request.narrator,palette:['#ef997c','#a3bbf0','#edcf75','#b19bd3','#8ac4ae','#f0a6b2','#87bdcf','#cbad81','#b2c877','#a4a4bf'],
+   ...context,speaker:realm?speaker:request.action==='guide'?(request.guideNarrator??DEFAULT_GUIDE):request.narrator,palette:['#ef997c','#a3bbf0','#edcf75','#b19bd3','#8ac4ae','#f0a6b2','#87bdcf','#cbad81','#b2c877','#a4a4bf'],
   },creationSchema(request.action,request.category,request.draftVersion,realm),fallback,value=>parseCreationResult(value,request),realm?NUKVAH_GUIDE_RULE+personality.direction+' ':'');
  }
  async speak(scope:string,record:StoryRecord,allowGenerate=true,signal?:AbortSignal,style='',nonce='',audition=false):Promise<string|null>{

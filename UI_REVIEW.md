@@ -52,7 +52,7 @@ screenshots were compared against both concepts with these five anchors:
 2. Restrained ink/lavender palette, serif headings and legible sans-serif inputs.
    The real application retains its existing navigation and explicit art switch.
 3. Transparent painted/pixel spirit art with local particles and emergence.
-   The final desktop stage was enlarged after critique to make Aether prominent.
+   The final desktop stage was enlarged after critique to make the guide prominent.
 4. Compact trait chips with visible selection and custom values. A second small
    preview sits beside mobile appearance controls so changes stay observable.
 5. One confirmation boundary for proposed changes, then hero selection and game

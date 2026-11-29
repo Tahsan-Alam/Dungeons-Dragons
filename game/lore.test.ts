@@ -47,10 +47,11 @@ test('every built-in tale plays its chapters in order at every length, one shard
   assert.deepEqual(played.map(c=>c.relicsBefore),played.map((_,i)=>i),label);
   // The first chapter leads with the region's visible clue.
   assert.match(played[0].opening,CLUE[tale.id],label);
+  if(duration==='standard'&&narrator==='warm')assert.match(played[1].opening,/Follow its light to the next waymark\./,label);
   for(const c of played)assert.ok(c.opening&&c.opening.length<=400,label);
   if(duration!=='standard')played.forEach((c,i)=>assert.ok(c.opening.includes(`${i} of ${goal} lantern shards recovered`),label));
-  // Victory relights the tale's branch toward the Waylantern, following Aether.
-  assert.match(chapters.at(-1)!.opening,/waymarks relight along the (west|north|harbour) road.*Aether’s light runs home to the Waylantern at Threeway Crossing/,label);
+  // Victory relights the tale's branch toward the Waylantern.
+  assert.match(chapters.at(-1)!.opening,/waymarks relight along the (west|north|harbour) road.*the light runs home to the Waylantern at Threeway Crossing/,label);
  }
 });
 
@@ -78,7 +79,7 @@ test('a save made before the Lantern Marches text keeps its openings, live and i
  game=runBots(applyAction(atGate,player.id,{type:'advance'}));
  assert.equal(game.lore,undefined);
  assert.ok(stories(game).some(t=>t==='Your lantern glows a little brighter. Ahead, The forest road rustles with secrets—and a few rather unfriendly guardians.'));
- assert.ok(!stories(game).some(t=>/Aether/.test(t)));
+ assert.ok(!stories(game).some(t=>/follow the lantern’s light/i.test(t)));
  // Replays rebuild from the stored seed state, which has no edition, so they stay as played.
  const frames=reconstructReplay(archive);
  assert.equal(frames.at(-1)!.lore,undefined);
@@ -90,7 +91,7 @@ test('the built-in tales share the Lantern Marches as their setting and keep the
  assert.deepEqual(TALES.map(t=>t.region),['Lanternwood','The Hollow Reach','Saltreach Harbour']);
  assert.deepEqual(TALES.map(t=>settingLine(t.story)),['The Lantern Marches · Lanternwood','The Lantern Marches · The Hollow Reach','The Lantern Marches · Saltreach Harbour']);
  const facts=runBots(createGame([player],optionsFor(TALES[2].story,'standard'))).story!.campaign.facts.join(' ');
- assert.match(facts,/The Lantern Marches.*Waylantern.*Aether/);
+ assert.match(facts,/The Lantern Marches.*Waylantern.*waymarks carry its light/);
 });
 
 test('chapter I of each built-in tale is its authored landmark scene, legal and connected; later chapters follow their own layouts',async()=>{

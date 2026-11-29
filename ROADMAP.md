@@ -13,7 +13,7 @@ Keep this as the short checkpoint overview. Use GitHub issues for individual tas
 
 ## Next alpha checkpoints
 
-- [x] Replace the five-step creator with a story-or-narrator-first workspace, animated Aether, confirmed synchronized chat/trait proposals, bounded GPT-Live conversation and independent audio controls. Remove the dictation interface and endpoint. Reuse six generated Paint/Pixel narrator forms; arbitrary per-prompt image generation remains future work.
+- [x] Replace the five-step creator with a story-or-narrator-first workspace, an animated guide, confirmed synchronized chat/trait proposals, bounded GPT-Live conversation and independent audio controls. Remove the dictation interface and endpoint. Reuse six generated Paint/Pixel narrator forms; arbitrary per-prompt image generation remains future work.
 
 - [ ] Have every teammate run the project and complete a first small pull request.
 - [ ] Playtest solo and a full multiplayer session; record and fix reproducible bugs.
@@ -38,7 +38,7 @@ Keep this as the short checkpoint overview. Use GitHub issues for individual tas
 
 ### The Lantern Marches
 
-- [x] Name the shared setting of the built-in tales, keep the region names, and lead chapter openings with each region's visible clue (Waylantern and Aether wording; older saves keep their text).
+- [x] Name the shared setting of the built-in tales, keep the region names, and lead chapter openings with each region's visible clue (Waylantern wording; older saves keep their text).
 - [x] Between-chapters map: the route relights after each gateway, and the next chapter opens beside it.
 - [x] Bring the approved chapter I board art into the game: Starfall Market, the broken arch, the lantern pier.
 - [x] Design and build the remaining six chapter places (forest road, shrine, ridge road, keep, glassmakers' row, vaults).
@@ -48,7 +48,7 @@ Keep this as the short checkpoint overview. Use GitHub issues for individual tas
 - [x] The full relight at victory: the whole road to the Waylantern beside the recap.
 - [x] The road during play: the road map from the table (The road beside Journal, or the lantern shards).
 - [x] Long runs: five distinct places per built-in tale (two new middle places per region) with a new creature each.
-- [x] Decide whether the creator's narrator keeps the name Aether: it does. The guide is the voice of the light the party follows.
+- [x] Use the lantern’s light and the waymarks to guide the party along the road.
 - [x] Give new adventures one guide, Nukvah, with player-selected personality and one world prompt and review flow. Personality applies deterministic gameplay effects, and approved worlds carry into solo, rooms and replay.
 
 ### Sound

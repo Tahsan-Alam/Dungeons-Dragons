@@ -181,10 +181,10 @@ export function creationFixture(r:CreationRequest):CreationResult {
  ]};
  return {source:'fixture',reply:'Tell me what you would like to change.'};
 }
-/** Shared, stable guide identity. It is separate from any narrator the player creates. */
-export const AETHER:NarratorProfile={name:'Aether',persona:'An ancient, patient presence who helps a traveler give a new world its first shape.',personality:['Patient','Curious'],speakingStyle:['Measured','Resonant'],appearance:['Starlight','Ethereal'],model:'mage',color:HERO_COLORS[1],avatar:{form:'spirit',accessory:'hood'},voice:'vesper'};
+/** Generic guide profile for legacy requests and scripted fixtures. */
+export const DEFAULT_GUIDE:NarratorProfile={name:'Guide',persona:'An ancient, patient presence who helps a traveler give a new world its first shape.',personality:['Patient','Curious'],speakingStyle:['Measured','Resonant'],appearance:['Starlight','Ethereal'],model:'mage',color:HERO_COLORS[1],avatar:{form:'spirit',accessory:'hood'},voice:'vesper'};
 function guideFixture(r:CreationRequest):CreationResult {
- const baseVersion=r.draftVersion??0,narrator=r.narrator??AETHER;
+ const baseVersion=r.draftVersion??0,narrator=r.narrator??DEFAULT_GUIDE;
  const question=(reply:string):CreationResult=>({source:'fixture',reply,guide:{proposal:null}});
  const proposal=(reply:string,changes:Partial<Omit<CreatorProposal,'baseVersion'>>):CreationResult=>({source:'fixture',reply,guide:{proposal:{baseVersion,narrator:null,story:null,hero:null,...structuredClone(changes)}}});
  const disposition=nukvahDisposition(r.guideNarrator??r.narrator);
@@ -197,7 +197,7 @@ function guideFixture(r:CreationRequest):CreationResult {
   return proposal(reply,{story});
  }
  const conversational=r.message.trim().toLowerCase().replace(/[.!?,]+$/g,'').trim();
- if(/^(?:hi|hello|hey|hiya|greetings|good (?:morning|afternoon|evening))(?: there| aether)?$/.test(conversational))return question('Hello, traveler. What should we find in your world?');
+ if(/^(?:hi|hello|hey|hiya|greetings|good (?:morning|afternoon|evening))(?: there| guide)?$/.test(conversational))return question('Hello, traveler. What should we find in your world?');
  if(/^(?:thanks|thank you|okay|ok|great|cool|yes|no)$/.test(conversational))return question('Take your time. Describe a change, or use the choices in the editor when you are ready.');
  if(/^(?:how (?:does|do|can)|what (?:should|can|do)|help(?: me)?(?: understand)?\b)/.test(conversational))return question('Describe the world you imagine, then review the proposed changes before keeping them. You can also edit the choices directly.');
  if(r.focus==='story'){

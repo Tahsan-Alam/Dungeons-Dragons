@@ -6,7 +6,7 @@ import type {LiveClock,LiveSocket} from './live-relay.ts';
 import {LIVE_CALL_WINDOWS,LIVE_LIMITS,LIVE_RESERVATION,liveSession,parseLiveClient,parseLiveStart} from './live-protocol.ts';
 import type {LiveStart} from './live-protocol.ts';
 
-const input:LiveStart={type:'start',scope:'test-creator',requestId:'session-1',mode:'call',voice:'vesper',name:'Aether',persona:'',context:'The player is shaping a narrator.',opening:'What kind of guide shall I become?'};
+const input:LiveStart={type:'start',scope:'test-creator',requestId:'session-1',mode:'call',voice:'vesper',name:'Guide',persona:'',context:'The player is shaping a narrator.',opening:'What kind of guide shall I become?'};
 const flush=async()=>{await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));};
 /** A message the relay sent the browser (ready, closed, an error...). */
 type Sent={type:string;message?:string;reason?:string;expiresIn?:number;audio?:string;text?:string;content?:string};
@@ -43,7 +43,7 @@ test('live contract rejects arbitrary models/voices and oversized or invalid aud
  assert.equal(parseLiveClient(JSON.stringify({type:'audio',audio:'not base64!'})),null);
  assert.equal(parseLiveClient(JSON.stringify({type:'context',text:'<script>'})),null);
 });
-test('Aether uses a fixed voice, no stored recording and no hosted paid backend',()=>{
+test('the default guide uses a fixed voice, no stored recording and no hosted paid backend',()=>{
  const session=liveSession(input).session;
  assert.equal(session.audio.output.voice,'vesper');assert.equal(session.store,false);assert.deepEqual(session.delegation,{type:'client',acknowledgement_delay_ms:800});assert.match(session.instructions,/British/);assert.match(session.instructions,/player confirms/);
 });
@@ -58,11 +58,11 @@ test('Nukvah live voice derives identity and cadence from personality on the ser
  assert.equal(parseLiveStart({...input,disposition:'severe'}),null);
 });
 
-test('a custom character named Aether keeps its persona while the guide flag fixes guide identity',()=>{
- const custom=liveSession({...input,guide:false,name:'Aether',persona:'A sarcastic cat.',voice:'willow'}).session;
+test('a custom character named Guide keeps its persona while the guide flag fixes guide identity',()=>{
+ const custom=liveSession({...input,guide:false,name:'Guide',persona:'A sarcastic cat.',voice:'willow'}).session;
  assert.match(custom.instructions,/sarcastic cat/);assert.doesNotMatch(custom.instructions,/British cadence/);assert.equal(custom.audio.output.voice,'willow');
  const guide=parseLiveStart({...input,guide:true,name:'Nyx',persona:'A sarcastic cat.',voice:'willow'})!;
- assert.equal(guide.name,'Aether');assert.equal(guide.voice,'vesper');assert.match(liveSession(guide).session.instructions,/British cadence/);
+ assert.equal(guide.name,'Guide');assert.equal(guide.voice,'vesper');assert.match(liveSession(guide).session.instructions,/British cadence/);
  assert.equal(parseLiveStart({...input,guide:'yes'}),null);
 });
 test('live reserves before outbound connection and never sends credentials to browser',async()=>{

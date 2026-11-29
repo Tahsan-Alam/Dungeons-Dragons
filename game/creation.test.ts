@@ -1,15 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {AETHER,creationFixture,parseCreationRequest,parseCreationResult,parseBlueprint,parseNarrator} from './creation.ts';
+import {DEFAULT_GUIDE,creationFixture,parseCreationRequest,parseCreationResult,parseBlueprint,parseNarrator} from './creation.ts';
 import type {CreationRequest} from './creation.ts';
 import {createGame,applyAction} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
 import {narrationFixture} from './campaign.ts';
 import {newReplay,appendReplay,reconstructReplay} from './replay.ts';
 
-const request:CreationRequest={action:'story',narrator:AETHER,scope:'test-creator',requestId:'one',enabled:false,prompt:'A moonlit city of clockwork dragons. No spiders.',message:'A sarcastic archivist',traits:{personality:['Sarcastic'],speakingStyle:['Soft-spoken']},history:[]};
+const request:CreationRequest={action:'story',narrator:DEFAULT_GUIDE,scope:'test-creator',requestId:'one',enabled:false,prompt:'A moonlit city of clockwork dragons. No spiders.',message:'A sarcastic archivist',traits:{personality:['Sarcastic'],speakingStyle:['Soft-spoken']},history:[]};
 function blueprint(){
- const narrator=AETHER;
+ const narrator=DEFAULT_GUIDE;
  const story=creationFixture({...request,action:'story',narrator}).story!;
  const hero=creationFixture({...request,action:'heroes',narrator,story}).heroes![0];
  return {narrator,story,hero};
@@ -75,7 +75,7 @@ test('guide can start with the story, asks focused questions and never applies i
 
 test('greetings and setup questions do not create or overwrite any draft in any focus',()=>{
  const current=blueprint();
- for(const focus of ['story','hero'] as const)for(const message of ['hi','Hello!','Hey Aether','Thank you','How does this work?','What should I do next?']){
+ for(const focus of ['story','hero'] as const)for(const message of ['hi','Hello!','Hey Guide','Thank you','How does this work?','What should I do next?']){
   const input:CreationRequest={...request,...current,action:'guide',focus,draftVersion:4,prompt:'A floating city',message};
   const before=structuredClone(input),result=creationFixture(input);
   assert.equal(result.guide!.proposal,null,`${focus}: ${message}`);assert.deepEqual(input,before);
@@ -83,9 +83,9 @@ test('greetings and setup questions do not create or overwrite any draft in any 
 });
 
 test('new narrator form and voice are bounded metadata, while legacy profiles still parse',()=>{
- assert.ok(parseNarrator(blueprint().narrator));assert.deepEqual(parseNarrator(AETHER),AETHER);
- for(const extra of [{avatar:{form:'arbitrary-model',accessory:'none'}},{avatar:{form:'cat',accessory:'glasses',url:'https://evil.test'}},{voice:'voice-arbitrary-id'},{hp:999}])assert.equal(parseNarrator({...AETHER,...extra}),null);
- const made=blueprint();made.narrator={...AETHER,name:'Nyx',avatar:{form:'cat',accessory:'glasses'},voice:'willow'};
+ assert.ok(parseNarrator(blueprint().narrator));assert.deepEqual(parseNarrator(DEFAULT_GUIDE),DEFAULT_GUIDE);
+ for(const extra of [{avatar:{form:'arbitrary-model',accessory:'none'}},{avatar:{form:'cat',accessory:'glasses',url:'https://evil.test'}},{voice:'voice-arbitrary-id'},{hp:999}])assert.equal(parseNarrator({...DEFAULT_GUIDE,...extra}),null);
+ const made=blueprint();made.narrator={...DEFAULT_GUIDE,name:'Nyx',avatar:{form:'cat',accessory:'glasses'},voice:'willow'};
  const game=createGame([{id:'you',name:made.hero.name,heroClass:made.hero.heroClass,color:made.hero.color,bot:false}],{...DEFAULT_OPTIONS,creation:made});
  assert.deepEqual(reconstructReplay(newReplay(game)).at(-1)!.options.creation!.narrator,made.narrator);
 });
@@ -134,16 +134,16 @@ test('guide request and response validators reject missing versions, empty chang
  assert.equal(parseCreationRequest({...guide,focus:'inventory'}),null);
  const proposal={baseVersion:2,narrator:null,story:blueprint().story,hero:null};
  assert.ok(parseCreationResult({reply:'Shall we keep these traits?',guide:{proposal}},guide));
- for(const changes of [{baseVersion:1},{narrator:AETHER},{story:null},{hero:{...blueprint().hero,hp:999}},{execute:'start-game'}])assert.equal(parseCreationResult({reply:'Shall we keep these traits?',guide:{proposal:{...proposal,...changes}}},guide),null);
+ for(const changes of [{baseVersion:1},{narrator:DEFAULT_GUIDE},{story:null},{hero:{...blueprint().hero,hp:999}},{execute:'start-game'}])assert.equal(parseCreationResult({reply:'Shall we keep these traits?',guide:{proposal:{...proposal,...changes}}},guide),null);
  assert.ok(parseCreationResult({reply:'Which traits appeal to you?',guide:{proposal:null}},guide));
 });
 
 test('guide speaker is a complete confirmed profile',()=>{
- const guide:CreationRequest={...request,action:'guide',focus:'story',draftVersion:2,guideNarrator:AETHER,narrator:{...AETHER,name:'',personality:['Sarcastic'],avatar:{form:'cat',accessory:'glasses'}}};
+ const guide:CreationRequest={...request,action:'guide',focus:'story',draftVersion:2,guideNarrator:DEFAULT_GUIDE,narrator:{...DEFAULT_GUIDE,name:'',personality:['Sarcastic'],avatar:{form:'cat',accessory:'glasses'}}};
  const parsed=parseCreationRequest(guide)!;
- assert.deepEqual(parsed.guideNarrator,AETHER);assert.equal(parsed.narrator!.name,'');assert.equal(parsed.narrator!.avatar!.form,'cat');
- for(const changes of [{name:''},{voice:'arbitrary-provider-id'},{avatar:{form:'cat',accessory:'glasses',url:'https://evil.test'}},{hp:999}])assert.equal(parseCreationRequest({...guide,guideNarrator:{...AETHER,...changes}}),null);
- parsed.guideNarrator!.personality.push('Changed');assert.deepEqual(AETHER.personality,['Patient','Curious']);
+ assert.deepEqual(parsed.guideNarrator,DEFAULT_GUIDE);assert.equal(parsed.narrator!.name,'');assert.equal(parsed.narrator!.avatar!.form,'cat');
+ for(const changes of [{name:''},{voice:'arbitrary-provider-id'},{avatar:{form:'cat',accessory:'glasses',url:'https://evil.test'}},{hp:999}])assert.equal(parseCreationRequest({...guide,guideNarrator:{...DEFAULT_GUIDE,...changes}}),null);
+ parsed.guideNarrator!.personality.push('Changed');assert.deepEqual(DEFAULT_GUIDE.personality,['Patient','Curious']);
 });
 
 test('multiline conversation history remains usable on the next creation turn without relaxing boundaries',()=>{

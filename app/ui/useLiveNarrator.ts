@@ -2,7 +2,7 @@
 import {playSound} from './sound/engine';
 import {useCallback,useEffect,useReducer,useRef,useState} from 'react';
 import type {NarratorProfile} from '../../game/creation';
-import {AETHER} from '../../game/creation';
+import {DEFAULT_GUIDE} from '../../game/creation';
 import {nukvahDisposition} from '../../game/nukvah';
 import {LIVE_LIMITS,LIVE_RATE,LIVE_VOICES} from '../../server/live-protocol';
 import type {LiveServerEvent,LiveVoice} from '../../server/live-protocol';
@@ -75,8 +75,8 @@ export function useLiveNarrator(options:LiveNarratorOptions){
    socket.addEventListener('open',()=>{
     if(active.current!==s)return;
     const narrator=current.current.narrator,voice=LIVE_VOICES.includes(narrator?.voice as LiveVoice)?narrator!.voice!:'vesper';
-    const guide=!narrator||(Object.keys(AETHER) as (keyof NarratorProfile)[]).every(key=>JSON.stringify(narrator[key])===JSON.stringify(AETHER[key]));
-    socket.send(JSON.stringify({type:'start',scope:current.current.scope,requestId:crypto.randomUUID(),mode,voice,guide,disposition:nukvahDisposition(narrator),name:narrator?.name??'Aether',persona:narrator?[narrator.persona,...narrator.personality,...narrator.speakingStyle].join('. ').slice(0,600):'',context:current.current.context.slice(0,2000),opening:opening.slice(0,600)}));
+    const guide=!narrator||(Object.keys(DEFAULT_GUIDE) as (keyof NarratorProfile)[]).every(key=>JSON.stringify(narrator[key])===JSON.stringify(DEFAULT_GUIDE[key]));
+    socket.send(JSON.stringify({type:'start',scope:current.current.scope,requestId:crypto.randomUUID(),mode,voice,guide,disposition:nukvahDisposition(narrator),name:narrator?.name??DEFAULT_GUIDE.name,persona:narrator?[narrator.persona,...narrator.personality,...narrator.speakingStyle].join('. ').slice(0,600):'',context:current.current.context.slice(0,2000),opening:opening.slice(0,600)}));
    });
    socket.addEventListener('message',event=>{
     if(active.current!==s||typeof event.data!=='string')return;
@@ -103,7 +103,7 @@ export function useLiveNarrator(options:LiveNarratorOptions){
      }catch{stop('error');setError('Could not play the narrator audio.');}
     }else if(e.type==='transcript'){
      // Captions remain independent of speaker gain and microphone state.
-     if(typeof e.text==='string'&&(e.role==='user'||e.role==='assistant'))dispatchTranscript({type:'delta',role:e.role,name:e.role==='user'?'You':current.current.narrator?.name??'Aether',text:e.text});
+     if(typeof e.text==='string'&&(e.role==='user'||e.role==='assistant'))dispatchTranscript({type:'delta',role:e.role,name:e.role==='user'?'You':current.current.narrator?.name??DEFAULT_GUIDE.name,text:e.text});
     }else if(e.type==='delegate'){
      delegations.current?.enqueue({id:e.id,text:e.text,session:s.epoch});
     }else if(e.type==='error'){setError(e.message);stop('error');}
@@ -138,7 +138,7 @@ export function useLiveNarrator(options:LiveNarratorOptions){
  }
  const updateContext=(text:string)=>emit({type:'context',text:text.slice(0,2000)});
  const reply=(text:string)=>emit({type:'reply',text:text.slice(0,600)});
- const voice=options.narrator?.voice??'vesper',name=options.narrator?.name??'Aether',persona=options.narrator?[options.narrator.persona,...options.narrator.personality,...options.narrator.speakingStyle].join('. '):'';
+ const voice=options.narrator?.voice??'vesper',name=options.narrator?.name??DEFAULT_GUIDE.name,persona=options.narrator?[options.narrator.persona,...options.narrator.personality,...options.narrator.speakingStyle].join('. '):'';
  useEffect(()=>{if(active.current){setError('The new voice is ready. Unmute your mic to talk again.');stop('paused');}},[voice,name,persona,stop]);
  useEffect(()=>{if(!options.enabled)stop();},[options.enabled,stop]);
  useEffect(()=>{stop();dispatchTranscript({type:'clear'});},[options.scope,stop]);
