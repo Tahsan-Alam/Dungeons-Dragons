@@ -23,6 +23,6 @@ See [AI-SETUP.md](AI-SETUP.md) for local setup, secure provisioning, explicit op
 
 ## Painted heroes (images)
 
-The player can draw their hero locally or choose **Paint them with AI** where painting is configured. The appearance brief is up to 200 characters, and the hero’s class determines their gear. The server applies the existing style framing, moderation, allowance and image checks. Usable paintings are stored by id in D1 and the client cuts them into the roster frame. Nukvah uses the bundled tower illustration.
+The player can draw their hero locally or choose **Paint them with AI** where painting is configured. The appearance brief is up to 200 characters, and the hero’s class determines their gear. The server applies the existing style framing, moderation, allowance and image checks. Usable paintings are stored by id in D1 and the client cuts them into the roster frame. The Ever-Speaking One uses the bundled tower illustration.
 
 The LoRA is trained on FLUX.1 [dev], whose model licence is non-commercial; read [BFL's terms](https://bfl.ai/legal/non-commercial-license-terms) before any commercial release. Players' own heroes are painted the same way (the class sets the gear in the prompt); the picture reaches only that player's hero on the board, and changes no rule.

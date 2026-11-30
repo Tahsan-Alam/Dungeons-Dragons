@@ -4,10 +4,10 @@ import {GameAI} from './ai-service.ts';
 import {BudgetLedger,MemoryLedger} from './ai-ledger.ts';
 import {creationFixture} from '../game/creation.ts';
 import type {CreationRequest} from '../game/creation.ts';
-import {nukvahProfile} from '../game/nukvah.ts';
+import {GAME_MASTER_TITLE,gameMasterProfile} from '../game/game-master.ts';
 import {DEFAULT_OPTIONS} from '../game/types.ts';
 
-const input:CreationRequest={action:'story',scope:'creation-test',requestId:'first',enabled:true,prompt:'A wandering library on a moon of silver trees.',message:'',narrator:nukvahProfile('severe'),traits:{},history:[]};
+const input:CreationRequest={action:'story',scope:'creation-test',requestId:'first',enabled:true,prompt:'A wandering library on a moon of silver trees.',message:'',narrator:gameMasterProfile('severe','Ink and Ash'),traits:{},history:[]};
 const config={mode:'openai',enabled:'I_ACCEPT_SMALL_API_CHARGES',key:'mock-only'};
 const envelope=(result:unknown)=>Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}],usage:{input_tokens:100,output_tokens:200}});
 test('creation uses the real structured adapter, bounded reservations, deduplication and conversation context',async()=>{
@@ -42,7 +42,7 @@ test('Responses commentary is separate from the validated final draft; missing o
  }
 });
 
-test('Nukvah revises only the world and returns a version-matched proposal',async()=>{
+test('The Game Master revises only the world and returns a version-matched proposal',async()=>{
  const original=creationFixture(input).story!;
  const guide:CreationRequest={...input,action:'guide',focus:'story',draftVersion:7,story:original,message:'Set it on a coast.',guideNarrator:input.narrator};
  const store=new MemoryLedger();let calls=0;
@@ -50,7 +50,7 @@ test('Nukvah revises only the world and returns a version-matched proposal',asyn
  const proposal={baseVersion:7,narrator:null,story:draft,hero:null};
  const ai=new GameAI(config,new BudgetLedger(store),async(_url,options)=>{
   calls++;const payload=JSON.parse(String(options?.body)),context=JSON.parse(payload.input);
-  assert.equal(context.draftVersion,7);assert.equal(context.speaker.name,'Nukvah');
+  assert.equal(context.draftVersion,7);assert.equal(context.speaker.name,GAME_MASTER_TITLE);assert.ok(!JSON.stringify(context).includes('Ink and Ash'));
   assert.equal(context.speaker.disposition,'severe');assert.match(payload.instructions,/Never discuss your origin/);
   assert.match(context.task,/Preserve the things the player explicitly requested/);
   assert.deepEqual(payload.text.format.schema.properties.guide.properties.proposal.anyOf[0].properties.baseVersion.enum,[7]);
@@ -59,13 +59,13 @@ test('Nukvah revises only the world and returns a version-matched proposal',asyn
  const result=await ai.createDraft(guide);
  assert.equal(result.source,'openai');assert.equal(result.guide!.proposal!.story!.biome,'coast');assert.equal(guide.story!.biome,'ruins');
  assert.deepEqual(await ai.createDraft(guide),result);assert.equal(calls,1);
- for(const change of [{baseVersion:6},{narrator:nukvahProfile('compassionate')}]) {
+ for(const change of [{baseVersion:6},{narrator:gameMasterProfile('compassionate')}]) {
   const bad=new GameAI(config,new BudgetLedger(new MemoryLedger()),async()=>envelope({reply:'Keep this draft.',guide:{proposal:{...proposal,...change}}}));
   assert.equal((await bad.createDraft(guide)).source,'fixture');
  }
 });
 
-test('conflicting model prose about Nukvah falls back to objective-focused narration',async()=>{
+test('conflicting model prose about the Game Master falls back to objective-focused narration',async()=>{
  const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async()=>envelope({
   reply:'I was created by a sentient computer.',story:creationFixture(input).story,
  }));

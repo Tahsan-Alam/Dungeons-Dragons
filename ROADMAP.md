@@ -49,7 +49,7 @@ Keep this as the short checkpoint overview. Use GitHub issues for individual tas
 - [x] The road during play: the road map from the table (The road beside Journal, or the lantern shards).
 - [x] Long runs: five distinct places per built-in tale (two new middle places per region) with a new creature each.
 - [x] Use the lantern’s light and the waymarks to guide the party along the road.
-- [x] Give new adventures one guide, Nukvah, with player-selected personality and one world prompt and review flow. Personality applies deterministic gameplay effects, and approved worlds carry into solo, rooms and replay.
+- [x] Give new adventures one guide, The Ever-Speaking One, with a player-selected name and personality and one world prompt and review flow. Personality applies deterministic gameplay effects, and approved worlds carry into solo, rooms and replay.
 
 ### Sound
 

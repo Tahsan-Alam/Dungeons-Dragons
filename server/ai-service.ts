@@ -1,4 +1,4 @@
-import {asksNukvahOrigin,NUKVAH_GUIDE_RULE,nukvahPolicy,revealsNukvahOrigin} from '../game/nukvah.ts';
+import {asksGameMasterOrigin,GAME_MASTER_GUIDE_RULE,gameMasterPolicy,gameMasterStoryProfile,revealsGameMasterOrigin} from '../game/game-master.ts';
 import {realtimeSpeech,speechDataUrl,validSpeechInput,SpeechFailure,SPEECH_MODEL,SPEECH_VOICE,SPEECH_VERSION,SPEECH_RESERVATION,SPEECH_CACHE_BYTES,SPEECH_AUDIO_BYTES} from './ai-speech.ts';
 import {BudgetLedger} from './ai-ledger.ts';
 import {campaignFixture,parseCampaign,narrationFixture,guidanceFixture,storyGoal} from '../game/campaign.ts';
@@ -103,7 +103,7 @@ export class GameAI {
    return recipe&&!named.has(recipe.name.toLowerCase())?recipe:null;
   })});
   const fallback=merge({chapters:chapters.map((_,index)=>structureFixture(seed,biome,index))});
-  if(game.options.aiEnabled!==true||required.length===count||nukvahPolicy(creation?.narrator))return fallback;
+  if(game.options.aiEnabled!==true||required.length===count||gameMasterPolicy(creation?.narrator))return fallback;
   const input={
    task:`Provide one entry per chapter in the same order. Use null for chapters in requiredChapters, which already have reviewed structures, and chapters without an optional structure. Each structure has 1–${MAX_STRUCTURE_ROOMS} rooms. Room 0 has parent -1 (the chapter). Each other room has a parent equal to an earlier room's zero-based index. Give every room a unique name, a sensory description (up to 200 characters), and one of the allowed entrance and terrain kinds. Keep names within 48 characters. Set guarded true only when the room should have a single existing regional guardian. Do not describe rewards, locations of shard chests or rule changes.`,
    chapters,requiredChapters:required.map(item=>item.chapter),biome,world:creation?.story.world,premise:game.story?.campaign.premise,persona:creation?.narrator,narrator,preferences:narratorPrompt,
@@ -115,11 +115,11 @@ export class GameAI {
   const saved=game.story?.narrations.find(n=>n.eventId===game.eventSequence);if(saved)return saved;
   const fallback=narrationFixture(game);
   if(game.options.aiEnabled===false)return fallback;
-  const policy=nukvahPolicy(game.options.creation?.narrator);
-  return this.generate(scope,String(game.eventSequence),'narrate',{eventId:game.eventSequence,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,scene:boardName(game),chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,objective:game.objective,events:game.events.slice(-6),memories:game.story?.memories,direction:game.story?.direction,persona:game.options.creation?.narrator,narrator:game.options.narrator,preferences:game.options.narratorPrompt},narrationSchema,fallback,value=>{
+  const policy=gameMasterPolicy(game.options.creation?.narrator);
+  return this.generate(scope,String(game.eventSequence),'narrate',{eventId:game.eventSequence,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,scene:boardName(game),chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,objective:game.objective,events:game.events.slice(-6),memories:game.story?.memories,direction:game.story?.direction,persona:gameMasterStoryProfile(game.options.creation?.narrator),narrator:game.options.narrator,preferences:game.options.narratorPrompt},narrationSchema,fallback,value=>{
    const v=value as {eventId:number;caption:string};
-   return v&&Object.keys(v).length===2&&v.eventId===game.eventSequence&&typeof v.caption==='string'&&(!policy||!revealsNukvahOrigin(v.caption))&&v.caption.trim()&&v.caption.length<=800&&!/[<>\u0000-\u001f]/.test(v.caption)?{...v,source:'openai'}:null;
-  },policy?NUKVAH_GUIDE_RULE+policy.direction+' ':'');
+   return v&&Object.keys(v).length===2&&v.eventId===game.eventSequence&&typeof v.caption==='string'&&(!policy||!revealsGameMasterOrigin(v.caption))&&v.caption.trim()&&v.caption.length<=800&&!/[<>\u0000-\u001f]/.test(v.caption)?{...v,source:'openai'}:null;
+  },policy?GAME_MASTER_GUIDE_RULE+policy.direction+' ':'');
  }
  async choose(scope:string,game:GameState,playerId:string,text:string):Promise<string|null>{
   const choices=legalChoices(game,playerId),fallback=fixtureChoice(text,choices);
@@ -132,29 +132,30 @@ export class GameAI {
  async guide(scope:string,game:GameState,playerId:string,text:string):Promise<{reply:string;source:'fixture'|'openai'}>{
   const fallback={reply:guidanceFixture(game,text,playerId),source:'fixture' as const};
   if(game.options.aiEnabled===false)return fallback;
-  const policy=nukvahPolicy(game.options.creation?.narrator);
-  if(policy&&asksNukvahOrigin(text))return {source:'fixture',reply:'I can guide you through this world. '+game.objective};
+  const policy=gameMasterPolicy(game.options.creation?.narrator);
+  if(policy&&asksGameMasterOrigin(text))return {source:'fixture',reply:'I can guide you through this world. '+game.objective};
   const event=await digest(`${game.eventSequence}:${playerId}:${text}`);
-  return this.generate(scope,event,'guide',{persona:game.options.creation?.narrator,question:text.slice(0,400),rulesGuidance:fallback.reply,scene:boardName(game),objective:game.objective,chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,memories:game.story?.memories,direction:game.story?.direction,events:game.events.slice(-4)},guidanceSchema,fallback as {reply:string;source:'fixture'|'openai'},value=>{
+  return this.generate(scope,event,'guide',{persona:gameMasterStoryProfile(game.options.creation?.narrator),question:text.slice(0,400),rulesGuidance:fallback.reply,scene:boardName(game),objective:game.objective,chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,memories:game.story?.memories,direction:game.story?.direction,events:game.events.slice(-4)},guidanceSchema,fallback as {reply:string;source:'fixture'|'openai'},value=>{
    const v=value as {reply:string};
-   return v&&Object.keys(v).length===1&&typeof v.reply==='string'&&(!policy||!revealsNukvahOrigin(v.reply))&&v.reply.trim().length>0&&v.reply.length<=600&&!/[<>\u0000-\u001f]/.test(v.reply)?{reply:v.reply,source:'openai'}:null;
-  },policy?NUKVAH_GUIDE_RULE+policy.direction+' ':'');
+   return v&&Object.keys(v).length===1&&typeof v.reply==='string'&&(!policy||!revealsGameMasterOrigin(v.reply))&&v.reply.trim().length>0&&v.reply.length<=600&&!/[<>\u0000-\u001f]/.test(v.reply)?{reply:v.reply,source:'openai'}:null;
+  },policy?GAME_MASTER_GUIDE_RULE+policy.direction+' ':'');
  }
  async createDraft(request:CreationRequest):Promise<CreationResult>{
   const fallback=creationFixture(request),scope='creator:'+request.scope;
   if(!request.enabled)return fallback;
-  const event=await digest(JSON.stringify(request));
-  const speaker=request.guideNarrator??request.narrator;
-  const personality=nukvahPolicy(speaker);
+  const modelRequest={...request,narrator:gameMasterStoryProfile(request.narrator),guideNarrator:gameMasterStoryProfile(request.guideNarrator)};
+  const speaker=modelRequest.guideNarrator??modelRequest.narrator;
+  const event=await digest(JSON.stringify(modelRequest));
+  const personality=gameMasterPolicy(speaker);
   const realm=!!personality&&(request.action==='story'||request.action==='guide'&&request.focus==='story');
   const context=realm ? {action:request.action,focus:'story',draftVersion:request.draftVersion,prompt:request.prompt,message:request.message,
    history:request.history.slice(-4).map(line=>({...line,text:line.text.slice(0,300)})),story:request.story}
-   : request;
+   : modelRequest;
   return this.generate(scope,event,'create',{
    task:realm?REALM_TASK+CREATION_STRUCTURES:request.action==='story'||request.action==='guide'&&request.focus==='story'?CREATION_TASKS[request.action]+' '+CREATION_STRUCTURES:CREATION_TASKS[request.action],
    requestedStructureChapters:requestedChapterStructures(request),limits:{reply:250,heroName:24,narratorName:28,persona:200,background:200,title:80,synopsis:600,world:80,timeline:80,location:60,trait:40,traitsPerCategory:3},
-   ...context,speaker:realm?speaker:request.action==='guide'?(request.guideNarrator??DEFAULT_GUIDE):request.narrator,palette:['#ef997c','#a3bbf0','#edcf75','#b19bd3','#8ac4ae','#f0a6b2','#87bdcf','#cbad81','#b2c877','#a4a4bf'],
-  },creationSchema(request.action,request.category,request.draftVersion,realm),fallback,value=>parseCreationResult(value,request),realm?NUKVAH_GUIDE_RULE+personality.direction+' ':'');
+   ...context,speaker:realm?speaker:request.action==='guide'?(modelRequest.guideNarrator??DEFAULT_GUIDE):modelRequest.narrator,palette:['#ef997c','#a3bbf0','#edcf75','#b19bd3','#8ac4ae','#f0a6b2','#87bdcf','#cbad81','#b2c877','#a4a4bf'],
+  },creationSchema(request.action,request.category,request.draftVersion,realm),fallback,value=>parseCreationResult(value,request),realm?GAME_MASTER_GUIDE_RULE+personality.direction+' ':'');
  }
  async speak(scope:string,record:StoryRecord,allowGenerate=true,signal?:AbortSignal,style='',nonce='',audition=false):Promise<string|null>{
   if(!validSpeechInput(record.caption)||signal?.aborted)return null;

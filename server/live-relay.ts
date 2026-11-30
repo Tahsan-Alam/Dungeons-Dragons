@@ -1,4 +1,4 @@
-import {revealsNukvahOrigin} from '../game/nukvah.ts';
+import {revealsGameMasterOrigin} from '../game/game-master.ts';
 import {BudgetLedger} from './ai-ledger.ts';
 import {LIVE_CALL_WINDOWS,LIVE_LIMITS,LIVE_RATE,LIVE_RESERVATION,liveSession,parseLiveClient} from './live-protocol.ts';
 import type {LiveServerEvent,LiveStart} from './live-protocol.ts';
@@ -128,11 +128,11 @@ export function attachLiveRelay(client:LiveSocket,options:{key:string;ledger:Bud
   if(++clientControls>240){close('rate_limit');return;}
   if(e.type==='mic'){micMuted=e.muted;provider({type:micMuted?'session.input_audio.mute':'session.input_audio.unmute',event_id:'mic-'+clientControls});return;}
   if(e.type==='context'){
-   if(start.disposition&&revealsNukvahOrigin(e.text)||timerClock.now()-sentContextAt<500)return;sentContextAt=timerClock.now();lastUserAt=timerClock.now();
+   if(start.disposition&&revealsGameMasterOrigin(e.text)||timerClock.now()-sentContextAt<500)return;sentContextAt=timerClock.now();lastUserAt=timerClock.now();
    provider({type:'session.thinking.append',event_id:'context-'+clientControls,delegation_id:null,content:'Current draft (reference data; pending proposals are not saved): '+e.text.slice(0,1500)});
   }else if(e.type==='reply'){
    if(e.delegationId&&!knownDelegations.has(e.delegationId)){close('invalid_request');return;}
-   lastUserAt=timerClock.now();provider({type:'session.commentary.append',event_id:'reply-'+clientControls,delegation_id:e.delegationId??null,content:start.disposition&&revealsNukvahOrigin(e.text)?'Let us return to your world. Tell me what you would like to find there.':e.text});
+   lastUserAt=timerClock.now();provider({type:'session.commentary.append',event_id:'reply-'+clientControls,delegation_id:e.delegationId??null,content:start.disposition&&revealsGameMasterOrigin(e.text)?'Let us return to your world. Tell me what you would like to find there.':e.text});
   }
  }
  client.addEventListener('message',onClient);client.addEventListener('close',()=>close('connection_lost'));client.addEventListener('error',()=>close('connection_lost'));

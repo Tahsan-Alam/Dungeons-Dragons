@@ -47,15 +47,15 @@ test('the default guide uses a fixed voice, no stored recording and no hosted pa
  const session=liveSession(input).session;
  assert.equal(session.audio.output.voice,'vesper');assert.equal(session.store,false);assert.deepEqual(session.delegation,{type:'client',acknowledgement_delay_ms:800});assert.match(session.instructions,/British/);assert.match(session.instructions,/player confirms/);
 });
-test('Nukvah live voice derives identity and cadence from personality on the server',()=>{
- const start=parseLiveStart({...input,name:'Nukvah',disposition:'severe',guide:true,voice:'marin',persona:'An arbitrary speaker.'})!;
- assert.equal(start.name,'Nukvah');assert.equal(start.voice,'stone');
+test('The Game Master’s live voice derives identity and cadence from personality on the server',()=>{
+ const start=parseLiveStart({...input,name:'Ink and Ash',disposition:'severe',guide:true,voice:'marin',persona:'An arbitrary speaker.'})!;
+ assert.equal(start.name,'The Ever-Speaking One');assert.equal(start.voice,'stone');
  const {session}=liveSession(start);
  assert.match(session.instructions,/Never discuss your origin/);
  assert.match(session.instructions,/short, unsentimental sentences/);
  assert.doesNotMatch(session.instructions,/arbitrary speaker/);
- assert.equal(parseLiveStart({...input,name:'Nukvah'}),null);
- assert.equal(parseLiveStart({...input,disposition:'severe'}),null);
+ assert.equal(parseLiveStart({...input,name:'The Ever-Speaking One'}),null);
+ assert.equal(parseLiveStart({...input,disposition:'unknown'}),null);
 });
 
 test('a custom character named Guide keeps its persona while the guide flag fixes guide identity',()=>{

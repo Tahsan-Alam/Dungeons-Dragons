@@ -1,5 +1,5 @@
 import {chapterStructureRequests} from './chapter-requests.ts';
-import {NUKVAH_PERSONALITIES,revealsNukvahOrigin,type NukvahPersonality} from './nukvah.ts';
+import {GAME_MASTER_PERSONALITIES,revealsGameMasterOrigin,type GameMasterPersonality} from './game-master.ts';
 import {REALM_ENEMY_ART,type RealmChapter,type RealmEnemy} from './realm-encounters.ts';
 import type {CreationRequest,StoryBlueprint} from './creation.ts';
 import type {ChapterStructure,StructureRoom} from './structure-recipe.ts';
@@ -49,9 +49,9 @@ function requestedStructures(text: string, previous: ChapterStructure[], biome: 
 }
 
 /** Offline understands a limited vocabulary. Keep the player's words in the reviewed premise. */
-export function realmFixture(r: CreationRequest, personality: NukvahPersonality): {story: StoryBlueprint; reply: string} {
+export function realmFixture(r: CreationRequest, personality: GameMasterPersonality): {story: StoryBlueprint; reply: string} {
   const previous = r.story;
-  const brief = safeLine((r.message || r.prompt).split(/(?<=[.!?])\s+/).filter(sentence=>!revealsNukvahOrigin(sentence)).join(' '));
+  const brief = safeLine((r.message || r.prompt).split(/(?<=[.!?])\s+/).filter(sentence=>!revealsGameMasterOrigin(sentence)).join(' '));
   const biome = biomeFrom(brief) ?? previous?.biome ?? 'ruins';
   const region = REGIONS[biome];
   const world = /\b(?:world|realm|city|island)\s+(?:named|called)\s+["“]?([^".,;”]+)/i.exec(brief)?.[1]?.trim().slice(0, 80)
@@ -73,6 +73,6 @@ export function realmFixture(r: CreationRequest, personality: NukvahPersonality)
       structures: excludes ? [] : requestedStructures(r.message || r.prompt, previous?.structures ?? [], biome),
       encounters: [...encounters.values()].sort((a, b) => a.chapter - b.chapter),
       allowOptionalStructures: excludes || excludesOptionalStructures(brief) ? false : allowsOptionalStructures(brief) || (previous?.allowOptionalStructures ?? true)},
-    reply: NUKVAH_PERSONALITIES[personality].opening,
+    reply: GAME_MASTER_PERSONALITIES[personality].opening,
   };
 }

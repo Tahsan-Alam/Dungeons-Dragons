@@ -5,20 +5,20 @@ import {creationFixture,lastPlannedChapter,parseCreationRequest,parseCreationRes
 import {appendReplay,newReplay,reconstructReplay} from './replay.ts';
 import {hash} from './seed.ts';
 import {DEFAULT_OPTIONS,type GameAction} from './types.ts';
-import {NUKVAH_PERSONALITIES,nukvahProfile,type NukvahPersonality} from './nukvah.ts';
+import {GAME_MASTER_PERSONALITIES,GAME_MASTER_TITLE,gameMasterName,gameMasterProfile,type GameMasterPersonality} from './game-master.ts';
 
 const worldBrief = 'A coastal city named Veyra. Chapter 1 has a tower called the Bellhouse. Its first room has two doors. Monsters: glass wolves and a salt wisp. Event: a tidal storm.';
-const request: CreationRequest = {action:'story',scope:'nukvah',requestId:'world',enabled:false,prompt:worldBrief,message:'',traits:{},history:[],narrator:nukvahProfile('steady')};
+const request: CreationRequest = {action:'story',scope:'game-master',requestId:'world',enabled:false,prompt:worldBrief,message:'',traits:{},history:[],narrator:gameMasterProfile('steady')};
 const hero = {name:'Ren',heroClass:'guardian' as const,color:'#edcf75',background:'A traveler seeking a safe harbor.',personality:['Patient']};
 const players = [{...hero,id:'you',bot:false}];
 const world = creationFixture(request).story!;
-const start = (disposition: NukvahPersonality, story: StoryBlueprint = world) => createGame(players, {
- ...DEFAULT_OPTIONS,seed:'nukvah-contrast',biome:story.biome,companions:0,creation:{narrator:nukvahProfile(disposition),story,hero},
+const start = (disposition: GameMasterPersonality, story: StoryBlueprint = world, name?: string) => createGame(players, {
+ ...DEFAULT_OPTIONS,seed:'gm-setup-contrast',biome:story.biome,companions:0,creation:{narrator:gameMasterProfile(disposition,name),story,hero},
 });
 
-test('only the allowlisted personality changes the fixed Nukvah profile',()=>{
- for(const choice of Object.keys(NUKVAH_PERSONALITIES) as NukvahPersonality[]){
-  const profile=nukvahProfile(choice);
+test('only the allowlisted personality changes the Game Master’s fixed traits',()=>{
+ for(const choice of Object.keys(GAME_MASTER_PERSONALITIES) as GameMasterPersonality[]){
+  const profile=gameMasterProfile(choice);
   assert.deepEqual(parseNarrator(structuredClone(profile)),profile);
   for(const change of [{name:'Other'},{persona:'Another story.'},{appearance:['A wizard']},{portrait:'a'.repeat(32)},{disposition:'random'}]){
    assert.equal(parseNarrator({...profile,...change}),null);
@@ -26,6 +26,25 @@ test('only the allowlisted personality changes the fixed Nukvah profile',()=>{
  }
  assert.ok(parseCreationRequest({...request,prompt:'a'.repeat(WORLD_PROMPT_LIMIT)}));
  assert.equal(parseCreationRequest({...request,prompt:'a'.repeat(WORLD_PROMPT_LIMIT+1)}),null);
+});
+
+test('a custom name survives validation and replay while the same seed plays identically',()=>{
+ const unnamed=start('mischievous'),named=start('mischievous',world,'  Maris  Vale  ');
+ const profile=named.options.creation!.narrator;
+ assert.equal(gameMasterName(profile),'Maris Vale');
+ assert.equal(gameMasterName(unnamed.options.creation!.narrator),GAME_MASTER_TITLE);
+ assert.deepEqual(parseNarrator(profile),profile);
+ assert.deepEqual(reconstructReplay(newReplay(named))[0].options.creation?.narrator,profile);
+ assert.deepEqual({...named,options:unnamed.options},unnamed);
+ assert.deepEqual(creationFixture({...request,narrator:gameMasterProfile('steady','Maris Vale')}),creationFixture(request));
+ for(const displayName of ['<b>Maris</b>','Ash\nVale','x'.repeat(29),'   '])assert.equal(parseNarrator({...profile,displayName}),null);
+});
+
+test('older fixed guide profiles fall back to the title and retain personality',()=>{
+ const current=gameMasterProfile('severe');
+ const old={...current,name:'An Older Name',persona:'An Older Name, The Ever-Speaking One, guides travelers through their world and explains their purpose and objectives.'};
+ assert.equal(gameMasterName(old),GAME_MASTER_TITLE);
+ assert.deepEqual(parseNarrator(old),current);
 });
 
 test('world prompts and follow-ups use the same bounded plan for the what',()=>{
@@ -79,7 +98,7 @@ test('personalities change the how while keeping the approved world and creature
 test('chapter events fire once at the personality round and are deterministic on replay',()=>{
  for(const disposition of ['severe','compassionate','mischievous'] as const){
   let game=start(disposition),replay=newReplay(game);
-  const due=disposition==='mischievous'?2+hash(game.options.seed+'|event|0')%3:NUKVAH_PERSONALITIES[disposition].eventRound;
+  const due=disposition==='mischievous'?2+hash(game.options.seed+'|event|0')%3:GAME_MASTER_PERSONALITIES[disposition].eventRound;
   const play=(action:GameAction)=>{
    game=runBots(applyAction(game,'you',action));
    replay=appendReplay(replay,{type:'action',playerId:'you',action});
