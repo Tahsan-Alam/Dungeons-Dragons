@@ -7,7 +7,7 @@ import {builtInTale} from '../../game/lore';
 import RouteMap from './RouteMap';
 import {routeHeadline,routeView} from './route-map';
 import {adventureRecap,fallenLine} from './recap';
-import {GameMasterPortrait,gameMasterArt} from './GameMasterArt';
+import {GameMasterPortrait,gameMasterArt,gameMasterLabel} from './GameMasterArt';
 import {useTheme} from './Theme';
 import './chapter-map.css';
 import './adventure-end.css';
@@ -24,7 +24,7 @@ export default function AdventureEnd({game,caption,onReplay,onAdventures,onNewQu
  },[]);
  const{reducedMotion}=useTheme();
  const recap=adventureRecap(game),won=game.status==='victory',story=game.options.creation?.story;
- const narrator=game.options.creation?.narrator;
+ const narrator=game.options.creation?.narrator, narratorLabel=gameMasterLabel(narrator);
  const view=won?routeView(game):null,figure=gameMasterArt(narrator);
  const headline=view&&story?routeHeadline(view,story.locations):won?'The lantern is restored':'The lantern dims';
  const eyebrow=`${won?'Victory':'Defeat'}${story?` · ${story.title}`:''}${story&&builtInTale(story)?` · ${SETTING}`:''}`;
@@ -38,7 +38,7 @@ export default function AdventureEnd({game,caption,onReplay,onAdventures,onNewQu
    <section className="ae-panel" aria-label="Adventure recap">
     <span className="realm-eyebrow">{eyebrow}</span>
     <h1 id="end-title">{headline}</h1>
-    <div className="ae-line"><GameMasterPortrait profile={narrator} size={48}/><p>“{caption}”</p></div>
+    <div className="ae-line"><GameMasterPortrait profile={narrator} size={48}/><div>{narratorLabel?<span className="realm-eyebrow">{narratorLabel}</span>:null}<p>“{caption}”</p></div></div>
     <dl className="ae-stats">
      <div><dt>Shards</dt><dd>{game.relics} / {storyGoal(game)}</dd></div><div><dt>Chapters</dt><dd>{recap.chapters}</dd></div><div><dt>Rounds</dt><dd>{recap.rounds}</dd></div>
      <div><dt>Damage dealt</dt><dd>{recap.damageDealt}</dd></div><div><dt>Damage taken</dt><dd>{recap.damageTaken}</dd></div><div><dt>Critical hits</dt><dd>{recap.criticals}</dd></div>

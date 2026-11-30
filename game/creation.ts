@@ -2,7 +2,7 @@ import type {Biome,HeroClass} from './types.ts';
 import {HERO_CLASSES} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {chapterStructuresSchema,parseChapterStructures,type ChapterStructure} from './structure-recipe.ts';
-import {asksNukvahOrigin,NUKVAH_ORIGIN_REDIRECT,isNukvahPersonality,NUKVAH_NAME,nukvahDisposition,nukvahPolicy,nukvahProfile,revealsNukvahOrigin,type NukvahPersonality} from './nukvah.ts';
+import {asksGameMasterOrigin,GAME_MASTER_ORIGIN_REDIRECT,isGameMasterPersonality,isLegacyGameMasterProfile,normalizeGameMasterName,gameMasterDisposition,gameMasterPolicy,gameMasterProfile,revealsGameMasterOrigin,type GameMasterPersonality} from './game-master.ts';
 import {parseRealmChapters,realmChaptersSchema,type RealmChapter} from './realm-encounters.ts';
 import {allowsOptionalStructures,excludesOptionalStructures,excludesStructures,realmFixture} from './realm-fixture.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
@@ -19,7 +19,7 @@ export const NARRATOR_FORMS=['spirit','human','cat','owl','fox','dragon'] as con
 export const NARRATOR_ACCESSORIES=['none','glasses','crown','hood'] as const;
 export const NARRATOR_VOICES=['vesper','willow','stone','marin','cedar','gleam','meridian'] as const;
 export interface NarratorAvatar {form:typeof NARRATOR_FORMS[number];accessory:typeof NARRATOR_ACCESSORIES[number];}
-export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;disposition?:NukvahPersonality;}
+export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;disposition?:GameMasterPersonality;displayName?:string;}
 export interface StoryBlueprint {title:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];encounters?:RealmChapter[];allowOptionalStructures?:boolean;}
 export interface HeroProfile {name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
  /** A painted portrait the player chose for their own hero (app/api/ai/paint), as a server id. Presentation only. */
@@ -41,12 +41,16 @@ const model=(v:unknown)=>(HERO_CLASSES as readonly string[]).includes(String(v))
 /** Ids of painted Game Master portraits: 32 lowercase hex characters. */
 export const isPortraitId=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
 export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
- v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value===''),traits=(value:unknown)=>list(value)||(editing&&Array.isArray(value)&&value.length===0);
- if(object(v)&&(v.name===NUKVAH_NAME||'disposition'in v)){
-  if(v.name!==NUKVAH_NAME||!isNukvahPersonality(v.disposition))return null;
-  const fixed=nukvahProfile(v.disposition);
-  return exact(v,Object.keys(fixed))&&Object.entries(fixed).every(([key,value])=>JSON.stringify(value)===JSON.stringify(v[key]))?fixed:null;
+ if(object(v)&&'disposition'in v){
+  if(!isGameMasterPersonality(v.disposition))return null;
+  const displayName=normalizeGameMasterName(v.displayName);
+  if('displayName'in v&&!displayName)return null;
+  const fixed=gameMasterProfile(v.disposition,displayName);
+  const hadFixedName=!displayName&&isLegacyGameMasterProfile(v.name,v.persona);
+  const comparable:Record<string,unknown>=hadFixedName?{...v,name:fixed.name,persona:fixed.persona}:{...v,...(displayName?{displayName}:{})};
+  return exact(comparable,Object.keys(fixed))&&Object.entries(fixed).every(([key,value])=>JSON.stringify(value)===JSON.stringify(comparable[key]))?fixed:null;
  }
+ v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value===''),traits=(value:unknown)=>list(value)||(editing&&Array.isArray(value)&&value.length===0);
  if(!object(v)||!exact(v,['name','persona','personality','speakingStyle','appearance','model','color',...('avatar'in v?['avatar']:[]),...('voice'in v?['voice']:[]),...('portrait'in v?['portrait']:[])])||!text(v.name,28)||!text(v.persona,240)||!traits(v.personality)||!traits(v.speakingStyle)||!traits(v.appearance)||!model(v.model)||!HERO_COLORS.includes(String(v.color)))return null;
  if(v.avatar!==undefined&&(!object(v.avatar)||!exact(v.avatar,['form','accessory'])||!NARRATOR_FORMS.includes(v.avatar.form as NarratorAvatar['form'])||!NARRATOR_ACCESSORIES.includes(v.avatar.accessory as NarratorAvatar['accessory'])))return null;
  if(v.voice!==undefined&&!NARRATOR_VOICES.includes(v.voice as NarratorProfile['voice']&string))return null;
@@ -79,7 +83,7 @@ export function parseCreationRequest(v:unknown):CreationRequest|null {
  if(!object(v)||!['story','heroes','hero','trait','guide'].includes(String(v.action))||typeof v.enabled!=='boolean'||typeof v.scope!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.scope)||typeof v.requestId!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.requestId)||typeof v.prompt!=='string'||v.prompt.length>WORLD_PROMPT_LIMIT||typeof v.message!=='string'||v.message.length>WORLD_PROMPT_LIMIT||!object(v.traits)||Object.entries(v.traits).some(([k,value])=>!(k in TRAITS)||(!list(value,3)&&!(Array.isArray(value)&&value.length===0)))||!Array.isArray(v.history)||v.history.length>6||!v.history.every(h=>object(h)&&['player','narrator'].includes(String(h.role))&&typeof h.text==='string'&&h.text.length<=WORLD_PROMPT_LIMIT&&creationText(prose(h.text),WORLD_PROMPT_LIMIT)))return null;
  if(v.action==='guide'&&(!['story','hero'].includes(String(v.focus))||!Number.isSafeInteger(v.draftVersion)||Number(v.draftVersion)<0||Number(v.draftVersion)>1_000_000))return null;
  const narrator=v.narrator===undefined?undefined:parseNarrator(v.narrator,true),guideNarrator=v.guideNarrator===undefined?undefined:parseNarrator(v.guideNarrator),story=v.story===undefined?undefined:parseStory(v.story,true),hero=v.hero===undefined?undefined:parseHero(v.hero,true);
- const realm=!!nukvahPolicy(guideNarrator??narrator)&&(v.action==='story'||v.action==='guide'&&v.focus==='story');
+ const realm=!!gameMasterPolicy(guideNarrator??narrator)&&(v.action==='story'||v.action==='guide'&&v.focus==='story');
  if(!realm&&(v.prompt.length>400||v.message.length>400||v.history.some(h=>h.text.length>400)))return null;
  if(narrator===null||guideNarrator===null||story===null||hero===null||(['story','heroes','hero'].includes(String(v.action))&&!narrator)||(['heroes','hero'].includes(String(v.action))&&!story))return null;
  if(v.action==='trait'&&(!(String(v.category) in TRAITS)||!creationText(v.value,40)||v.value.trim().split(/\s+/).length>2))return null;
@@ -110,13 +114,13 @@ export function requestedChapterStructures(request: CreationRequest) {
 
 function preserveStoryStructures(story: StoryBlueprint, request: CreationRequest): StoryBlueprint | null {
  const latest=request.message||request.prompt;
- const withoutStructures=!!nukvahPolicy(request.guideNarrator??request.narrator)&&excludesStructures(latest);
+ const withoutStructures=!!gameMasterPolicy(request.guideNarrator??request.narrator)&&excludesStructures(latest);
  const structures=withoutStructures?[]:reconcileChapterStructures(story.structures,request.story?.structures,requestedChapterStructures(request),mentionsStructure(latest));
  if(withoutStructures)story={...story,structures:[],allowOptionalStructures:false};
  if(!structures)return null;
- const realm=!!nukvahPolicy(request.guideNarrator??request.narrator);
+ const realm=!!gameMasterPolicy(request.guideNarrator??request.narrator);
  if(realm){
-  if(!story.encounters||typeof story.allowOptionalStructures!=='boolean'||revealsNukvahOrigin(JSON.stringify(story)))return null;
+  if(!story.encounters||typeof story.allowOptionalStructures!=='boolean'||revealsGameMasterOrigin(JSON.stringify(story)))return null;
   const previous=request.story;
   if(excludesOptionalStructures(latest)||(previous?.allowOptionalStructures===false&&!allowsOptionalStructures(latest)))story={...story,allowOptionalStructures:false};
   const named=previous?.encounters?.flatMap(entry=>[...entry.enemies.map(enemy=>enemy.name),...(entry.event?[entry.event.name]:[])])??[];
@@ -133,8 +137,8 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  v=prose(v);
  const key=request.action;
  if(!object(v)||!exact(v,['reply',key])||!creationText(v.reply,400))return null;
- const realm=!!nukvahPolicy(request.guideNarrator??request.narrator);
- if(realm&&revealsNukvahOrigin(v.reply))return null;
+ const realm=!!gameMasterPolicy(request.guideNarrator??request.narrator);
+ if(realm&&revealsGameMasterOrigin(v.reply))return null;
  const base={reply:v.reply,source:'openai' as const};
  if(key==='guide'){
   const guide=parseGuide(v.guide,request.draftVersion??-1);
@@ -167,8 +171,8 @@ export function creationFixture(r:CreationRequest):CreationResult {
   return {source:'fixture',reply:accepted?`${value} fits. I’ve added it.`:`“${value}” does not clearly describe ${category==='speakingStyle'?'a speaking style':category}. Try ${TRAITS[category][0]}.`,trait:{accepted,value,suggestion:TRAITS[category][0]}};
  }
  if(r.action==='story'){
-  const disposition=nukvahDisposition(r.guideNarrator??r.narrator);
-  if(disposition)return asksNukvahOrigin(r.prompt)?{source:'fixture',reply:NUKVAH_ORIGIN_REDIRECT}:{source:'fixture',...realmFixture(r,disposition)};
+  const disposition=gameMasterDisposition(r.guideNarrator??r.narrator);
+  if(disposition)return asksGameMasterOrigin(r.prompt)?{source:'fixture',reply:GAME_MASTER_ORIGIN_REDIRECT}:{source:'fixture',...realmFixture(r,disposition)};
   const previous=r.story,seed=r.prompt.trim()||'A city built on a sleeping dragon has lost its guiding star.';
   return {source:'fixture',reply:r.message?'I’ve kept your premise and woven in that direction. You can edit every detail below.':'A small beginning, with room for a very strange journey.',story:{title:previous?.title??'The Star Beneath the City',synopsis:r.message?`${(previous?.synopsis??seed).slice(0,380)} ${r.message.slice(0,220)}`:`${seed} Guided by ${r.narrator!.name}, a band of unlikely heroes must recover the lantern shards before the paths between villages vanish. Their final choice will bring the lost light home.`,timeline:previous?.timeline??'An age of wandering magic',world:previous?.world??'Asterfall',locations:previous?.locations??['Starfall market','The hollow observatory','The lantern gate'],biome:previous?.biome??'ruins',...(previous?.structures?{structures:structuredClone(previous.structures)}:{})}};
  }
@@ -187,11 +191,11 @@ function guideFixture(r:CreationRequest):CreationResult {
  const baseVersion=r.draftVersion??0,narrator=r.narrator??DEFAULT_GUIDE;
  const question=(reply:string):CreationResult=>({source:'fixture',reply,guide:{proposal:null}});
  const proposal=(reply:string,changes:Partial<Omit<CreatorProposal,'baseVersion'>>):CreationResult=>({source:'fixture',reply,guide:{proposal:{baseVersion,narrator:null,story:null,hero:null,...structuredClone(changes)}}});
- const disposition=nukvahDisposition(r.guideNarrator??r.narrator);
+ const disposition=gameMasterDisposition(r.guideNarrator??r.narrator);
  if(disposition&&r.focus==='story'){
   const message=r.message.trim();
-  if(asksNukvahOrigin(message))return question(NUKVAH_ORIGIN_REDIRECT);
-  if(!message||/^(?:hi|hello|hey|thanks|thank you|okay)[.!? ]*$/i.test(message))return question(nukvahPolicy(r.guideNarrator??narrator)!.greeting);
+  if(asksGameMasterOrigin(message))return question(GAME_MASTER_ORIGIN_REDIRECT);
+  if(!message||/^(?:hi|hello|hey|thanks|thank you|okay)[.!? ]*$/i.test(message))return question(gameMasterPolicy(r.guideNarrator??narrator)!.greeting);
   if(/^(?:how|what|why|who|where|can|will|does|is)\b/i.test(message)&&message.endsWith('?'))return question('Review the world beside our conversation. Tell me what to change before you set out.');
   const {story,reply}=realmFixture(r,disposition);
   return proposal(reply,{story});
@@ -214,4 +218,4 @@ function guideFixture(r:CreationRequest):CreationResult {
  }
  return question('Tell me what you would like to change.');
 }
-export function narratorTone(profile:NarratorProfile):'warm'|'wry'|'dramatic'{return nukvahPolicy(profile)?.tone??(profile.personality.includes('Sarcastic')?'wry':profile.personality.includes('Dramatic')?'dramatic':'warm');}
+export function narratorTone(profile:NarratorProfile):'warm'|'wry'|'dramatic'{return gameMasterPolicy(profile)?.tone??(profile.personality.includes('Sarcastic')?'wry':profile.personality.includes('Dramatic')?'dramatic':'warm');}

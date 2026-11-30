@@ -5,14 +5,14 @@ import {aiAccessState,paidAvailable} from '../../../../server/ai-access';
 import {aiCaps} from '../../../../server/ai-config';
 import {BudgetLedger,D1Ledger,MemoryLedger} from '../../../../server/ai-ledger';
 import {GameAI} from '../../../../server/ai-service';
-import {nukvahPolicy} from '../../../../game/nukvah';
+import {gameMasterPolicy} from '../../../../game/game-master';
 import {parseCreationRequest,requestedChapterStructures} from '../../../../game/creation';
 
 export async function POST(request:Request){
  return handle(async()=>{
   const input=parseCreationRequest(await body(request));
   if(!input)throw new RoomError('Check your creation details and keep each world message within 1,600 characters.');
-  if((input.action==='story'||input.action==='guide'&&input.focus==='story')&&!nukvahPolicy(input.guideNarrator??input.narrator))throw new RoomError('Choose Nukvah’s personality in quest setup.');
+  if((input.action==='story'||input.action==='guide'&&input.focus==='story')&&!gameMasterPolicy(input.guideNarrator??input.narrator))throw new RoomError('Choose the Game Master’s personality in quest setup.');
   if(env.DB)await throttle(request,'creator');
   // Choosing AI must never silently substitute a local draft. A browser
   // preference is intent, not proof that its paid session is still unlocked.

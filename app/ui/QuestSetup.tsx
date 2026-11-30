@@ -5,12 +5,12 @@ import type {GameOptions,HeroClass} from '../../game/types';
 import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME,TALES,type HeroPreset,type Role} from '../../game/presets';
 import {settingLine} from '../../game/lore';
 import {lastPlannedChapter,narratorTone,parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint} from '../../game/creation';
-import {DEFAULT_NUKVAH_PERSONALITY,isNukvahPersonality,NUKVAH_NAME,NUKVAH_PERSONALITIES,nukvahProfile,type NukvahPersonality} from '../../game/nukvah';
+import {DEFAULT_GAME_MASTER_PERSONALITY,isGameMasterPersonality,GAME_MASTER_PERSONALITIES,gameMasterProfile,normalizeGameMasterName,type GameMasterPersonality} from '../../game/game-master';
 import {useAIPreference} from './ai-preferences';
 import {RealmButton,RealmTools,QuestSteps,Portrait,Diamond,CheckBadge} from './RealmKit';
 import WorldCreation from './WorldCreation';
-import NukvahStep from './NukvahStep';
-import {GameMasterPortrait} from './GameMasterArt';
+import GameMasterStep from './GameMasterStep';
+import {GameMasterPortrait,gameMasterLabel} from './GameMasterArt';
 import RequestedStructures from './RequestedStructures';
 import {usePaintedFigure} from './painted-portrait';
 import OwnHeroBench,{ownHeroPreset,stagePlacement} from './OwnHeroBuilder';
@@ -20,13 +20,13 @@ import {playSound} from './sound/engine';
 import './quest-setup.css';
 
 type Props={mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;onAISettings?:()=>void};
-type Saved={v:2;step:number;personality:NukvahPersonality;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';seed:string;companions:number};
+type Saved={v:2;step:number;gameMasterName:string;personality:GameMasterPersonality;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';seed:string;companions:number};
 const ROLES:('All'|Role)[]=['All','Tank','Damage','Support','Control'];
 const LENGTHS=[['short','Short','1 chapter · about 30 minutes'],['standard','Standard','3 chapters · about 90 minutes'],['long','Long','5 chapters · an evening or two']] as const;
 const RULES=[['simple','Streamlined','Hits are reliable and recovery is forgiving.'],['classic','Classic','Adds initiative, armour checks and death saves.']] as const;
 const Arrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M2 1l6 6-6 6"/></svg>;
 const BackArrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M7 1L1 7l6 6"/></svg>;
-const fresh=():Saved=>({v:2,step:0,personality:DEFAULT_NUKVAH_PERSONALITY,world:null,brief:'',hero:'corin',ownHero:OWN_HERO_DEFAULT,length:'standard',rules:'simple',seed:'quest-'+crypto.randomUUID().slice(0,8),companions:DEFAULT_OPTIONS.companions});
+const fresh=():Saved=>({v:2,step:0,gameMasterName:'',personality:DEFAULT_GAME_MASTER_PERSONALITY,world:null,brief:'',hero:'corin',ownHero:OWN_HERO_DEFAULT,length:'standard',rules:'simple',seed:'quest-'+crypto.randomUUID().slice(0,8),companions:DEFAULT_OPTIONS.companions});
 
 function restoreDraft(raw: unknown, defaults: Saved): Saved {
  if(!raw||typeof raw!=='object')return defaults;
@@ -40,7 +40,8 @@ function restoreDraft(raw: unknown, defaults: Saved): Saved {
  const length=LENGTHS.find(([value])=>value===record.length)?.[0]??defaults.length;
  const rules=RULES.find(([value])=>value===record.rules)?.[0]??defaults.rules;
  return {...defaults,step,world,length,rules,
-  personality:isNukvahPersonality(record.personality)?record.personality:defaults.personality,
+  gameMasterName:normalizeGameMasterName(record.gameMasterName)??'',
+  personality:isGameMasterPersonality(record.personality)?record.personality:defaults.personality,
   brief:typeof record.brief==='string'?record.brief.slice(0,WORLD_PROMPT_LIMIT):'',
   hero:useOwn?'own':HEROES.find(hero=>hero.id===record.hero)?.id??defaults.hero,ownHero:ownHeroDraft,
   seed:typeof record.seed==='string'?record.seed.slice(0,48):defaults.seed,
@@ -74,19 +75,20 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  const art=SCENE_FOR_BIOME[story.biome];
  const lengthChoices=LENGTHS.filter(([duration])=>ADVENTURE_CHAPTERS[duration]>=lastPlannedChapter(story));
  const length=lengthChoices.some(([duration])=>duration===s.length)?s.length:lengthChoices[0][0];
+ const nameValid=!s.gameMasterName.trim()||!!normalizeGameMasterName(s.gameMasterName);
  const go=(step:number)=>{setSheet(false);update({step});};
 
  function begin(){
   if(busy||!s.world||!heroReady)return;
-  const narrator=nukvahProfile(s.personality);
+  const narrator=gameMasterProfile(s.personality,s.gameMasterName);
   const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,seed:s.seed.trim()||fresh().seed,duration:length,companions:s.companions,aiEnabled:savedAI,
-   narrator:narratorTone(narrator),biome:story.biome,narratorPrompt:NUKVAH_PERSONALITIES[s.personality].direction,characterPrompt:hero.profile.background,
+   narrator:narratorTone(narrator),biome:story.biome,narratorPrompt:GAME_MASTER_PERSONALITIES[s.personality].direction,characterPrompt:hero.profile.background,
    creation:{narrator,story,hero:hero.profile}};
   playSound('ui-confirm');
   void onStart(hero.profile.name,hero.profile.heroClass,options,'',hero.id==='own'?undefined:hero.id);
  }
 
- if(ready&&s.step===1)return <WorldCreation personality={s.personality} initialBrief={s.brief} approved={s.world}
+ if(ready&&s.step===1)return <WorldCreation name={s.gameMasterName} personality={s.personality} initialBrief={s.brief} approved={s.world}
   onApprove={(world,brief)=>update({world,brief})} onBack={()=>go(0)} onContinue={()=>go(2)} onAISettings={onAISettings}/>;
 
  const title=bench?'Make your hero':['Shape your Game Master','Create your world',sheet?hero.name:'Who will you be?','Ready to set out?'][s.step];
@@ -94,14 +96,14 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  const back=()=>{if(bench){update({hero:bench});setBench(null);}else if(sheet)setSheet(false);else if(s.step===0)onBack();else go(s.step-1);};
  const wait=ownHeroProfile?'Pick a painting':s.ownHero.name.trim()?'Choose another name':'Name them first';
  const forward=bench?<RealmButton variant="primary" minWidth={190} disabled={!heroDone} onClick={()=>setBench(null)}>{heroDone?'Done':wait}<Arrow/></RealmButton>
-  :s.step===0?<RealmButton variant="primary" minWidth={190} disabled={!ready} onClick={()=>go(1)}>Continue to world<Arrow/></RealmButton>
+  :s.step===0?<RealmButton variant="primary" minWidth={190} disabled={!ready||!nameValid} onClick={()=>go(1)}>Continue to world<Arrow/></RealmButton>
   :s.step===2?<RealmButton variant="primary" minWidth={220} disabled={!heroReady} onClick={()=>go(3)}>{heroReady?<>Play as {hero.short}</>:wait}<Arrow/></RealmButton>
   :<RealmButton variant="primary" minWidth={240} disabled={busy||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':mode==='online'?'Gather the Party':'Begin Adventure'}<Arrow/></RealmButton>;
 
  return <main className="realm qs" aria-labelledby="qs-title">
   <header className="qs-top"><h1 id="qs-title" ref={heading} tabIndex={-1}>{title}</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={s.step}/></div></header>
   {!ready?null:bench?<OwnHeroBench hero={hero} own={s.ownHero} setOwn={ownHero=>update({ownHero})}/>
-   :s.step===0?<NukvahStep personality={s.personality} onChange={personality=>update({personality})}/>
+   :s.step===0?<GameMasterStep name={s.gameMasterName} onNameChange={gameMasterName=>update({gameMasterName})} personality={s.personality} onChange={personality=>update({personality})}/>
    :s.step===2?<HeroStep hero={hero} role={role} setRole={setRole} pick={id=>update({hero:id})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
     own={{saved:heroDone&&ownHeroProfile?ownHeroPreset(s.ownHero,ownHeroProfile,paintedHero):null,open:openBench}}/>
    :<SetOutStep s={s} length={length} lengths={lengthChoices} hero={hero} story={story} art={art.scene} thumb={art.thumb} update={update} advanced={advanced} setAdvanced={setAdvanced} mode={mode}/>}
@@ -172,7 +174,8 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
 
 type SetOutProps={s:Saved;length:Saved['length'];lengths:ReadonlyArray<(typeof LENGTHS)[number]>;hero:HeroPreset;story:StoryBlueprint;art:string;thumb:string;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
 function SetOutStep({s,length,lengths,hero,story,art,thumb,update,advanced,setAdvanced,mode}:SetOutProps){
- const personality=NUKVAH_PERSONALITIES[s.personality];
+ const personality=GAME_MASTER_PERSONALITIES[s.personality];
+ const label=gameMasterLabel(gameMasterProfile(s.personality,s.gameMasterName));
  const seg=<T extends string>(label:string,value:T,items:readonly (readonly [T,string,string])[],set:(v:T)=>void)=><div className="qs-field">
   <span className="realm-eyebrow">{label}</span>
   <div className="qs-seg" role="radiogroup" aria-label={label}>{items.map(([id,name])=><button key={id} type="button" role="radio" aria-checked={value===id} className="realm-choice qs-seg-option" onClick={()=>set(id)}>{value===id?<CheckBadge/>:null}{name}</button>)}</div>
@@ -185,11 +188,11 @@ function SetOutStep({s,length,lengths,hero,story,art,thumb,update,advanced,setAd
     <span className="qs-setout-shadow" style={{left:'68%'}} aria-hidden="true"/>
     <img className="qs-setout-hero" src={hero.art} alt=""/>
    </section>
-   <div className="qs-line realm-panel"><GameMasterPortrait/><p><span className="realm-eyebrow">{NUKVAH_NAME}</span>“{personality.opening}”</p></div>
+   <div className="qs-line realm-panel"><GameMasterPortrait/><p><span className="realm-eyebrow">{label}</span>“{personality.opening}”</p></div>
   </div>
   <section className="qs-summary realm-panel" aria-label="Your quest">
    <div className="qs-summary-rows">
-    <div className="qs-summary-row"><GameMasterPortrait/><div><span className="realm-eyebrow">Game Master</span><strong>{NUKVAH_NAME}</strong><span>{personality.label}</span></div></div>
+    <div className="qs-summary-row"><GameMasterPortrait/><div><span className="realm-eyebrow">Game Master</span><strong>{label}</strong><span>{personality.label}</span></div></div>
     <div className="qs-summary-row"><img src={thumb} alt="" className="qs-summary-thumb"/><div><span className="realm-eyebrow">World</span><strong>{story.title}</strong><span>{settingLine(story)}</span></div></div>
     <div className="qs-summary-row"><Portrait art={hero.art} face={hero.face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/><div><span className="realm-eyebrow">Hero</span><strong>{hero.name}</strong><span>{hero.className} · {hero.subclass}</span></div></div>
    </div>

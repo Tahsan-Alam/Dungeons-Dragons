@@ -5,7 +5,7 @@ import { ADVENTURE_CHAPTERS, SUPPORT_ABILITY } from './types.ts';
 import {campaignFixture,installCampaign,rememberChapter,storyGoal} from './campaign.ts';
 import {parseBlueprint, lastPlannedChapter} from './creation.ts';
 import {realmChapter} from './realm-encounters.ts';
-import {nukvahDisposition,nukvahPolicy} from './nukvah.ts';
+import {gameMasterDisposition,gameMasterPolicy} from './game-master.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
 import {hash, random} from './seed.ts';
@@ -130,7 +130,7 @@ export function chapterName({options, lore}: Pick<GameState, 'options' | 'lore'>
 
 function setupScene(game: GameState) {
   makeMap(game);
-  const policy = nukvahPolicy(game.options.creation?.narrator);
+  const policy = gameMasterPolicy(game.options.creation?.narrator);
   game.sceneName = chapterName(game, game.scene);
   game.objective = 'Defeat the guardians, collect the lantern shard, then reach the gateway.';
   const heroes = game.actors.filter(a => !a.enemy);
@@ -216,7 +216,7 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
     exit: { x: 18, y: 7 }, chest: { x: 10, y: 7, opened: false }, events: [], eventSequence: 0 };
   // The player's own hero (always the first player) keeps the painted portrait they chose, if any.
   const portrait = options.creation?.hero.portrait;
-  const startingPotions = nukvahPolicy(options.creation?.narrator)?.minimumPotions ?? 2;
+  const startingPotions = gameMasterPolicy(options.creation?.narrator)?.minimumPotions ?? 2;
   for (const p of players) {
     if (!Object.hasOwn(CLASS, p.heroClass) || typeof p.name !== 'string' || !p.name.trim()) throw new Error('Each hero needs a name and a supported class.');
     const stats = CLASS[p.heroClass];
@@ -301,8 +301,8 @@ function beginTurn(game: GameState, actor: Actor) {
 
 function playRealmEvent(game: GameState, roundBoundary: boolean) {
   const chapterEvent = realmChapter(game)?.event;
-  const disposition = nukvahDisposition(game.options.creation?.narrator);
-  const policy = nukvahPolicy(game.options.creation?.narrator);
+  const disposition = gameMasterDisposition(game.options.creation?.narrator);
+  const policy = gameMasterPolicy(game.options.creation?.narrator);
   if (!chapterEvent || !policy || game.realmEventScene === game.scene || currentRoom(game)) return;
   const due = disposition === 'mischievous' ? 2 + hash(`${game.options.seed}|event|${game.scene}`) % 3 : policy.eventRound;
   if (roundBoundary && (game.round < due || isEncounterClear(game))) return;
@@ -351,7 +351,7 @@ function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, 
   if (guardian) { event(game, 'action', `${guardian.name} steps in front of ${target.name} and takes the blow.`, guardian.id); target = guardian; }
   const inspired = !!actor.inspired;
   if (inspired) { actor.inspired = false; event(game, 'action', `${actor.name} attacks with inspiration (advantage).`, actor.id); }
-  const lucky = !actor.enemy && nukvahDisposition(game.options.creation?.narrator) === 'mischievous'
+  const lucky = !actor.enemy && gameMasterDisposition(game.options.creation?.narrator) === 'mischievous'
     && hash(`${game.options.seed}|luck|${actor.id}|${game.eventSequence}`) % 6 === 0;
   if (lucky) event(game, 'action', `A lucky break gives ${actor.name} advantage on this strike.`, actor.id);
   const first = die(game, 20);
@@ -371,7 +371,7 @@ function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, 
   }
   const damageDie = actor.keeper ? KEEPER_STRIKE.die : actor.enemy ? 4 : stats.die;
   let damage = die(game, damageDie) + (actor.keeper ? KEEPER_STRIKE.plus : actor.enemy ? 1 : 3);
-  if (actor.enemy) damage += nukvahPolicy(game.options.creation?.narrator)?.enemyDamage ?? 0;
+  if (actor.enemy) damage += gameMasterPolicy(game.options.creation?.narrator)?.enemyDamage ?? 0;
   if (roll === 20) damage += die(game, damageDie);
   if (extra.extraDie) damage += die(game, damageDie);
   const sneak = ability && actor.heroClass === 'rogue' && flanked(game, actor, target);
@@ -440,7 +440,7 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     if (room?.guarded && !game.structure!.clearedRooms.includes(game.structure!.room)) {
       const hp = (game.options.rules === 'simple' ? 8 : 10) + game.scene * 2;
       const guardian = makeEnemy(`guardian-${game.scene}-${game.structure!.room}`, ENEMIES[game.options.biome][0], {x: 14, y: 7},
-        {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4 + (nukvahPolicy(game.options.creation?.narrator)?.enemySpeed ?? 0), heroClass: 'knight', color: '#9ead7e'});
+        {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4 + (gameMasterPolicy(game.options.creation?.narrator)?.enemySpeed ?? 0), heroClass: 'knight', color: '#9ead7e'});
       game.actors.push(guardian);
       game.turnOrder.push(guardian.id);
       game.objective = 'Defeat the room’s guardian to use its passages.';
@@ -455,7 +455,7 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     if (!getQuestAction(game, actor)?.available) throw new Error('Move next to the chest first.');
     playRealmEvent(game, false);
     game.chest.opened = true; game.relics++;
-    const supplies = nukvahDisposition(game.options.creation?.narrator) !== 'severe';
+    const supplies = gameMasterDisposition(game.options.creation?.narrator) !== 'severe';
     if (supplies) for (const a of game.actors.filter(a => !a.enemy)) a.potions = Math.min(3, a.potions + 1);
     event(game, 'story', `${actor.name} lifts a lantern shard from the chest. ${game.relics} of ${storyGoal(game)} recovered! The gateway flickers awake${supplies ? ', and everyone finds a fresh potion.' : '.'}`, actor.id);
     game.objective = 'Bring the lantern shard to the glowing gateway.';
@@ -474,7 +474,7 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
       if(!endingEarly&&game.story?.campaign.resolution)event(game,'story',game.story.campaign.resolution);
     } else {
       game.scene++;
-      const minimum = nukvahPolicy(game.options.creation?.narrator)?.minimumPotions ?? 2;
+      const minimum = gameMasterPolicy(game.options.creation?.narrator)?.minimumPotions ?? 2;
       event(game, 'system', `The party takes a breather: some health restored, powers refreshed, and at least ${minimum === 1 ? 'one potion' : minimum === 3 ? 'three potions' : 'two potions'} each.`);
       setupScene(game);
     }

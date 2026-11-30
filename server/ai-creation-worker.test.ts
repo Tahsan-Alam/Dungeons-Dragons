@@ -5,13 +5,13 @@ import {Miniflare,createFetchMock} from 'miniflare';
 import {readFileSync} from 'node:fs';
 import {pbkdf2Sync} from 'node:crypto';
 import {creationFixture} from '../game/creation.ts';
-import {nukvahProfile} from '../game/nukvah.ts';
+import {gameMasterProfile} from '../game/game-master.ts';
 import type {CreationRequest,StoryBlueprint} from '../game/creation.ts';
 /** The parts of a reply these tests read: an error's code and message, or where a result came from. */
 type Reply={code?:string;error?:string;source?:string};
 
 const password='creator-worker-test',salt='b'.repeat(32),passwordHash=`pbkdf2-sha256:100000:${salt}:${pbkdf2Sync(password,Buffer.from(salt,'hex'),100_000,32,'sha256').toString('hex')}`;
-const input:CreationRequest={action:'story',scope:'worker-creator',requestId:'one',enabled:true,prompt:'A library at the edge of the stars.',message:'',narrator:nukvahProfile('steady'),traits:{},history:[]};
+const input:CreationRequest={action:'story',scope:'worker-creator',requestId:'one',enabled:true,prompt:'A library at the edge of the stars.',message:'',narrator:gameMasterProfile('steady'),traits:{},history:[]};
 test('creator route enforces team access, player opt-out, origin and validation before any paid request',async()=>{
  const bundle=await build({stdin:{contents:`import {POST} from './app/api/quest/create/route.ts';import {POST as access} from './app/api/ai/access/route.ts';export default {fetch(request){return new URL(request.url).pathname==='/api/ai/access'?access(request):POST(request)}};`,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
  const mock=createFetchMock();mock.disableNetConnect();const fixture=creationFixture(input);

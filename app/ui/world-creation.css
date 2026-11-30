@@ -3,6 +3,7 @@
 .world-review{overflow:hidden}
 .world-speaker{display:flex;align-items:center;gap:12px}
 .world-speaker img{width:56px;height:56px;object-fit:cover;object-position:center 25%;border:1px solid #aa8e60}
+.world-speaker>div{min-width:0;overflow-wrap:anywhere}
 .world-speaker strong,.world-speaker span{display:block}
 .world-speaker span{margin-top:4px;font-size:.9rem}
 .world-reply{font:italic clamp(1rem,1.4vw,1.25rem)/1.45 var(--realm-prose,Georgia,serif);min-height:3em;margin:14px 0;overflow-wrap:anywhere}

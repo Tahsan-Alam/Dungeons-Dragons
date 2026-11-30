@@ -10,8 +10,8 @@ Flat-colour scenes drawn for Painted Realms on the team's design canvas ("Wander
 
 The same scenes are reused wherever a tale appears (setup, journal, invitations), so a place always looks the same.
 
-## Nukvah
+## The Ever-Speaking One
 
-`nukvah.webp` was made with built-in image generation from the user-supplied composition and lighting reference. The final WebP is 1080 × 1080.
+`ever-speaking-one.webp` was made with built-in image generation from the user-supplied composition and lighting reference. The final WebP is 1080 × 1080.
 
 > Create original game scene artwork using the attached image as composition and lighting reference. A monumental, ancient stone tower rises from beneath the camera inside an enormous circular prison, viewed from low down looking steeply upward. Directly above the tower levitates a distinct open golden crown of pointed metal. Receding curved tiers of barred stone cells ring the prison; every visible cell holds a small round light wisp, like a captive ember. Use the Painted Realms home screen art direction: hand-painted storybook fantasy, atmospheric gouache texture, confidently inked architectural silhouettes, weathered stone, layered readable light and shadow, warm amber and gold above and deep blue-violet stone below. Keep crown points readable inside a controlled amber halo, tower and the rows of cells clearly distinguishable. Compose as a vertical browser-game feature illustration with crown and tower visible within a centered square crop. No typography, frame, people, logos, or watermark.

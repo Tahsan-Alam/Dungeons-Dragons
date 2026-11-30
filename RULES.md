@@ -72,6 +72,6 @@ Adventure openings have three narrator personalities. In the three built-in tale
 
 The mechanics are informed by the publicly available [D&D Free Rules](https://www.dndbeyond.com/sources/dnd/free-rules) and [System Reference Document 5.2.1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf). See [CREDITS.md](./CREDITS.md) for the SRD attribution. All narrative text, characters, maps, names, and class implementations here are original to this prototype. No official setting, adventure text, artwork, or proprietary rulebook content is bundled.
 
-### Nukvah’s personality
+### The Game Master’s personality
 
 Steady uses standard enemy stats and recovery. Compassionate improves recovery and supplies and gives the party more rounds before a chapter event. Severe speeds up guardians, increases their strike damage, reduces recovery and supplies, and brings chapter events forward. Mischievous varies event timing by seed and can grant advantage on a hero’s strike. A hazard affects standing unguarded heroes without reducing them below one HP. A relief event restores a little health to standing heroes. An omen is a story beat. The engine applies each authored event once per chapter and records its effects in the adventure log.

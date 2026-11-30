@@ -5,6 +5,7 @@ import {applyStoryDirection,guidanceFixture} from '../../game/campaign';
 import type {AudioPreferences} from './audio-preferences';
 import {currentNarration} from '../../game/ai';
 import {Icon} from './Art';
+import {gameMasterName} from '../../game/game-master';
 import {GameMasterPortrait} from './GameMasterArt';
 import type {Exchange} from './narrator-thread';
 import './narrator.css';
@@ -13,7 +14,7 @@ type Props={game:GameState|null;room:RoomView|null;session:Session|null;narrate:
 type Assistance={reply?:string;source?:'fixture'|'openai';audio?:string|null;version?:number};
 
 export default function Storyteller({game,room,session,narrate,steer,busy,preferences,automaticSpeaking=false,thread=[],onExchange}:Props){
- const narratorName=game?.options.creation?.narrator.name??'Pip';
+ const narratorName=gameMasterName(game?.options.creation?.narrator)??'Pip';
  const [text,setText]=useState(''),[direction,setDirection]=useState(''),[reply,setReply]=useState(''),[asking,setAsking]=useState(''),[pending,setPending]=useState(false),[cancelable,setCancelable]=useState(false),[talking,setTalking]=useState(false);
  const request=useRef<AbortController|null>(null),audio=useRef<HTMLAudioElement|null>(null),deviceLine=useRef<SpeechSynthesisUtterance|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null),epoch=useRef(0),log=useRef<HTMLDivElement|null>(null);
  // Keep the newest exchange in view.

@@ -14,7 +14,7 @@ silence frame every 100 ms when the browser is not supplying microphone frames;
 GPT-Live needs an advancing input timeline even for one short spoken comment.
 This is the Live protocol, not the older Realtime `response.create` protocol.
 
-Nukvah’s selected personality sets the preset voice and delivery for new worlds.
+The Game Master’s selected personality sets the preset voice and delivery for new worlds.
 The generic guide used by legacy requests uses `vesper` and a composed British
 cadence. Exact delivery and accent depend on the model. A confirmed name, voice,
 or delivery change closes the old connection. The player explicitly reconnects

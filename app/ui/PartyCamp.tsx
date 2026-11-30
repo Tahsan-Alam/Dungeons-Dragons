@@ -9,7 +9,7 @@ import {openSeats} from './party';
 import {Icon} from './Art';
 import {RealmButton,Portrait,Check} from './RealmKit';
 import {GameMasterPortrait,gameMasterArt,gameMasterLabel} from './GameMasterArt';
-import {nukvahPolicy} from '../../game/nukvah';
+import {gameMasterName,gameMasterPolicy} from '../../game/game-master';
 import {CUSTOM_FACE,customHeroArt} from './hero-figure';
 import './party-camp.css';
 
@@ -39,7 +39,7 @@ export default function PartyCamp({room,session,busy,command,onMenu}:{room:RoomV
  // eslint-disable-next-line react-hooks/set-state-in-effect
  useEffect(()=>{setCanShare(typeof navigator.share==='function')},[]);
  const story=room.options.creation?.story,title=story?.title||'The lost lantern',seats=openSeats(room.players.length);
- const narrator=room.options.creation?.narrator,gm=gameMasterArt(narrator).legacy,policy=nukvahPolicy(narrator);
+ const narrator=room.options.creation?.narrator,gm=gameMasterArt(narrator).legacy,policy=gameMasterPolicy(narrator);
  const inviteUrl=()=>{const url=new URL(location.href);url.searchParams.set('room',room.code);return url.href};
  async function copy(){try{await navigator.clipboard.writeText(inviteUrl());setCopied(true);setCopyFailed(false);if(copyTimer.current)clearTimeout(copyTimer.current);copyTimer.current=setTimeout(()=>setCopied(false),2500)}catch{setCopyFailed(true)}}
  async function share(){try{await navigator.share({title:'Painted Realms',text:`Join my party for “${title}”. Party code: ${room.code}`,url:inviteUrl()})}catch(error){/* Closing the share sheet is not a failure. */if((error as Error)?.name!=='AbortError')void copy()}}
@@ -66,7 +66,7 @@ export default function PartyCamp({room,session,busy,command,onMenu}:{room:RoomV
    <header className="camp-title">
     <p className="realm-eyebrow">Party camp</p>
     <h1 id="camp-title">{title}</h1>
-    <p className="camp-meta">{narrator?`Told by ${narrator.name}`:'Your narrator'} · {room.options.rules==='simple'?'Streamlined rules':'Classic rules'}</p>
+    <p className="camp-meta">{narrator?`Told by ${gameMasterName(narrator)}`:'Your narrator'} · {room.options.rules==='simple'?'Streamlined rules':'Classic rules'}</p>
     <div className="camp-leave-row"><RealmButton small disabled={busy} aria-expanded={confirmLeave} onClick={()=>setConfirmLeave(v=>!v)}>Leave party</RealmButton></div>
     {confirmLeave?<div className="camp-confirm realm-panel" role="group" aria-label="Confirm leaving party"><span>Leave this party and give up your seat?</span>
      <RealmButton small onClick={()=>setConfirmLeave(false)}>Stay</RealmButton><RealmButton small variant="primary" disabled={busy} onClick={async()=>{if(await command({type:'leave'}))onMenu()}}>Leave party</RealmButton></div>:null}

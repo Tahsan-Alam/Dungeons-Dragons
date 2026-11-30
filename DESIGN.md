@@ -44,7 +44,7 @@ Camp is now a game title menu instead of a two-column introduction. The left pan
 
 The shared header stays mounted, but its Camp/Adventures buttons are hidden on Camp because the menu already offers them. They keep their slots, so nothing moves when they return on other screens.
 
-Quick start opens Set Out with Steady Nukvah, The Lantern Road and the default hero. It uses its own choices and leaves the saved setup draft available for a later custom quest.
+Quick start opens Set Out with The Ever-Speaking One’s Steady personality, The Lantern Road and the default hero. It uses its own choices and leaves the saved setup draft available for a later custom quest.
 
 ## 2D and 2.5D presentation
 
@@ -73,9 +73,9 @@ The screens are being rebuilt from the team's design canvas ("Wandering Storytel
 - **Colours.** Dark slate surfaces, ivory text, pale blue `#9CC9EA` for selection, steel blue `#284B68` for the primary action, slate `#435263` for ordinary edges. Amber comes only from lanterns, fires and other lights in the artwork.
 - **States.** Hover lightens a surface and its edge. Selection is a 2 px pale-blue edge, a faint blue tint behind the label and one small diamond or check. Keyboard focus is a separate thin ivory ring outside the control. Unavailable actions stay readable in muted slate, and status is always written out (**Taken · Leo**, **Choosing**, **Ready** with a green check).
 - **Kit.** `app/ui/RealmKit.tsx` and `realm-kit.css` hold the clipped buttons, the selection marks, the quest steps (Personality → World → Hero → Set Out) and the portrait frame. Screens opt in with the `realm` class.
-- **Presets.** `game/presets.ts` ships three starter worlds, sixteen roster heroes and legacy narrator art for existing saves. New quests all use Nukvah.
+- **Presets.** `game/presets.ts` ships three starter worlds, sixteen roster heroes and legacy narrator art for existing saves. The Ever-Speaking One guides new quests and takes the name the player chooses.
 - **Quest setup.** `QuestSetup.tsx` sets personality first. In `WorldCreation.tsx`, the first typed or spoken brief proposes a world, and the same field accepts follow-up changes or questions. The preview lists chapters, structures and encounters. **Approve world** commits the draft to quest setup. Then the player chooses a hero and confirms length and rules.
-- **Art.** Nukvah’s fixed tower illustration sits beside the regional scene during chapter openings and guidance. Legacy preset narrators use their existing artwork. Hero art and portraits use the existing roster and custom hero tools.
+- **Art.** The Game Master’s fixed tower illustration sits beside the regional scene during chapter openings and guidance. Legacy preset narrators use their existing artwork. Hero art and portraits use the existing roster and custom hero tools.
 
 ## Screens outside the board
 
@@ -96,7 +96,7 @@ The screens are being rebuilt from the team's design canvas ("Wandering Storytel
 
 The three built-in tales share one setting, the Lantern Marches (`SETTING` in `game/presets.ts`). Lanternwood, the Hollow Reach and Saltreach Harbour stay the region names and remain the tales' `story.world`. The setting name is display only: art and enemies follow `biome`, chapters follow `locations` and the adventure length, and saves record the biome and tale title, so no saved field changed. The design reference is the World page on the design canvas (the Threeway Crossing map and one mood board per region), built from the team's World Guide; the Story Bible still owns chapter names, hero histories, Game Master voices and encounter rules.
 
-- **Words.** The Waylantern is the broken lantern at Threeway Crossing. The waymarks carry its light along the roads. Nukvah is the guide for new adventures.
+- **Words.** The Waylantern is the broken lantern at Threeway Crossing. The waymarks carry its light along the roads. The Ever-Speaking One is the guide for new adventures.
 - **Chapter openings.** For the built-in tales, `game/lore.ts` leads each opening with a clue the party can see, in the Game Master's voice: the empty salt stall at Starfall Market, the name chiselled from the arch carving, the lamp cage stripped of its glass on the lantern pier. Short and long runs add the place's clue to the standard shard line. Victory relights the tale's road toward the Waylantern. Custom tales keep their own world and the classic text.
 - **Older saves.** New games carry `lore: 1`. Saves made before it have no marker and keep the openings they were played with, live and in replay.
 - **Display.** The tale list reads “Lanternwood · 3 chapters”; the chosen tale and the chapter card read “The Lantern Marches · Lanternwood”.
@@ -117,16 +117,16 @@ Built from the design canvas (Play screen page and the Chapter and Ask boards); 
 - **Play screen** (`PlayTable.tsx`, `play-hud.css`): the board sits between the top strip and the action bar; the floating cards are marked `ph-ui` and draw their own controls (the global button surfaces skip `.ph-ui`, `.gm-scene`, `.adventure-end` and `.app-header`). Phones keep Party, Journal, the guide and Settings in the top row; Sound and Leave are in Table settings there.
 - **Journal** (`JournalDrawer.tsx`): Log, Dialogue (questions and Tell this moment) and Story (pace and direction, host only). Ask’s Dialogue Log opens it on its Dialogue tab.
 - **Dice** (`RollCard.tsx`): the own attack rolls as soon as it is chosen on the foe’s card; shared rolls queue in the same card. Attack events record `bonus` and `ac` for the “roll + bonus = total against AC” line; older events show the die only.
-- **Game Master scenes.** `GameMasterScene.tsx` pairs the chosen region’s day or dusk art with Nukvah’s fixed tower image at the chapter opening and in Ask Nukvah.
+- **Game Master scenes.** `GameMasterScene.tsx` pairs the chosen region’s day or dusk art with the Game Master’s tower image at the chapter opening and in the Ask dialog.
 - **Ending** (`AdventureEnd.tsx`): victory in a built-in tale shows the whole road lit on the route map; otherwise the Game Master in the tale’s place.
 - **Dialogs and shell** (`realm-dialog.css`, `realm-shell.css`): the shared theme variables are reset to the realm palette on dialogs, the header, replay, notices and loading, so their existing controls follow.
 
-- **Nukvah.** The Ever-Speaking One is represented by a crowned stone tower ringed by cells holding wisps. The fixed narrator profile gives the model only the public role of guide. Origin questions return to the world and its objectives.
+- **The Ever-Speaking One.** The Ever-Speaking One is represented by a crowned stone tower ringed by cells holding wisps. The fixed narrator profile gives the model only the public role of guide. Origin questions return to the world and its objectives. The chosen display name is saved with the adventure and used in the interface. Rules and model prompts use the selected personality and fixed title.
 - **Paint a hero.** The hero workbench offers a local drawing and, when configured, AI painting using the hero class and a separate appearance prompt. It stores the player’s chosen usable painting by id. `app/api/ai/paint` accepts hero requests.
 - **Create a hero.** Your own hero leads the roster and opens its dedicated workbench. **Done** selects the finished hero. **Back to the list** returns to the previous selection.
 - **Pause menu.** Esc or **Menu** in the play screen's top bar opens it (`app/ui/PauseMenu.tsx`): Resume, Settings, How to play, Saved adventures, Return to the title. The adventure saves after every move, so leaving loses nothing.
 - **Your own hero.** The Hero step's last card, **Your own**, opens a builder beside the roster (`app/ui/OwnHeroBuilder.tsx`, `game/own-hero.ts`): name, one of the eight classes, colour and who they are, shown on the hero stage as a drawn figure (`app/ui/hero-figure.ts`). The result is an ordinary hero profile checked by `parseHero`; the class sets every rule, and the hero keeps no sealed note. With painting configured, **Paint them with AI** keeps the class in the prompt so the gear matches the rules; the chosen id travels on the hero profile and `createGame` puts it on the player's own actor only (`Actor.portrait`), so the board, tokens, turn order, sheet and replays show it, cut into the roster heroes' frame. Others in an online party see it; joiners still choose from the roster.
-- **Personality and world.** `game/nukvah.ts` maps the single selected personality to voice, speech, enemy speed and damage, supplies, recovery, and event cadence. `game/realm-encounters.ts` validates creature names, an allowlisted illustration and combat role, and at most one omen, hazard or relief per chapter. The seeded engine owns placement, dice and outcomes. Approved world plans are reused at game start; the local fixture can use seeded optional structures when the plan permits them.
+- **Personality and world.** `game/game-master.ts` maps the single selected personality to voice, speech, enemy speed and damage, supplies, recovery, and event cadence. `game/realm-encounters.ts` validates creature names, an allowlisted illustration and combat role, and at most one omen, hazard or relief per chapter. The seeded engine owns placement, dice and outcomes. Approved world plans are reused at game start; the local fixture can use seeded optional structures when the plan permits them.
 - **Sealed note.** `game/secrets.ts` preserves legacy adventures’ sealed notes and holds each built-in hero's secret per built-in Game Master; `sealedNoteFor` gives a player only their own, never a companion's. The play screen offers it once, after chapter I's opening (`SealedNote`, a full-screen scene with the Game Master beside a wax-sealed envelope; breaking the seal unfolds the note, signed with the Game Master's name). Which notes were opened is a per-browser convenience in local storage; the note is always in the player's own hero sheet. The note changes no rule.
 
 ## Enterable structures
@@ -135,7 +135,7 @@ A chapter can offer one optional entrance. The active hero leads the shared part
 
 `game/structure-board.ts` places entrances on connected ground and uses the chapter terrain generator to build room boards. Stone, cavern and timber are supported floor treatments. A room can contain a regional guardian using ordinary combat rules. Returning restores the parked chapter board, while cleared room guardians stay defeated and the party keeps its health, turn resources and shard progress.
 
-For new Nukvah adventures, the reviewed plan assigns requested structures to chapters. A chapter may also receive a seeded fixture when the world permits optional structures. Rooms and passages remain validated, and replay reproduces them from the starting state and accepted game actions.
+For new adventures, the reviewed plan assigns requested structures to chapters. A chapter may also receive a seeded fixture when the world permits optional structures. Rooms and passages remain validated, and replay reproduces them from the starting state and accepted game actions.
 
 ## Styles
 

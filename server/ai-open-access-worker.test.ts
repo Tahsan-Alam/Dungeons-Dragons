@@ -4,7 +4,7 @@ import {build} from 'esbuild';
 import {Miniflare,createFetchMock} from 'miniflare';
 import {readFileSync} from 'node:fs';
 import {creationFixture} from '../game/creation.ts';
-import {nukvahProfile} from '../game/nukvah.ts';
+import {gameMasterProfile} from '../game/game-master.ts';
 import type {CreationRequest,StoryBlueprint} from '../game/creation.ts';
 type RouteResult={passwordRequired:boolean;unlocked:boolean;code?:string;source?:string;story:StoryBlueprint};
 
@@ -15,7 +15,7 @@ test('password-free creation reaches the provider; device opt-out, origin, voice
   import {GET,POST} from './app/api/ai/access/route.ts';
   export default {fetch(request){const path=new URL(request.url).pathname;return path==='/api/ai/access'?(request.method==='GET'?GET(request):POST(request)):path==='/api/quest/live'?live(request):create(request)}};
  `,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
- const input:CreationRequest={action:'story',scope:'open-creator',requestId:'one',enabled:true,prompt:'A library at the edge of the stars.',message:'',narrator:nukvahProfile('steady'),traits:{},history:[]};
+ const input:CreationRequest={action:'story',scope:'open-creator',requestId:'one',enabled:true,prompt:'A library at the edge of the stars.',message:'',narrator:gameMasterProfile('steady'),traits:{},history:[]};
  const fixture=creationFixture(input),mock=createFetchMock();mock.disableNetConnect();
  mock.get('https://api.openai.com').intercept({path:'/v1/responses',method:'POST',headers:{authorization:'Bearer mock-open-key'}}).reply(200,JSON.stringify({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({reply:'A realm among the stars.',story:fixture.story})}]}],usage:{input_tokens:200,output_tokens:300}}));
  const mf=new Miniflare({modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-05-15',fetchMock:mock,d1Databases:['DB'],bindings:{OPENAI_API_KEY:'mock-open-key',AI_MODE:'openai',AI_ENABLE_PAID:'I_ACCEPT_SMALL_API_CHARGES',AI_ENABLE_AUDIO:'I_ACCEPT_PAID_AUDIO',AI_ACCESS_PASSWORD_HASH:'unused-legacy-hash'}});

@@ -1,4 +1,4 @@
-import {nukvahDisposition} from './nukvah.ts';
+import {gameMasterDisposition,gameMasterStoryProfile} from './game-master.ts';
 import type {GameOptions, GameState, PlayerSpec, HeroClass} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {builtInTale,loreResolution} from './lore.ts';
@@ -18,10 +18,11 @@ export function campaignFixture(options:GameOptions,players:PlayerSpec[]):Campai
  const motif=pick(options.seed,['a wandering lantern keeper','a missing courier','a patient mapmaker','a stranded musician']);
  const count=options.duration==='short'?1:options.duration==='long'?5:3,shards=count===3?'three':String(count);
  const created=options.creation;
+ const narrator=gameMasterStoryProfile(created?.narrator);
  return {title:created?.story.title??pick(options.seed+'title',['The Lantern Promise','Letters by Moonlight','The Last Beacon']),
   premise:created?.story.synopsis??`In the ${options.biome}, ${motif} needs the ${shards} lantern shards restored. ${cleanPrompt(options.storyPrompt)}`.trim(),
-  ...(created?{resolution:loreResolution(created.story,created.hero.name,created.narrator.name)??`The recovered shards light the gateway of ${created.story.world}. ${created.hero.name} and the party have brought the lantern home. ${created.narrator.name} closes this chapter, leaving its next unwritten page to you.`.slice(0,400)}:{}),
-  facts:[`The party cooperates to recover ${shards} lantern shards.`,'Each chapter has one chest and one gateway.','Only committed game events establish outcomes.',...(created?[...(builtInTale(created.story)?[`Setting: ${SETTING}, the roads joined at Threeway Crossing where the Waylantern stood. The waymarks carry its light along the roads.`]:[]),`World: ${created.story.world}. Timeline: ${created.story.timeline}.`,`Key locations: ${created.story.locations.join(', ')}.`,`Narrator: ${created.narrator.name}, ${created.narrator.persona}`]:[])],
+  ...(created&&narrator?{resolution:loreResolution(created.story,created.hero.name,narrator.name)??`The recovered shards light the gateway of ${created.story.world}. ${created.hero.name} and the party have brought the lantern home. ${narrator.name} closes this chapter, leaving its next unwritten page to you.`.slice(0,400)}:{}),
+  facts:[`The party cooperates to recover ${shards} lantern shards.`,'Each chapter has one chest and one gateway.','Only committed game events establish outcomes.',...(created&&narrator?[...(builtInTale(created.story)?[`Setting: ${SETTING}, the roads joined at Threeway Crossing where the Waylantern stood. The waymarks carry its light along the roads.`]:[]),`World: ${created.story.world}. Timeline: ${created.story.timeline}.`,`Key locations: ${created.story.locations.join(', ')}.`,`Narrator: ${narrator.name}, ${narrator.persona}`]:[])],
   chapters:Array.from({length:count},(_,i)=>i===count-1?'Restore the lantern with the final shard.':i===0?'Find the first shard.':i===1?'Recover the second shard.':`Recover shard ${i+1}.`),
   characters:players.map(p=>({id:p.id,name:p.bot?pick(options.seed+p.id,['Rowan','Fern','Wren','Clover','Bramble'])+' '+(players.indexOf(p)+1):p.name,heroClass:p.heroClass,color:p.color,
    personality:!p.bot&&created?`${created.hero.personality.join(', ')}. ${created.hero.background}`.slice(0,160):cleanPrompt(options.characterPrompt)||pick(options.seed+p.id+'trait',['Curious and careful','Loyal and wry','Quietly courageous'])})),source:'fixture'};
@@ -56,7 +57,7 @@ export function applyStoryDirection(game:GameState,text:string):GameState {
 /** Always available, including while another player is taking a turn. */
 export function guidanceFixture(game:GameState,text:string,playerId:string):string {
  const reply=guidanceForBoard(game,text,playerId);
- const disposition=nukvahDisposition(game.options.creation?.narrator);
+ const disposition=gameMasterDisposition(game.options.creation?.narrator);
  const lead=disposition&&{steady:'',compassionate:'Take it one step at a time. ',severe:'Here is what matters. ',mischievous:'Let’s avoid the most regrettable option. '}[disposition];
  return ((lead??'')+reply).slice(0,600);
 }

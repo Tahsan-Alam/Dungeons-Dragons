@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_OPTIONS,type RoomView,type Session} from '../game/types.ts';
-import {nukvahProfile} from '../game/nukvah.ts';
+import {gameMasterProfile} from '../game/game-master.ts';
 import type {StoryBlueprint} from '../game/creation.ts';
 import {reconstructReplay} from '../game/replay.ts';
 import {RoomService} from './rooms.ts';
@@ -9,12 +9,12 @@ import {MemoryRoomStore} from './room-store.ts';
 import {BudgetLedger,MemoryLedger} from './ai-ledger.ts';
 import {GameAI} from './ai-service.ts';
 
-test('a hosted realm starts from the reviewed plan and shares Nukvah with all seats and replay',async()=>{
+test('a hosted realm starts from the reviewed plan and shares the Game Master’s name with all seats and replay',async()=>{
  const requests:string[]=[];
  const config={mode:'openai',enabled:'I_ACCEPT_SMALL_API_CHARGES',key:'mock-only'};
  const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async(_url,init)=>{requests.push(JSON.parse(String(init?.body)).text.format.name);throw Error('Use fixture narration');});
  const store=new MemoryRoomStore(), rooms=new RoomService(store,Date.now,ai);
- const narrator=nukvahProfile('severe');
+ const narrator=gameMasterProfile('severe','Maris Vale');
  const story:StoryBlueprint={world:'Veyra',biome:'coast',title:'The Bell Road',synopsis:'Keep the lanterns lit for returning sailors.',
   timeline:'Before the last tide',locations:['The Saltwall'],encounters:[{chapter:1,enemies:[{name:'Glass wolf',art:'wolf',role:'melee'}],event:null}],allowOptionalStructures:true};
  const hero={name:'Ren',heroClass:'knight' as const,color:'#edcf75',background:'A traveler seeking safe harbor.',personality:['Patient']};

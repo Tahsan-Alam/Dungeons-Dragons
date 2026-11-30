@@ -1,7 +1,7 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {creationFixture,parseCreationResult,requestedChapterStructures} from '../../game/creation';
-import {nukvahPolicy} from '../../game/nukvah';
+import {gameMasterPolicy} from '../../game/game-master';
 import type {CreationRequest,CreationResult} from '../../game/creation';
 
 export function useCreation(sharedScope?:string){
@@ -15,7 +15,7 @@ export function useCreation(sharedScope?:string){
   const request={...input,scope:sharedScope||scope.current,requestId:crypto.randomUUID()},active=++epoch.current,abort=new AbortController();
   // Ordinary solo setup works without credentials, a database or a provider request.
   if(!request.enabled){
-   if(!nukvahPolicy(request.guideNarrator??request.narrator)&&requestedChapterStructures(request).length){setError('Turn on Team AI to shape a requested chapter structure.');return null;}
+   if(!gameMasterPolicy(request.guideNarrator??request.narrator)&&requestedChapterStructures(request).length){setError('Turn on Team AI to shape a requested chapter structure.');return null;}
    setError('');return creationFixture(request);
   }
   controller.current=abort;setPending(true);setError('');

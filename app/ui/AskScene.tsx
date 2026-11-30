@@ -1,4 +1,6 @@
 'use client';
+import {gameMasterName} from '../../game/game-master';
+import {gameMasterLabel} from './GameMasterArt';
 import {boardName} from '../../game/structure-board';
 import {useEffect,useRef,useState} from 'react';
 import type {GameState,RoomView,Session} from '../../game/types';
@@ -13,7 +15,8 @@ const ROMAN=['I','II','III','IV','V'];
 /** Ask the Game Master, standing in the encounter's place. Numbered questions that fit the moment, or your own.
     Answers join the Dialogue in the Journal; nothing here changes the game. */
 export default function AskScene({game,room,session,thread,talking=false,onExchange,onListen,onDialogue,onClose}:{game:GameState;room:RoomView|null;session:Session|null;thread:Exchange[];talking?:boolean;onExchange:(question:string,answer:string,local:boolean)=>void;onListen?:(line:string)=>void;onDialogue:()=>void;onClose:()=>void}){
- const narrator=game.options.creation?.narrator.name??'The storyteller';
+ const profile=game.options.creation?.narrator;
+ const narrator=gameMasterName(profile)??'The storyteller';
  const[custom,setCustom]=useState(false),[text,setText]=useState(''),[pending,setPending]=useState(''),[failed,setFailed]=useState(''),[pick,setPick]=useState(0);
  const request=useRef<AbortController|null>(null),input=useRef<HTMLInputElement>(null);
  useEffect(()=>()=>request.current?.abort(),[]);
@@ -32,7 +35,7 @@ export default function AskScene({game,room,session,thread,talking=false,onExcha
  return <GameMasterScene game={game} label={`Ask ${narrator}`} title={`Ask ${narrator}`} eyebrow={chapter} talking={talking} onClose={onClose} className="gm-ask">
   <div className="gm-ask-grid" onKeyDown={keys}>
    <div className="gm-ask-reply">
-    <div className="gm-ask-head"><span className="gm-speaker">{narrator}</span><button type="button" className="gm-secondary small" onClick={onDialogue}>Dialogue Log</button></div>
+    <div className="gm-ask-head"><span className="gm-speaker">{gameMasterLabel(profile)??narrator}</span><button type="button" className="gm-secondary small" onClick={onDialogue}>Dialogue Log</button></div>
     <div role="status" aria-live="polite" aria-atomic="true" className="gm-ask-status">
      {pending?<><p className="gm-asked">You asked: <span>{pending}</span></p><p className="gm-waiting"><i/><i/><i/>Waiting for {narrator}…</p></>
      :failed?<div className="gm-failed"><p>{narrator} couldn’t answer just now. Your question is kept.</p><button type="button" className="gm-secondary small" onClick={()=>void ask(failed)}>Try again</button></div>

@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useEffectEvent,useRef,useState} from 'react';
 import type {GameOptions,HeroClass,ReplayArchive} from '../../game/types';
+import {gameMasterName} from '../../game/game-master';
 import {useSession} from './useSession';
 import {useAudio} from './useAudio';
 import {Menu,Setup,Lobby} from './Menu';
@@ -87,7 +88,7 @@ export default function GameApp(){
  {screen==='play'&&game&&recap&&!rolls.queue.length?<AdventureEnd key={`end-${state.activeId}`} game={game} caption={caption} onReplay={state.activeId?()=>void watch(state.activeId!):undefined} onAdventures={menu} onNewQuest={home}/>:null}
  {modal==='help'?<GuideBook onClose={()=>setModal(null)} onCustomize={()=>{setSettingsTab('controls');setModal('settings')}} moveKeys={keys(['moveUp','moveDown','moveLeft','moveRight'])} panKeys={keys(['panUp','panDown','panLeft','panRight'])}/>:null}
  {modal==='ai'&&screen==='play'&&game?<AskScene game={game} room={state.room} session={state.session} thread={thread} talking={audio.speaking} onExchange={recordExchange} onListen={listen} onDialogue={()=>{setModal(null);setJournalAsk({tab:'dialogue',at:Date.now()})}} onClose={()=>setModal(null)}/>:null}
- {modal==='ai'&&!(screen==='play'&&game)?<Modal title={`Ask ${game?.options.creation?.narrator.name??'Pip'}`}  onClose={()=>setModal(null)} wide><Storyteller game={game} room={state.room} session={state.session} narrate={state.narrate} steer={state.steer} busy={state.busy} preferences={audio.preferences} automaticSpeaking={audio.speaking} thread={thread} onExchange={recordExchange}/></Modal>:null}
+ {modal==='ai'&&!(screen==='play'&&game)?<Modal title={`Ask ${gameMasterName(game?.options.creation?.narrator)??'Pip'}`}  onClose={()=>setModal(null)} wide><Storyteller game={game} room={state.room} session={state.session} narrate={state.narrate} steer={state.steer} busy={state.busy} preferences={audio.preferences} automaticSpeaking={audio.speaking} thread={thread} onExchange={recordExchange}/></Modal>:null}
 
  {modal==='settings'?<Settings onClose={()=>setModal(null)} initialSection={settingsTab} audio={audio} onAI={()=>setModal('ai')} game={screen==='play'?{kind:state.room?'online':'solo',roomCode:state.room?.code,seed:game?.options.seed||state.room?.options.seed,onGames:menu,onLeave:state.room?async()=>!!(await state.command({type:'leave'})):undefined,busy:state.busy}:undefined}/>:null}
 

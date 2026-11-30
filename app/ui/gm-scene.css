@@ -12,7 +12,7 @@
 .gm-shadow{position:absolute;left:18%;right:18%;bottom:-6px;height:12px;border-radius:50%;background:rgba(3,5,8,.75);z-index:-1}
 .gm-title{position:absolute;left:48px;top:36px;right:48px}
 .gm-eyebrow{margin:0;font:600 13px Inter,system-ui,sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#b9c9d8}
-.gm-title h1{margin:4px 0 0;font:600 clamp(28px,4vw,44px)/1.1 Cinzel,'EB Garamond',Georgia,serif;letter-spacing:.03em;color:#F1E5CF;text-shadow:0 2px 14px rgba(0,0,0,.8)}
+.gm-title h1{overflow-wrap:anywhere;margin:4px 0 0;font:600 clamp(28px,4vw,44px)/1.1 Cinzel,'EB Garamond',Georgia,serif;letter-spacing:.03em;color:#F1E5CF;text-shadow:0 2px 14px rgba(0,0,0,.8)}
 .gm-panel{position:absolute;left:48px;right:48px;bottom:32px;box-sizing:border-box;padding:20px 28px;display:flex;flex-direction:column;gap:10px;background:rgba(13,17,23,.96);border:1px solid #435263;
  clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,14px 100%,0 calc(100% - 14px),0 14px);max-height:60vh;overflow:auto}
 .gm-speaker{font:600 11.5px Inter,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#b9c9d8}
