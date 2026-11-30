@@ -7,7 +7,7 @@ import {pbkdf2Sync} from 'node:crypto';
 /** A room as the rooms routes return it, as far as these tests read it. */
 type RoomReply={room:{version:number;game:{story:{campaign:{source:string}}}};session:{code:string;token:string}};
 /** The AI access route's answer. */
-type Access={remembered?:boolean;unlocked?:boolean};
+type Access={remembered?:boolean;unlocked?:boolean;voiceEnabled?:boolean;audioAvailable?:boolean;paintEnabled?:boolean};
 const password='worker-test-password',salt='a'.repeat(32);
 const passwordHash=`pbkdf2-sha256:100000:${salt}:${pbkdf2Sync(password,Buffer.from(salt,'hex'),100_000,32,'sha256').toString('hex')}`;
 
@@ -36,7 +36,8 @@ test('application routes read Worker secret bindings and persist bounded provide
   import {POST as command} from './app/api/rooms/[code]/route.ts';
   import {POST as access,GET as accessStatus} from './app/api/ai/access/route.ts';
   import {POST as assist} from './app/api/rooms/[code]/assist/route.ts';
-  export default {fetch(request){const path=new URL(request.url).pathname;return path==='/api/ai/access'?(request.method==='GET'?accessStatus(request):access(request)):path==='/api/rooms'?create(request):path.endsWith('/assist')?assist(request,{params:Promise.resolve({code:path.split('/').at(-2)})}):command(request,{params:Promise.resolve({code:path.split('/').at(-1)})});}};
+  import {GET as live} from './app/api/quest/live/route.ts';
+  export default {fetch(request){const path=new URL(request.url).pathname;return path==='/api/ai/access'?(request.method==='GET'?accessStatus(request):access(request)):path==='/api/quest/live'?live(request):path==='/api/rooms'?create(request):path.endsWith('/assist')?assist(request,{params:Promise.resolve({code:path.split('/').at(-2)})}):command(request,{params:Promise.resolve({code:path.split('/').at(-1)})});}};
  `,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
  const mock=createFetchMock();mock.disableNetConnect();
  mock.get('https://api.openai.com').intercept({path:'/v1/responses',method:'POST',headers:{authorization:'Bearer worker-binding-test-only'}}).reply(429,JSON.stringify({error:{code:'insufficient_quota',message:'private-provider-detail'}}));
@@ -60,6 +61,26 @@ test('application routes read Worker secret bindings and persist bounded provide
   assert.ok(!JSON.stringify(await unlock.json()).includes(password));
   const disabled=await(await post('/api/ai/access',{action:'disable'},undefined,cookie)).json() as Access;assert.equal(disabled.remembered,true);assert.equal(disabled.unlocked,false);
   const enabled=await(await post('/api/ai/access',{action:'enable'},undefined,cookie)).json() as Access;assert.equal(enabled.unlocked,true);
+  const voiceOff=await post('/api/ai/access',{action:'feature',feature:'voice',enabled:false},undefined,cookie);
+  assert.equal(voiceOff.status,200);
+  const voiceCookie=voiceOff.headers.get('set-cookie')!.split(';')[0];
+  const deviceCookies=cookie+'; '+voiceCookie;
+  const accessPath='http://localhost/api/ai/access';
+  const preferences=await(await mf.dispatchFetch(accessPath,{headers:{Cookie:deviceCookies}})).json() as Access;
+  assert.equal(preferences.voiceEnabled,false);
+  assert.equal(preferences.audioAvailable,false);
+  assert.equal(preferences.paintEnabled,true);
+  assert.equal(preferences.unlocked,true);
+  const liveCall=await mf.dispatchFetch('http://localhost/api/quest/live',{headers:{Cookie:deviceCookies}});
+  assert.equal(liveCall.status,403);
+  assert.equal((await liveCall.json() as {code:string}).code,'AI_AUDIO_DISABLED');
+  const spoken=await post(lockedPath+'/assist',{version:narrated.room.version,audio:true},locked.session.token,deviceCookies);
+  assert.equal(spoken.status,200);
+  assert.equal((await spoken.json() as {audio:string|null}).audio,null);
+  assert.equal(await db.prepare('SELECT payload FROM ai_ledger WHERE id=1').first(),null,'voice opt-out prevents new requests');
+  const voiceOn=await post('/api/ai/access',{action:'feature',feature:'voice',enabled:true},undefined,deviceCookies);
+  assert.equal(voiceOn.status,200);
+  assert.equal((await voiceOn.json() as Access).audioAvailable,true);
   const created=await(await post('/api/rooms',{name:'Ada',heroClass:'ranger',options:{rules:'simple',narrator:'warm',biome:'woodland',seed:'worker',companions:0}})).json() as RoomReply;
   const path='/api/rooms/'+created.session.code,input={requestId:'worker-start-id',version:created.room.version,command:{type:'start'}};
   assert.equal((await post(path,input)).status,401);

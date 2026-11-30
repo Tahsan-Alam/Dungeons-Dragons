@@ -6,19 +6,18 @@ import {asksGameMasterOrigin,GAME_MASTER_ORIGIN_REDIRECT,GAME_MASTER_ART,GAME_MA
 import {SCENE_FOR_BIOME,TALES} from '../../game/presets';
 import {useCreation} from './useCreation';
 import {useLiveNarrator} from './useLiveNarrator';
-import {adoptLegacyAIUnlock,useAIPreference} from './ai-preferences';
+import {adoptLegacyAIUnlock,useAIPreference,useAIAvailability} from './ai-preferences';
 import LiveTranscript from './LiveTranscript';
 import RequestedStructures from './RequestedStructures';
 import {RealmButton,RealmTools,QuestSteps} from './RealmKit';
 import './world-creation.css';
 
 type Line={role:'player'|'narrator';text:string};
-type Access={unlocked:boolean;audioAvailable:boolean};
 type Props={name:string;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
 
 export default function WorldCreation({name,personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
  const [savedAI]=useAIPreference(),[scope]=useState(()=>crypto.randomUUID());
- const [access,setAccess]=useState<Access|null>(null);
+ const access=useAIAvailability(savedAI);
  const creation=useCreation(scope), profile=gameMasterProfile(personality,name);
  const speaker=gameMasterName(profile)??GAME_MASTER_TITLE;
  const [lines,setLines]=useState<Line[]>([{role:'narrator',text:GAME_MASTER_PERSONALITIES[personality].greeting}]);
@@ -27,13 +26,7 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
  const version=useRef(0), requestRef=useRef<(text:string)=>Promise<{reply:string}|null>>(async()=>null);
  const heading=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
- useEffect(()=>{
-  if(!savedAI)return;
-  const abort=new AbortController();
-  fetch('/api/ai/access',{cache:'no-store',signal:abort.signal}).then(r=>r.ok?r.json() as Promise<Access>:null)
-   .then(result=>{if(result&&typeof result.unlocked==='boolean'){adoptLegacyAIUnlock(result.unlocked);setAccess(result);}}).catch(()=>{});
-  return()=>abort.abort();
- },[savedAI]);
+ useEffect(()=>{if(access)adoptLegacyAIUnlock(access.unlocked);},[access]);
 
  const voiceAvailable=savedAI&&!!access?.unlocked&&!!access.audioAvailable;
  const shown=proposal??approved;
@@ -88,7 +81,7 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
       onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();void send();}}}/>
      {creation.error?<p role="alert">{creation.error}</p>:null}
      <div className="world-actions"><RealmButton type="submit" variant="primary" disabled={creation.pending||!message.trim()}>{shown?'Send message':'Create world'}</RealmButton>
-      {!voiceAvailable&&onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI settings</button>:null}
+      {!voiceAvailable&&onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI Features</button>:null}
      </div>
     </form>
     {voiceAvailable?<div className="world-voice">

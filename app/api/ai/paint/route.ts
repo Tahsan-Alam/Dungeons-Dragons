@@ -1,7 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {body,handle,throttle} from '../../../../server/http';
 import {RoomError} from '../../../../server/rooms';
-import {aiAccessState,accessConfigured} from '../../../../server/ai-access';
+import {aiAccessState,aiFeatureEnabled,accessConfigured} from '../../../../server/ai-access';
 import {aiCaps} from '../../../../server/ai-config';
 import {BudgetLedger,D1Ledger} from '../../../../server/ai-ledger';
 import {D1RateLimiter} from '../../../../server/rate-limit';
@@ -12,6 +12,7 @@ export async function POST(request:Request){
  return handle(async()=>{
   const input=parsePaintRequest(await body(request));
   if(!input)throw new RoomError('Choose a hero class and describe them in 3 to 200 characters.');
+  if(!aiFeatureEnabled(request,'paint'))throw new RoomError('Hero painting is switched off on this device. Enable it in AI Features to paint.',403,'AI_PAINT_DISABLED');
   await throttle(request,'creator');
   if(!accessConfigured(env)||!imagesConfigured(env))throw new RoomError('Painting is not set up on this server. You can still draw them.',503,'PAINT_UNAVAILABLE');
   const access=await aiAccessState(request,env);
