@@ -65,19 +65,16 @@ html[data-color-mode][data-theme] dialog.modal.options-menu .modal-head h2{font-
  html[data-color-mode][data-theme] dialog.modal.options-menu .modal-head h2{font-size:22px}
  .modal-esc{display:none}
  .options-menu .settings-shell{display:flex;flex-direction:column;height:calc(100dvh - 70px)}
- .options-menu .settings-navigation{flex-direction:row;gap:0;padding:0 8px;border-right:0;border-bottom:1px solid #2f3946;overflow-x:auto;scrollbar-width:none;flex:none;
-  -webkit-mask-image:linear-gradient(90deg,#000 82%,#0000);mask-image:linear-gradient(90deg,#000 82%,#0000)}
- .options-menu .settings-navigation::-webkit-scrollbar{display:none}
- .options-menu .settings-navigation>button{flex:none;min-height:48px;padding:0 12px;font-size:12.5px;text-align:center}
+ .options-menu .settings-navigation{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:0 4px;border-right:0;border-bottom:1px solid #2f3946;flex:none}
+ .options-menu .settings-navigation>button{justify-content:center;min-height:48px;padding:3px;font-size:clamp(10px,2.8vw,12.5px);line-height:1.2;letter-spacing:.06em;text-align:center}
  .options-menu .settings-navigation>button[aria-selected=true]::before{left:50%;top:auto;bottom:-5px;margin:0 0 0 -4px;width:8px;height:8px}
  .options-menu .settings-navigation>button[aria-selected=true]::after{left:12px;right:12px;bottom:0}
- .options-menu .settings-navigation>button:last-child{margin-right:40px}
  .options-menu .settings-content{padding:4px 16px 20px;flex:1}
  .options-foot{padding:10px 16px}
 }
 @media (max-height:500px) and (min-width:651px){.options-menu .settings-shell{height:calc(100dvh - 120px)}.options-foot{padding:8px 30px}}
 
-/* The Storyteller page: team AI as a menu row, the limits as three figures, the steps in the book's hand. */
+/* AI Features access, device settings and shared limits. */
 .ai-status{font:600 15.5px Cinzel,'EB Garamond',Georgia,serif;letter-spacing:.1em;text-transform:uppercase;color:#8d99a6;padding-right:36px}
 .ai-status.on{color:#8FD18B}
 .ai-limits{display:flex;gap:18px;font:500 13px Inter,system-ui,sans-serif;color:#a9b3be;white-space:nowrap}
@@ -86,7 +83,4 @@ html[data-color-mode][data-theme] dialog.modal.options-menu .modal-head h2{font-
 .options-menu .ai-unlock-form>label{font:500 21px 'EB Garamond',Georgia,serif;color:#F1E5CF}
 .options-menu .ai-unlock-fields input{background:#121820;border:1px solid #435263;border-radius:2px;color:#F1E5CF}
 .options-menu .ai-device-actions{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;margin-top:8px}
-.ai-steps{margin:10px 0 0;padding-left:22px;font:400 17px/1.5 'EB Garamond',Georgia,serif;color:#d2cbbf}
-.ai-steps li{padding:3px 0}
-.ai-steps li::marker{font-family:Cinzel,'EB Garamond',Georgia,serif;color:#9CC9EA}
 @media (max-width:650px){.ai-limits{gap:12px;flex-wrap:wrap}.ai-status{padding-right:0}}

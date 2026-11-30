@@ -1,20 +1,15 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useState} from 'react';
 import {HERO_ART_RATIO} from '../../game/presets';
 import type {HeroClass} from '../../game/types';
 import {MAX_PAINTINGS} from '../../game/own-paintings';
 import {Portrait} from './RealmKit';
+import {useAIAvailability} from './ai-preferences';
 import {borrowedName} from '../../game/paint-words';
 import {paintedFailed,usePaintedFigure} from './painted-portrait';
 
-type Access={imagesAvailable?:boolean;imagesPerDay?:number};
-/** Whether this server can paint for this device. The server answers from its own painting setup and the
-    device's AI on/off cookie, so painting works even where the paid text AI isn't set up. Checked once per screen. */
 export function useImageAccess(){
- const [access,setAccess]=useState<Access|null>(null);
- useEffect(()=>{const controller=new AbortController();
-  fetch('/api/ai/access',{cache:'no-store',signal:controller.signal}).then(r=>r.ok?r.json() as Promise<Access>:null).then(setAccess).catch(()=>{});
-  return()=>controller.abort();},[]);
+ const access=useAIAvailability();
  return access?.imagesAvailable?access:null;
 }
 

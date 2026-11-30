@@ -1,6 +1,29 @@
 'use client';
-import {useSyncExternalStore} from 'react';
+import {useEffect,useState,useSyncExternalStore} from 'react';
 
+export const AI_ACCESS_CHANGE='painted-realms-ai-access';
+export type AIAccess={
+ passwordRequired:boolean;available:boolean;remembered:boolean;enabled:boolean;unlocked:boolean;
+ voiceEnabled:boolean;paintEnabled:boolean;audioAvailable:boolean;imagesAvailable:boolean;imagesPerDay:number;
+ limits:{campaign:number;day:number;month:number};
+};
+
+export function useAIAvailability(enabled=true){
+ const [access,setAccess]=useState<AIAccess|null>(null);
+ useEffect(()=>{
+  if(!enabled)return;
+  let abort:AbortController|undefined;
+  function refresh(){
+   abort?.abort();
+   const controller=new AbortController();abort=controller;
+   fetch('/api/ai/access',{cache:'no-store',signal:controller.signal}).then(r=>r.ok?r.json() as Promise<AIAccess>:null)
+    .then(result=>{if(!controller.signal.aborted)setAccess(result);}).catch(()=>{});
+  }
+  refresh();window.addEventListener(AI_ACCESS_CHANGE,refresh);window.addEventListener('focus',refresh);
+  return()=>{abort?.abort();window.removeEventListener(AI_ACCESS_CHANGE,refresh);window.removeEventListener('focus',refresh);};
+ },[enabled]);
+ return enabled?access:null;
+}
 export const AI_PREFERENCE_KEY='painted-realms.ai-enabled.v1';
 const AI_PREFERENCE_REVISION_KEY='painted-realms.ai-preference-revision';
 const CHANGE_EVENT='painted-realms-ai-preference';

@@ -4,7 +4,7 @@ The game prepares optional SFX packs when a chapter opens. Generation happens on
 
 ## Safe defaults
 
-No credentials are needed for development. Leave `FAL_MODE=fixture` and `FAL_ENABLE_PAID=DISABLED`. Table settings -> Sound -> Generated effects defaults to Off. Turning it on in fixture mode prepares a manifest of the existing credited recordings, without calling any provider, reserving money or requiring object storage. Tests use mocked transport with network access disabled.
+No credentials are needed for development. Leave `FAL_MODE=fixture` and `FAL_ENABLE_PAID=DISABLED`. Table settings → AI Features → Generated effects defaults to Off. Turning it on in fixture mode prepares a manifest of the existing credited recordings, without calling any provider, reserving money or requiring object storage. Tests use mocked transport with network access disabled.
 
 No live generation or paid requests were used to implement or verify this infrastructure. Do not paste keys into source code, browser fields, commands, chat or Git. Local secrets belong in ignored `.dev.vars`; hosted credentials belong in secret bindings.
 
