@@ -2,6 +2,7 @@ import type {RealmEnemyArt} from './realm-encounters.ts';
 import type {StoryState,StoryRecord} from './campaign.ts';
 import type {AdventureBlueprint} from './creation.ts';
 import type {StructureBoard} from './structure-board.ts';
+import type {TravelState} from './travel.ts';
 export const ADVENTURE_CHAPTERS = {short: 1, standard: 3, long: 5} as const;
 export type RulesMode = 'simple' | 'classic';
 export type HeroClass = 'knight' | 'ranger' | 'mage' | 'cleric' | 'guardian' | 'rogue' | 'bard' | 'druid';
@@ -30,6 +31,8 @@ export interface KeeperPlan { move: 'hunt' | 'breath' | 'tide'; targetId?: strin
 export interface Tile { x: number; y: number; kind: 'grass' | 'path' | 'water' | 'wall'; decoration?: 'tree' | 'rock' | 'flower' | 'mushroom' | 'ruin' | SetPieceProp | GroundMark; }
 export interface Actor { id: string; playerId?: string; name: string; heroClass: HeroClass; color: string; enemy: boolean; bot: boolean; x: number; y: number; hp: number; maxHp: number; ac: number; speed: number; movement: number; actionUsed: boolean; guarding: boolean; potions: number; abilityUses: number; initiative: number; deathSuccesses: number; deathFailures: number; defeated: boolean;
   /** Shield wall: the guardian taking hits for this actor until the guardian's next turn. */ guardedBy?: string;
+  /** Board occupied by a hero. Omitted on the first chapter's main board. */ location?: string;
+  /** Latest chapter in which this hero has received first-arrival recovery. */ reachedScene?: number;
   /** Inspire: advantage on this actor's next attack roll. */ inspired?: boolean;
   /** Entangle: this actor cannot move on its next turn. */ rooted?: boolean;
   /** The final guardian of a chapter (game/keepers.ts). Absent on every other actor and on older saves. */ keeper?: KeeperKind;
@@ -41,13 +44,13 @@ export interface Actor { id: string; playerId?: string; name: string; heroClass:
 /** `bonus` and `ac` describe the roll for display (roll + bonus against AC); events recorded before they existed lack them. */
 export interface AttackResult { targetId: string; action: 'attack' | 'ability'; hit: boolean; critical: boolean; damage: number; bonus?: number; ac?: number; }
 export interface GameEvent { id: number; kind: 'story' | 'action' | 'roll' | 'system'; text: string; actorId?: string; roll?: number; attack?: AttackResult; }
-export interface GameState { /** Last chapter whose authored event has fired (0-based). */ realmEventScene?:number; structure?:StructureBoard; story?:StoryState; schemaVersion: 1; /** Narration edition (game/lore.ts); absent on saves made before it. */ lore?: number; options: GameOptions; rng: number; status: 'playing' | 'victory' | 'defeat'; width: number; height: number; tiles: Tile[]; actors: Actor[]; activeActorId: string; turnOrder: string[]; round: number; scene: number; sceneName: string; objective: string; relics: number; exit: {x:number;y:number}; chest: {x:number;y:number;opened:boolean}; events: GameEvent[]; eventSequence: number; }
+export interface GameState { travel?:TravelState; /** Last chapter whose authored event has fired (0-based). */ realmEventScene?:number; structure?:StructureBoard; story?:StoryState; schemaVersion: 1; /** Narration edition (game/lore.ts); absent on saves made before it. */ lore?: number; options: GameOptions; rng: number; status: 'playing' | 'victory' | 'defeat'; width: number; height: number; tiles: Tile[]; actors: Actor[]; activeActorId: string; turnOrder: string[]; round: number; scene: number; sceneName: string; objective: string; relics: number; exit: {x:number;y:number}; chest: {x:number;y:number;opened:boolean}; events: GameEvent[]; eventSequence: number; }
 export type GameAction = { type: 'passage'; passageId: number } | { type: 'move'; x: number; y: number } | { type: 'attack' | 'ability'; targetId: string } | { type: 'guard' | 'potion' | 'end' | 'interact' | 'advance' };
 /** `heroId` names the roster hero (game/presets.ts) the player chose, when they chose one. */
 export interface RoomPlayer extends PlayerSpec { ready: boolean; lastSeen: number; heroId?: string; }
 /** What anyone holding a party code may see before joining: enough to recognise the invitation. */
 export interface RoomPreview { code: string; title: string; world: string; biome: Biome; host: string; started: boolean; capacity: number; players: { name: string; heroId?: string; heroClass: HeroClass; bot: boolean; ready: boolean }[]; }
-export type ReplayCommand = {type:'narration';record:StoryRecord}|{type:'steer';text:string}|{type:'action';playerId:string;action:GameAction}|{type:'depart';playerId:string;run:boolean};
+export type ReplayCommand = {type:'narration';record:StoryRecord}|{type:'steer';text:string}|{type:'action';playerId:string;action:GameAction;travel?:true}|{type:'depart';playerId:string;run:boolean};
 export interface ReplayArchive { schemaVersion:1; initial:GameState; commands:ReplayCommand[]; complete:boolean; }
 export interface RoomView { code: string; hostId: string; version: number; players: RoomPlayer[]; options: GameOptions; game: GameState | null; createdAt: number; replay?:ReplayArchive; }
 export interface Session { code: string; playerId: string; token: string; }

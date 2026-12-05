@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {applyAction,createGame} from '../game/engine.ts';
 import {newReplay, reconstructReplay} from '../game/replay.ts';
-import {boardName, passagesFor} from '../game/structure-board.ts';
+import {boardName, passagesFor, PREVIOUS_CHAPTER} from '../game/structure-board.ts';
+import {playerBoard} from '../game/travel.ts';
 import {structureFixture} from '../game/structure-fixtures.ts';
 import type {StructurePlan} from '../game/structure-recipe.ts';
 import {DEFAULT_GUIDE} from '../game/creation.ts';
@@ -89,7 +90,7 @@ test('reviewed chapter recipes win over accepted, omitted and invalid optional p
  assert.deepEqual(reconstructReplay(room.replay!).at(-1),room.game);
 });
 
-test('room start records the chosen plan and authenticated traversal is shared and replayable',async()=>{
+test('room start records the chosen plan and authenticated traversal is independent and replayable',async()=>{
  const store=new MemoryRoomStore(), ledger=new BudgetLedger(new MemoryLedger());
  let structureRequests=0;
  const ai=new GameAI(config,ledger,async(_url,request)=>{
@@ -125,6 +126,7 @@ test('room start records the chosen plan and authenticated traversal is shared a
  const id=crypto.randomUUID(), entered=await command(leader,started,action,id);
  assert.equal(boardName(entered.game!),'The Rope Room');
  assert.equal(entered.game!.actors.filter(a=>!a.enemy).length,2);
+ assert.equal(boardName(playerBoard(entered.game!,other.playerId)),game.sceneName);
  assert.equal((await command(leader,started,action,id)).replay!.commands.length,1);
  const restored=await new RoomService(store).get(started.code,other.token);
  assert.ok('room' in restored);
@@ -133,5 +135,19 @@ test('room start records the chosen plan and authenticated traversal is shared a
  const returned=await command(leader,entered,{type:'action',action:{type:'passage',passageId:-1}});
  assert.equal(boardName(returned.game!),game.sceneName);
  assert.deepEqual(reconstructReplay(returned.replay!).at(-1),returned.game);
+ const atGateway=(await store.read(started.code))!;
+ const before=atGateway.room.game!;
+ before.chest.opened=true;before.relics=1;
+ const advancing=before.actors.find(a=>a.playerId===leader.playerId)!;
+ Object.assign(advancing,before.exit);
+ atGateway.room.replay=newReplay(before,false);
+ assert.ok(await store.compareAndSwap(started.code,atGateway.revision,atGateway));
+ const next=await command(leader,returned,{type:'action',action:{type:'advance'}});
+ assert.equal(next.game!.scene,1);
+ assert.equal(playerBoard(next.game!,other.playerId).scene,0);
+ const previous=await command(leader,next,{type:'action',action:{type:'passage',passageId:PREVIOUS_CHAPTER}});
+ assert.equal(previous.game!.scene,0);
+ assert.equal(previous.game!.relics,1);
+ assert.deepEqual(reconstructReplay(previous.replay!).at(-1),previous.game);
  assert.equal(structureRequests,1);
 });

@@ -19,7 +19,7 @@ export function adventureRecap(game:GameState):Recap {
   else if(onHero&&!byHero)damageTaken+=attack.damage;
  }
  return {
-  rounds:game.round,chapters:game.scene+1,
+  rounds:game.round,chapters:Math.max(game.scene,game.travel?.furthestScene??0)+1,
   heroes:heroes.map(hero=>({id:hero.id,name:hero.name,hp:Math.max(0,hero.hp),maxHp:hero.maxHp,fallen:hero.defeated||hero.hp<=0})),
   fallen:heroes.filter(hero=>hero.defeated||hero.hp<=0).map(hero=>hero.name),
   damageDealt,damageTaken,criticals,

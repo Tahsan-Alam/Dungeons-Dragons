@@ -10,6 +10,13 @@ declare namespace Cloudflare {
     AI_ENABLE_PAID?:string;
     AI_ENABLE_AUDIO?:string;
     AI_PLANNER_MODEL?:string;
+    AI_CREATE_MAX_OUTPUT_TOKENS?:string;
+    AI_PLAN_MAX_OUTPUT_TOKENS?:string;
+    AI_STRUCTURE_MAX_OUTPUT_TOKENS?:string;
+    AI_NARRATE_MAX_OUTPUT_TOKENS?:string;
+    AI_GUIDE_MAX_OUTPUT_TOKENS?:string;
+    AI_CHOOSE_MAX_OUTPUT_TOKENS?:string;
+    AI_SPEECH_MAX_OUTPUT_TOKENS?:string;
     AI_CAMPAIGN_MICRO_USD?:string;
     AI_DAY_MICRO_USD?:string;
     AI_MONTH_MICRO_USD?:string;

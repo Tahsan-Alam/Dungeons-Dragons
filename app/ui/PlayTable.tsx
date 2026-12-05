@@ -3,7 +3,8 @@ import {useEffect,useEffectEvent,useMemo,useRef,useState} from 'react';
 import type {Actor,GameAction,GameState,RoomView,Session} from '../../game/types';
 import {CLASS_INFO,NO_ROLL_ABILITY,SUPPORT_ABILITY} from '../../game/types';
 import {CLASS,canUsePassage,encounterCleared,getReachable,getQuestAction,getValidTargets} from '../../game/engine';
-import {boardKey,boardName,currentRoom,passagesFor} from '../../game/structure-board';
+import {actorBoardName,playerBoard} from '../../game/travel';
+import {boardKey,boardName,currentRoom,passagesFor,PREVIOUS_CHAPTER} from '../../game/structure-board';
 import {currentNarration} from '../../game/ai';
 import {storyGoal} from '../../game/campaign';
 import {KEEPER_PROFILE,armorOf} from '../../game/keepers';
@@ -45,12 +46,14 @@ type Props={game:GameState;room:RoomView|null;session:Session|null;busy:boolean;
  sceneOpen?:boolean};
 
 /** The play screen: the board fills the window and the controls float over the scene (design canvas, Play screen page). */
-export default function PlayTable({game,room,session,busy,connection,onAction,onMenu,onTitle,onHelp,onAI,onSettings,onTableDialogChange,voice,onVoice,music,onMusic,onSkip,rollsPending=false,thread=[],onListen,onNarrate,onSteer,journalRequest,sceneOpen=false}:Props){
+export default function PlayTable({game:table,room,session,busy,connection,onAction,onMenu,onTitle,onHelp,onAI,onSettings,onTableDialogChange,voice,onVoice,music,onMusic,onSkip,rollsPending=false,thread=[],onListen,onNarrate,onSteer,journalRequest,sceneOpen=false}:Props){
+ const me=session?.playerId||'you';
+ const game=useMemo(()=>playerBoard(table,me),[table,me]);
  const {preferences}=useControls();const board=useRef<BoardControls>(null),journalOpener=useRef<HTMLElement|null>(null),actionPending=useRef(false);
  const[paused,setPaused]=useState(false),[confirmEnd,setConfirmEnd]=useState(false),[moving,setMoving]=useState(false),[tool,setTool]=useState<Tool>('move'),[pickedId,setSelectedId]=useState(''),[detailId,setDetailId]=useState<string|null>(null);
  const[ownRoll,setOwnRoll]=useState<{request:AttackRollRequest;label:string}|null>(null),[journal,setJournal]=useState<JournalTab|null>(null),[sideTab,setSideTab]=useState<'party'|'foes'>('party'),[soundOpen,setSoundOpen]=useState(false),[sideOpen,setSideOpen]=useState(false),[seen,setSeen]=useState(game.eventSequence),[rollShown,setRollShown]=useState(false);
  const detail=game.actors.find(a=>a.id===detailId);
- const me=session?.playerId||'you',actor=game.actors.find(a=>a.id===game.activeActorId),mine=game.actors.find(a=>a.playerId===me);
+ const actor=table.actors.find(a=>a.id===game.activeActorId),mine=game.actors.find(a=>a.playerId===me);
  // Until the player picks someone, their own hero is the one selected.
  const selectedId=pickedId||mine?.id||'';
  const note=sealedNoteFor(game,me),noteKey=`${game.options.seed}:${me}`;
@@ -64,9 +67,9 @@ export default function PlayTable({game,room,session,busy,connection,onAction,on
  const tableDialogOpen=!!detail||confirmEnd||noteShown||roadOpen;
  useEffect(()=>{onTableDialogChange(tableDialogOpen);return()=>onTableDialogChange(false)},[tableDialogOpen,onTableDialogChange]);
  const myTurn=!!actor&&!actor.bot&&actor.playerId===me&&game.status==='playing';
- const clear=encounterCleared(game),quest=getQuestAction(game,actor),target=game.actors.find(a=>a.id===selectedId);
+ const clear=encounterCleared(game),quest=getQuestAction(game,mine),target=game.actors.find(a=>a.id===selectedId);
  const passage=passagesFor(game).find(p=>canUsePassage(game,actor,p));
- const returning=passage&&currentRoom(game)?.parent===passage.id;
+ const returning=passage&&(passage.id===PREVIOUS_CHAPTER||currentRoom(game)?.parent===passage.id);
  const turnKey=`${game.activeActorId}|${game.round}|${boardKey(game)}`,[toolTurn,setToolTurn]=useState(turnKey);
  if(toolTurn!==turnKey){setToolTurn(turnKey);setTool('move');}
  // eslint-disable-next-line react-hooks/set-state-in-effect -- an outside request (Ask’s Dialogue Log) opens the drawer once
@@ -117,7 +120,7 @@ export default function PlayTable({game,room,session,busy,connection,onAction,on
   if(myTurn&&(tool==='attack'||tool==='ability')&&actor&&getValidTargets(game,actor,tool==='ability').some(t=>t.id===a.id)){targetWith({type:tool,targetId:a.id});return}
   if(!a.enemy&&a.id!==mine?.id)setDetailId(a.id);
  }
- const party=game.actors.filter(a=>!a.enemy),foes=game.actors.filter(a=>a.enemy&&!a.defeated&&a.hp>0);const turns=useMemo(()=>upcomingTurns(game),[game]);
+ const party=game.actors.filter(a=>!a.enemy),foes=game.actors.filter(a=>a.enemy&&!a.defeated&&a.hp>0);const turns=useMemo(()=>upcomingTurns(table),[table]);
  const entries=useMemo(()=>{const list:JournalEntry[]=[...game.events.slice(-45).map(event=>({key:`event-${event.id}`,at:event.id,event})),...(game.story?.narrations.slice(-10)??[]).map(narration=>({key:`narration-${narration.eventId}`,at:narration.eventId,narration}))];return list.sort((a,b)=>b.at-a.at||Number(!!b.narration)-Number(!!a.narration))},[game.events,game.story?.narrations]);
  usePaintedTick(); // the hero sheet reads painted pictures directly
  const narrator=game.options.creation?.narrator,narratorName=gameMasterName(narrator)??'Storyteller';
@@ -135,7 +138,7 @@ export default function PlayTable({game,room,session,busy,connection,onAction,on
  const need=foe&&stats?game.options.rules==='simple'?'Anything but a 1':`${Math.max(2,armorOf(foe)-stats.bonus)} or more on the die`:'';
  return <div className={`play-screen ph realm${ownRoll||rollsPending?' rolling':''}${foe?' foe-open':''}`}>
   <div className="ph-board">
-   <Board controlsRef={board} focusId={mine?.id} game={game} actor={actor} tool={tool} onTile={(x,y)=>{if(myTurn&&tool==='move')act({type:'move',x,y})}} onActor={clickActor} onPassage={id=>act({type:'passage',passageId:id})} selectedId={selectedId} myTurn={myTurn&&!locked} onMotionChange={setMoving} autoFrame holdFeedback={(!!ownRoll&&!rollShown)||rollsPending}/>
+   <Board controlsRef={board} focusId={mine?.id} game={game} actor={myTurn?actor:undefined} tool={tool} onTile={(x,y)=>{if(myTurn&&tool==='move')act({type:'move',x,y})}} onActor={clickActor} onPassage={id=>act({type:'passage',passageId:id})} selectedId={selectedId} myTurn={myTurn&&!locked} onMotionChange={setMoving} autoFrame holdFeedback={(!!ownRoll&&!rollShown)||rollsPending}/>
   </div>
   <div className="ph-shade top" aria-hidden="true"/><div className="ph-shade bottom" aria-hidden="true"/>
 
@@ -163,7 +166,7 @@ export default function PlayTable({game,room,session,busy,connection,onAction,on
    <div role="tablist" className="ph-tabs small"><button type="button" role="tab" aria-selected={sideTab==='party'} tabIndex={sideTab==='party'?0:-1} onClick={()=>setSideTab('party')}>Party</button><button type="button" role="tab" aria-selected={sideTab==='foes'} tabIndex={sideTab==='foes'?0:-1} onClick={()=>setSideTab('foes')}>Foes · {foes.length}</button></div>
    <ul role="tabpanel">{(sideTab==='party'?party:foes).map(a=><li key={a.id}><button type="button" className={`ph-member ${a.id===game.activeActorId?'active':''} ${a.id===selectedId?'selected':''} ${a.hp<=0?'fallen':''}`} onClick={()=>{setSelectedId(a.id);if(!a.enemy)setDetailId(a.id)}}>
     <span className="ph-face"><ActorPortrait actor={a} biome={game.options.biome}/></span>
-    <span className="ph-member-info"><span className="ph-member-name">{a.name}{a.id===mine?.id?<i> · you</i>:null}<b>{a.hp}/{a.maxHp}</b></span><span className={`ph-bar ${a.enemy?'foe':''} health-${healthLevel(a.hp,a.maxHp)}`}><span style={{width:`${Math.max(0,a.hp/a.maxHp)*100}%`}}/></span>{a.hp<=0?<small>Down</small>:a.guarding?<small>Guarding</small>:null}</span>
+    <span className="ph-member-info"><span className="ph-member-name">{a.name}{a.id===mine?.id?<i> · you</i>:null}<b>{a.hp}/{a.maxHp}</b></span><span className={`ph-bar ${a.enemy?'foe':''} health-${healthLevel(a.hp,a.maxHp)}`}><span style={{width:`${Math.max(0,a.hp/a.maxHp)*100}%`}}/></span>{a.hp<=0?<small>Down</small>:a.guarding?<small>Guarding</small>:null}{!a.enemy&&actorBoardName(game,a)!==boardName(game)?<small>{actorBoardName(game,a)}</small>:null}</span>
    </button></li>)}{sideTab==='foes'&&!foes.length?<li className="ph-note">No foes stand.</li>:null}</ul>
   </section>
 
@@ -187,7 +190,7 @@ export default function PlayTable({game,room,session,busy,connection,onAction,on
     <div className="ph-hero-info"><strong>{mine.name}</strong><span className="ph-hero-hp"><span>HP</span><span className={`ph-bar health-${healthLevel(mine.hp,mine.maxHp)}`}><span style={{width:`${Math.max(0,mine.hp/mine.maxHp)*100}%`}}/></span><b>{mine.hp}/{mine.maxHp}</b></span>
     <span className="ph-hero-stats">AC {mine.ac}{myTurn?<> · <b>{actor?.movement??0}</b> tiles · <b>{actor?.actionUsed?0:1}</b> action</>:<> · {actor?`${actor.name}’s turn`:'Waiting'}</>}</span></div></div>:null}
    <div className="ph-actions" role="group" aria-label="Actions">
-    {passage?<button type="button" className="ph-action passage" disabled={!myTurn||locked} aria-label={passage.label} data-tooltip={passage.label} onClick={()=>act({type:'passage',passageId:passage.id})}><Icon name={returning?'back':'passage'}/><span>{returning?'Return':'Enter'}</span></button>:null}
+    {passage?<button type="button" className={`ph-action passage${passage.id===PREVIOUS_CHAPTER?' quest':''}`} disabled={!myTurn||locked} aria-label={passage.label} data-tooltip={passage.label} onClick={()=>act({type:'passage',passageId:passage.id})}><Icon name={returning?'back':'passage'}/><span>{passage.id===PREVIOUS_CHAPTER?'Previous chapter':returning?'Return':'Enter'}</span></button>:null}
     <button type="button" className={`ph-action ${tool==='move'?'chosen':''}`} disabled={!myTurn||locked} onClick={()=>setTool('move')} aria-pressed={tool==='move'} data-tooltip={actionTip('move')}><kbd>{shortcut('move')}</kbd>{myTurn?<small className="tiles">{actor?.movement??0} tiles</small>:null}<Icon name="move"/><span>Move</span></button>
     <button type="button" className={`ph-action ${tool==='attack'?'chosen':''}`} disabled={!myTurn||locked||actor?.actionUsed} onClick={()=>setTool('attack')} aria-pressed={tool==='attack'} data-tooltip={actionTip('attack')}><kbd>{shortcut('attack')}</kbd><Icon name="sword"/><span>Attack</span></button>
     <button type="button" className={`ph-action ${tool==='ability'?'chosen':''}`} disabled={!myTurn||locked||actor?.actionUsed||!actor?.abilityUses} onClick={()=>setTool('ability')} aria-pressed={tool==='ability'} data-tooltip={actionTip('ability')}><kbd>{shortcut('ability')}</kbd><small>×{mine?.abilityUses??0}</small><Icon name="spark"/><span>{mine?CLASS_INFO[mine.heroClass].ability:'Power'}</span></button>

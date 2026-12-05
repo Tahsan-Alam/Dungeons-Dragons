@@ -7,12 +7,12 @@ import { HERO_CLASSES } from '../game/types.ts';
 import { HEROES } from '../game/presets.ts';
 import type { RoomPreview } from '../game/types.ts';
 import { applyAction, createGame, runBots } from '../game/engine.ts';
+import {chapterStructureRecipe,installChapterStructure,PREVIOUS_CHAPTER} from '../game/structure-board.ts';
 import {appendReplay,newReplay} from '../game/replay.ts';
 import type { RoomStore, StoredRoom } from './room-store.ts';
 import {cleanPrompt,installCampaign,acceptNarration,narrationFixture,applyStoryDirection,guidanceFixture} from '../game/campaign.ts';
 import {legalChoices,fixtureChoice} from '../game/legal-actions.ts';
 import type {GameAI} from './ai-service.ts';
-import {chapterStructureRecipe,installChapterStructure} from '../game/structure-board.ts';
 import {MAX_STRUCTURE_ROOMS} from '../game/structure-recipe.ts';
 
 export const ROOM_CAPACITY = 10;
@@ -90,7 +90,7 @@ function validateAction(input: unknown): GameAction {
     return {type:a.type,targetId:a.targetId};
   }
   if (a.type === 'passage') {
-    if (typeof a.passageId !== 'number' || !Number.isInteger(a.passageId) || a.passageId < -1 || a.passageId >= MAX_STRUCTURE_ROOMS) return reject('Choose a valid passage.');
+    if (typeof a.passageId !== 'number' || !Number.isInteger(a.passageId) || a.passageId < PREVIOUS_CHAPTER || a.passageId >= MAX_STRUCTURE_ROOMS) return reject('Choose a valid passage.');
     return {type:'passage',passageId:a.passageId};
   }
   if (['guard','potion','end','interact','advance'].includes(String(a.type))) return {type:a.type} as GameAction;
@@ -301,7 +301,7 @@ export class RoomService {
       }
       // One saved telling at chapter boundaries, never on polling or rendering.
       if(room.game?.options.aiEnabled===true&&room.game.story&&room.game.story.narrations.length<NARRATION_LIMIT&&
-        (command.type==='start'||command.type==='action'&&(room.game.scene!==record.room.game?.scene||room.game.status!==record.room.game?.status))){
+        (command.type==='start'||command.type==='action'&&((room.game.travel?.furthestScene??room.game.scene)>(record.room.game?.travel?.furthestScene??record.room.game?.scene??0)||room.game.status!==record.room.game?.status))){
         const narration=this.ai?await this.ai.narrate(code,room.game):narrationFixture(room.game);
         if(!room.game.story.narrations.some(n=>n.eventId===narration.eventId)){
           room.game=acceptNarration(room.game,narration);room.replay=appendReplay(room.replay!,{type:'narration',record:narration});

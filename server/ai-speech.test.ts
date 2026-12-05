@@ -1,9 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {realtimeSpeech,speechDataUrl,speechRequest,SPEECH_TOKENS,SPEECH_MODEL,SPEECH_RESERVATION,SPEECH_CACHE_BYTES,SPEECH_AUDIO_BYTES} from './ai-speech.ts';
+import {realtimeSpeech,speechDataUrl,speechRequest,SPEECH_TOKENS,SPEECH_MODEL,speechReservation,SPEECH_CACHE_BYTES,SPEECH_AUDIO_BYTES} from './ai-speech.ts';
 import {GameAI} from './ai-service.ts';
+import {aiOutputTokens} from './ai-config.ts';
 import {BudgetLedger,MemoryLedger,DEFAULT_CAPS,LEDGER_BYTES} from './ai-ledger.ts';
 
+const SPEECH_RESERVATION=speechReservation();
 const caption='The lantern glows.';
 const config={mode:'openai',enabled:'I_ACCEPT_SMALL_API_CHARGES',audio:'I_ACCEPT_PAID_AUDIO',key:'mock-only'};
 const record={eventId:1,caption,source:'fixture' as const};
@@ -63,6 +65,14 @@ test('audition presses each generate fresh audio with character delivery, while 
  const second=mock(),other=new GameAI(config,ledger,second.transport);
  assert.ok(await other.speak('creator',record,true,undefined,style,'press-two'));assert.equal(second.calls,1);
  assert.equal(Object.keys((await store.read()).entries).length,2);
+});
+test('configured speech tokens reach the session, request and ledger',async()=>{
+ const store=new MemoryLedger(),m=mock(),limit=1000;
+ const ai=new GameAI({...config,outputTokens:aiOutputTokens({AI_SPEECH_MAX_OUTPUT_TOKENS:String(limit)})},new BudgetLedger(store),m.transport);
+ assert.ok(await ai.speak('room',record));
+ assert.equal(m.socket.sent[0].session?.max_output_tokens,limit);
+ assert.equal(m.socket.sent[1].response?.max_output_tokens,limit);
+ assert.equal(Object.values((await store.read()).entries)[0].reserved,speechReservation(limit));
 });
 test('three short auditions fit alongside cached content and preserve the bounded audio contract',async()=>{
  const store=new MemoryLedger(),ledger=new BudgetLedger(store,{...DEFAULT_CAPS,campaign:2_000_000,day:2_000_000});

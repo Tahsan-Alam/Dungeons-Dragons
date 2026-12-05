@@ -8,7 +8,8 @@ export function newReplay(initial:GameState,complete=true):ReplayArchive {
  return {schemaVersion:1,initial:structuredClone(initial),commands:[],complete};
 }
 export function appendReplay(replay:ReplayArchive,command:ReplayCommand):ReplayArchive {
- return {...replay,commands:[...replay.commands,structuredClone(command)]};
+ const recorded=command.type==='action'&&!replay.initial.travel?{...command,travel:true as const}:command;
+ return {...replay,commands:[...replay.commands,structuredClone(recorded)]};
 }
 /** Stored as a seed state plus accepted inputs, never a second source of authority. */
 export function* iterateReplay(archive:ReplayArchive):Generator<GameState> {
@@ -20,7 +21,11 @@ export function* iterateReplay(archive:ReplayArchive):Generator<GameState> {
   const key=boardKey(game),tiles=maps.get(key)??game.tiles;maps.set(key,tiles);
   const structure=game.structure;
   const chapter=structure?.chapter;
-  last=chapter
+  const travel=game.travel&&{...game.travel,boards:Object.fromEntries(Object.entries(game.travel.boards).map(([key,board])=>{
+   const tiles=maps.get(key)??board.tiles;maps.set(key,tiles);
+   return [key,{...board,tiles}];
+  }))};
+  last=travel ? {...game,tiles,travel} : chapter
    ? {...game,tiles,structure:{...structure!,chapter:{...chapter,tiles:maps.get(`${game.scene}:-1`)??chapter.tiles}}}
    : {...game,tiles};
   return last;
@@ -35,7 +40,7 @@ export function* iterateReplay(archive:ReplayArchive):Generator<GameState> {
   }else if(command.type==='steer'){
    game=applyStoryDirection(game,command.text);
   }else if(command.type==='action'){
-   game=applyAction(game,command.playerId,command.action);frame=normalize(game);if(frame)yield frame;
+   game=applyAction(game,command.playerId,command.action,command.travel===true);frame=normalize(game);if(frame)yield frame;
    game=runBots(game,g=>pending.push(g));
   }else{
    game=structuredClone(game);const actor=game.actors.find(a=>a.playerId===command.playerId);if(actor)actor.bot=true;

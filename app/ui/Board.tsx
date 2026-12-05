@@ -1,6 +1,7 @@
 'use client';
 import {memo,type ReactNode,type Ref,useCallback,useEffect,useEffectEvent,useId,useImperativeHandle,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {Actor,GameState} from '../../game/types';
+import {localActors} from '../../game/travel';
 import {canUsePassage,getReachable,getValidTargets} from '../../game/engine';
 import {Icon} from './Art';
 import PassageArt from './PassageArt';
@@ -82,7 +83,8 @@ function useBoardFeedback(game:GameState,enabled:boolean,resetKey:string|number|
  useEffect(()=>{const pending=timers.current;return()=>{for(const timer of pending)clearTimeout(timer)}},[]);
  return shown;
 }
-export default function Board({game,actor,tool,onTile,onActor,onPassage,selectedId,myTurn,controlsRef,focusId,caption,onMotionChange,animateMovement=true,motionResetKey,autoFrame=false,holdFeedback=false,children}:{game:GameState;actor?:Actor;tool:Tool;onTile:(x:number,y:number)=>void;onActor:(a:Actor)=>void;onPassage?:(id:number)=>void;selectedId:string;myTurn:boolean;controlsRef?:Ref<BoardControls>;focusId?:string;caption?:string;onMotionChange?:(moving:boolean)=>void;animateMovement?:boolean;motionResetKey?:string|number;autoFrame?:boolean;holdFeedback?:boolean;children?:ReactNode}){
+export default function Board({game:board,actor,tool,onTile,onActor,onPassage,selectedId,myTurn,controlsRef,focusId,caption,onMotionChange,animateMovement=true,motionResetKey,autoFrame=false,holdFeedback=false,children}:{game:GameState;actor?:Actor;tool:Tool;onTile:(x:number,y:number)=>void;onActor:(a:Actor)=>void;onPassage?:(id:number)=>void;selectedId:string;myTurn:boolean;controlsRef?:Ref<BoardControls>;focusId?:string;caption?:string;onMotionChange?:(moving:boolean)=>void;animateMovement?:boolean;motionResetKey?:string|number;autoFrame?:boolean;holdFeedback?:boolean;children?:ReactNode}){
+ const game=useMemo(()=>({...board,actors:localActors(board)}),[board]);
  const {reducedMotion,viewMode,setViewMode}=useTheme();
  const projection=useMemo(()=>createBoardProjection(viewMode,game.width,game.height),[viewMode,game.width,game.height]);
  const motion=useActorMotion(game,projection,focusId??actor?.id,animateMovement,motionResetKey,reducedMotion,onMotionChange);

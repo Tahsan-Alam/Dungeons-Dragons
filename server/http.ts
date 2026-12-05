@@ -5,11 +5,11 @@ import { D1RateLimiter } from './rate-limit.ts';
 import type { RateCategory } from './rate-limit.ts';
 import {GameAI} from './ai-service.ts';
 import {BudgetLedger,D1Ledger} from './ai-ledger.ts';
-import {aiCaps} from './ai-config.ts';
+import {aiCaps,aiOutputTokens} from './ai-config.ts';
 
 export function service(allowPaid=false,allowAudio=true) {
   if(!env.DB)throw new RoomError('Online rooms are temporarily unavailable. Solo adventures still work.',503,'DATABASE_UNAVAILABLE');
-  const ai=new GameAI({mode:env.AI_MODE,enabled:allowPaid?env.AI_ENABLE_PAID:'DISABLED',key:env.OPENAI_API_KEY,audio:allowAudio?env.AI_ENABLE_AUDIO:undefined,planner:env.AI_PLANNER_MODEL},new BudgetLedger(new D1Ledger(env.DB),aiCaps(env)));
+  const ai=new GameAI({mode:env.AI_MODE,enabled:allowPaid?env.AI_ENABLE_PAID:'DISABLED',key:env.OPENAI_API_KEY,audio:allowAudio?env.AI_ENABLE_AUDIO:undefined,planner:env.AI_PLANNER_MODEL,outputTokens:aiOutputTokens(env)},new BudgetLedger(new D1Ledger(env.DB),aiCaps(env)));
   return new RoomService(new D1RoomStore(env.DB),Date.now,ai);
 }
 export async function throttle(request:Request,category:RateCategory,token?:string) {

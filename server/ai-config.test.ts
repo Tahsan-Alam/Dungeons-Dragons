@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {aiCaps,MAX_CONFIGURED_CAPS} from './ai-config.ts';
+import {aiCaps,aiOutputTokens,DEFAULT_OUTPUT_TOKENS,MAX_CONFIGURED_CAPS} from './ai-config.ts';
 import {DEFAULT_CAPS} from './ai-ledger.ts';
 test('team caps preserve defaults and accept only bounded integer overrides',()=>{
  assert.deepEqual(aiCaps({}),DEFAULT_CAPS);
@@ -11,4 +11,14 @@ test('team caps preserve defaults and accept only bounded integer overrides',()=
  for(const value of ['0','-1','NaN','Infinity','1.5','10000000000000000000',' 100',''])assert.equal(aiCaps({AI_MONTH_MICRO_USD:value}).month,0);
  assert.equal(aiCaps({AI_DAY_MICRO_USD:'100000',AI_CAMPAIGN_MICRO_USD:'50000'}).day,100_000);
  assert.equal(aiCaps({AI_DAY_MICRO_USD:'8000001'}).day,8_000_000);
+});
+
+test('output token overrides are separate by role and bounded',()=>{
+ assert.deepEqual(aiOutputTokens({}),DEFAULT_OUTPUT_TOKENS);
+ assert.deepEqual(aiOutputTokens({AI_CREATE_MAX_OUTPUT_TOKENS:'8000',AI_SPEECH_MAX_OUTPUT_TOKENS:'9000',AI_PLAN_MAX_OUTPUT_TOKENS:'32000'}),{
+  ...DEFAULT_OUTPUT_TOKENS,create:8000,plan:16_384,speech:7200,
+ });
+ for(const value of ['0','-1','NaN','Infinity','1.5','10000000000000000000',' 100','']){
+  assert.equal(aiOutputTokens({AI_CREATE_MAX_OUTPUT_TOKENS:value}).create,0);
+ }
 });

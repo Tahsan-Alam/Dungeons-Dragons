@@ -15,6 +15,18 @@ const fixtureSettings = [
   'FAL_MODE=fixture',
   'FAL_ENABLE_PAID=DISABLED',
   '',
+  '# AI output token limits and shared spending caps (microdollars).',
+  'AI_CREATE_MAX_OUTPUT_TOKENS=6400',
+  'AI_PLAN_MAX_OUTPUT_TOKENS=6400',
+  'AI_STRUCTURE_MAX_OUTPUT_TOKENS=4500',
+  'AI_NARRATE_MAX_OUTPUT_TOKENS=2000',
+  'AI_GUIDE_MAX_OUTPUT_TOKENS=2000',
+  'AI_CHOOSE_MAX_OUTPUT_TOKENS=2000',
+  'AI_SPEECH_MAX_OUTPUT_TOKENS=7200',
+  'AI_CAMPAIGN_MICRO_USD=400000',
+  'AI_DAY_MICRO_USD=1000000',
+  'AI_MONTH_MICRO_USD=4000000',
+  '',
 ].join('\n');
 
 function run(args, capture=false) {
