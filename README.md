@@ -8,6 +8,8 @@ A playable cooperative browser adventure with hand-drawn artwork in 2D and 2.5D.
 
 ## Play
 
+**Install on a phone.** Open the game over HTTPS. On Android, open Chrome’s menu and choose **Install app** or **Add to Home screen**. On iPhone, use Safari’s **Share → Add to Home Screen**, enable **Open as Web App** if shown, then tap **Add**. Open the new icon while connected to the internet. Start and resume your solo playtest from that icon, since the installed app can have its own local saves.
+
 - **Create an adventure:** New quest follows **Personality → World → Hero → Set Out**. Name **The Ever-Speaking One** and choose how they guide the party. Submit a world brief with places, monsters, events or enterable structures, then refine the proposal in the same conversation and approve it before choosing a hero. Quick start uses the title and Steady personality with a starter world and hero.
 - **Shape the world and hero:** The Game Master uses the available woodland, ruins and coast boards, creature artwork and encounter templates. You choose what belongs in the world. The Game Master’s personality affects delivery, encounter pressure, recovery, luck and when events occur. Choose a roster hero or make your own. The approved world, Game Master name and personality, and hero are saved for play and replay.
 - **Read live speech:** short narrator comments and voice calls show captions below the creation scene. Recent speech stays readable when sound is muted or a call ends. Scroll or focus the transcript to review it, choose Latest to follow along again, or Clear to remove it. Captions keep only a bounded recent history for this visit; Controls include reduced-motion support and screen-reader announcements at pauses rather than every streamed character.

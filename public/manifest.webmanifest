@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Painted Realms",
+  "short_name": "Painted Realms",
+  "description": "A hand-drawn cooperative adventure. Play solo or gather a party of up to ten.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#141a23",
+  "theme_color": "#141a23",
+  "icons": [
+    { "src": "/icons/painted-realms-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/painted-realms-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/painted-realms-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
