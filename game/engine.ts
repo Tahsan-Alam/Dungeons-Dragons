@@ -9,7 +9,8 @@ import {gameMasterDisposition,gameMasterPolicy} from './game-master.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
 import {hash, random} from './seed.ts';
-import {chapterStructureRecipe, currentRoom, installChapterStructure, passagesFor, visitPassage, type Passage} from './structure-board.ts';
+import {boardKey, boardName, CHAPTER_ENTRY, PREVIOUS_CHAPTER, chapterStructureRecipe, currentRoom, installChapterStructure, passagesFor, prepareRoom, structureArrival, visitPassage, type Passage} from './structure-board.ts';
+import {allActors, localActors, locationOf, moveToBoard, placeTravelers, snapshotBoard, switchBoard, viewBoard} from './travel.ts';
 import {cellKey as key, distance as manhattan, generateTerrain, neighbors, sealPockets, walkable} from './board-map.ts';
 
 // This module deliberately has no network, clock, browser, or model dependencies.
@@ -54,10 +55,11 @@ function event(game: GameState, kind: GameEvent['kind'], text: string, actorId?:
 }
 
 function occupied(game: GameState, x: number, y: number, ignoreId?: string) {
-  return game.actors.some(a => a.id !== ignoreId && !a.defeated && a.x === x && a.y === y);
+  return localActors(game).some(a => a.id !== ignoreId && !a.defeated && a.x === x && a.y === y);
 }
 
 function search(game: GameState, actor: Actor, limit = actor.movement) {
+  game = actor.enemy ? game : viewBoard(game, locationOf(actor));
   const distances = new Map<string, number>([[key(actor.x, actor.y), 0]]);
   const positions = [{ x: actor.x, y: actor.y }];
   for (let i = 0; i < positions.length; i++) {
@@ -96,14 +98,15 @@ export function hasLineOfSight(game: GameState, a: { x: number; y: number }, b: 
 
 export function getValidTargets(game: GameState, actor: Actor, ability = false): Actor[] {
   if (game.status !== 'playing' || actor.hp <= 0 || actor.actionUsed || actor.defeated || (ability && actor.abilityUses < 1)) return [];
+  game = actor.enemy ? game : viewBoard(game, locationOf(actor));
   if (ability && !actor.enemy && SUPPORT_ABILITY[actor.heroClass]) {
     // Healing light reaches a hurt ally within 4; shield wall an adjacent ally; inspire an ally within 4 who is not already inspired.
     const cls = actor.heroClass, range = cls === 'guardian' ? 1 : 4;
-    return game.actors.filter(target => !target.defeated && target.enemy === actor.enemy && manhattan(actor, target) <= range && hasLineOfSight(game, actor, target)
+    return localActors(game).filter(target => !target.defeated && target.enemy === actor.enemy && manhattan(actor, target) <= range && hasLineOfSight(game, actor, target)
       && (cls === 'cleric' ? target.hp < target.maxHp : target.id !== actor.id && target.hp > 0 && (cls !== 'bard' || !target.inspired)));
   }
   const range = CLASS[actor.heroClass].range + (ability && actor.heroClass === 'ranger' ? 2 : 0);
-  return game.actors.filter(target => !target.defeated && target.enemy !== actor.enemy && target.hp > 0
+  return localActors(game).filter(target => !target.defeated && target.enemy !== actor.enemy && target.hp > 0
     && manhattan(actor, target) <= range && hasLineOfSight(game, actor, target));
 }
 
@@ -128,6 +131,13 @@ export function chapterName({options, lore}: Pick<GameState, 'options' | 'lore'>
   return placeName({options, lore, scene}) ?? locations?.[scene % locations.length] ?? SCENES[options.biome][scene];
 }
 
+function recoverHero(game: GameState, actor: Actor) {
+  const policy = gameMasterPolicy(game.options.creation?.narrator);
+  actor.hp = Math.min(actor.maxHp, Math.max(Math.ceil(actor.maxHp / 2), actor.hp + Math.ceil(actor.maxHp * (policy?.recovery ?? 0.35))));
+  actor.defeated = false; actor.deathFailures = 0; actor.deathSuccesses = 0; actor.guarding = false;
+  actor.potions = Math.max(policy?.minimumPotions ?? 2, actor.potions); actor.abilityUses = 2;
+}
+
 function setupScene(game: GameState) {
   makeMap(game);
   const policy = gameMasterPolicy(game.options.creation?.narrator);
@@ -137,9 +147,7 @@ function setupScene(game: GameState) {
   const spawn = [{ x: 3, y: 7 }, { x: 2, y: 6 }, { x: 2, y: 8 }, { x: 3, y: 5 }, { x: 3, y: 9 }, { x: 2, y: 4 }, { x: 2, y: 10 }, { x: 4, y: 6 }, { x: 4, y: 8 }, { x: 4, y: 4 }];
   heroes.forEach((a, i) => {
     a.x = spawn[i].x; a.y = spawn[i].y;
-    a.hp = Math.min(a.maxHp, Math.max(Math.ceil(a.maxHp / 2), a.hp + Math.ceil(a.maxHp * (policy?.recovery ?? 0.35))));
-    a.defeated = false; a.deathFailures = 0; a.deathSuccesses = 0; a.guarding = false;
-    a.potions = Math.max(policy?.minimumPotions ?? 2, a.potions); a.abilityUses = 2;
+    recoverHero(game, a);
   });
   game.actors = heroes;
   const final=game.scene>=storyGoal(game)-1;
@@ -211,7 +219,7 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
   if(options.aiEnabled!==undefined&&typeof options.aiEnabled!=='boolean')throw new Error('Choose whether to use AI.');
   if(options.creation&&(!parseBlueprint(options.creation)||players[0].name!==options.creation.hero.name||players[0].heroClass!==options.creation.hero.heroClass))throw new Error('Review the selected story and character.');
   if(lastPlannedChapter(options.creation?.story)>ADVENTURE_CHAPTERS[options.duration??'standard'])throw new Error('Choose a length that includes every requested chapter.');
-  const game: GameState = { schemaVersion: 1, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
+  const game: GameState = { schemaVersion: 1, travel: {boards: {}, furthestScene: 0}, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
     tiles: [], actors: [], activeActorId: '', turnOrder: [], round: 1, scene: 0, sceneName: '', objective: '', relics: 0,
     exit: { x: 18, y: 7 }, chest: { x: 10, y: 7, opened: false }, events: [], eventSequence: 0 };
   // The player's own hero (always the first player) keeps the painted portrait they chose, if any.
@@ -229,7 +237,7 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
   return installCampaign(game,campaignFixture(options,players));
 }
 
-function isEncounterClear(game: GameState) { return !game.actors.some(a => a.enemy && a.hp > 0); }
+function isEncounterClear(game: GameState) { return !localActors(game).some(a => a.enemy && a.hp > 0); }
 export function encounterCleared(game: GameState) { return isEncounterClear(game); }
 
 export interface QuestAction {
@@ -241,6 +249,7 @@ export interface QuestAction {
 
 /** Quest interactions cost no action or movement, but require the active hero nearby. */
 export function getQuestAction(game: GameState, actor?: Actor | null): QuestAction | null {
+  if (actor && !actor.enemy) game = viewBoard(game, locationOf(actor));
   if (!actor || game.status !== 'playing' || currentRoom(game) || !isEncounterClear(game)) return null;
   const advancing = game.chest.opened, final = game.scene >= storyGoal(game)-1;
   const destination = advancing ? game.exit : game.chest;
@@ -255,7 +264,8 @@ export function getQuestAction(game: GameState, actor?: Actor | null): QuestActi
 
 export function canUsePassage(game: GameState, actor: Actor | undefined, passage: Passage): boolean {
   return game.status === 'playing' && !!actor && actor.id === game.activeActorId && !actor.enemy && !actor.bot
-    && actor.hp > 0 && !actor.defeated && isEncounterClear(game) && manhattan(actor, passage.at) <= 1;
+    && (!game.travel || locationOf(actor) === boardKey(game)) && actor.hp > 0 && !actor.defeated
+    && (passage.id === PREVIOUS_CHAPTER || isEncounterClear(game)) && manhattan(actor, passage.at) <= 1;
 }
 
 function evaluate(game: GameState) {
@@ -272,7 +282,7 @@ function evaluate(game: GameState) {
     } else {
       game.objective = game.chest.opened ? 'Bring the lantern shard to the glowing gateway.' : 'The guardians are gone. Open the chest to collect a lantern shard.';
     }
-    for (const ally of game.actors.filter(a => !a.enemy && a.hp <= 0)) {
+    for (const ally of localActors(game).filter(a => !a.enemy && a.hp <= 0)) {
       ally.hp = Math.ceil(ally.maxHp / 2); ally.defeated = false; ally.deathFailures = 0; ally.deathSuccesses = 0;
       event(game, 'system', `The lantern revives ${ally.name} as the encounter ends.`);
     }
@@ -309,7 +319,7 @@ function playRealmEvent(game: GameState, roundBoundary: boolean) {
   game.realmEventScene = game.scene;
   event(game, 'story', `${chapterEvent.name}. ${chapterEvent.description}`);
   if (chapterEvent.kind === 'omen') return;
-  for (const hero of game.actors.filter(actor => !actor.enemy && actor.hp > 0 && !actor.defeated)) {
+  for (const hero of localActors(game).filter(actor => !actor.enemy && actor.hp > 0 && !actor.defeated)) {
     const before = hero.hp;
     if (chapterEvent.kind === 'relief') hero.hp = Math.min(hero.maxHp, hero.hp + (disposition === 'compassionate' ? 4 : 2));
     else if (!hero.guarding) hero.hp = Math.max(1, hero.hp - (disposition === 'severe' ? 3 : disposition === 'compassionate' ? 1 : 2));
@@ -325,9 +335,26 @@ function nextTurn(game: GameState) {
   // A full pass can include downed heroes, who receive their death saves then skip.
   for (let i = 0; i <= game.turnOrder.length; i++) {
     index = (index + 1) % game.turnOrder.length;
-    if (index === 0) {game.round++;playRealmEvent(game, true);}
-    const actor = game.actors.find(a => a.id === game.turnOrder[index]);
+    if (index === 0) {
+      game.round++;
+      if (game.travel) {
+        const previous = boardKey(game);
+        const occupied = new Set(localActors(game).filter(a => !a.enemy && a.hp > 0).map(locationOf));
+        for (const key of occupied) {
+          switchBoard(game, key);
+          playRealmEvent(game, true);
+        }
+        switchBoard(game, previous);
+      } else playRealmEvent(game, true);
+    }
+    const id = game.turnOrder[index];
+    const actor = allActors(game).find(a => a.id === id);
     if (!actor || actor.defeated || (actor.enemy && actor.hp <= 0)) continue;
+    if (game.travel) {
+      const key = actor.enemy ? Object.keys(game.travel.boards).find(key => game.travel!.boards[key].enemies.includes(actor)) ?? boardKey(game) : locationOf(actor);
+      if (actor.enemy && !game.actors.some(a => !a.enemy && locationOf(a) === key && a.hp > 0)) continue;
+      switchBoard(game, key);
+    }
     game.activeActorId = actor.id;
     if (actor.hp <= 0 && (game.options.rules === 'simple' || actor.deathSuccesses >= 3)) continue;
     beginTurn(game, actor);
@@ -338,7 +365,7 @@ function nextTurn(game: GameState) {
 
 /** Sneak attack: another hero stands next to the target. */
 function flanked(game: GameState, actor: Actor, target: Actor) {
-  return game.actors.some(a => a.id !== actor.id && a.enemy === actor.enemy && !a.defeated && a.hp > 0 && manhattan(a, target) === 1);
+  return localActors(game).some(a => a.id !== actor.id && a.enemy === actor.enemy && !a.defeated && a.hp > 0 && manhattan(a, target) === 1);
 }
 
 /** A Keeper's pounce: advantage and an extra damage die on top of its usual strike. */
@@ -347,7 +374,7 @@ interface StrikeExtra { advantage?: boolean; extraDie?: boolean; verb?: string }
 function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, extra: StrikeExtra = {}) {
   const stats = CLASS[actor.heroClass];
   // Shield wall: an enemy blow aimed at a guarded ally lands on the guardian while they stand beside them.
-  const guardian = actor.enemy && target.guardedBy ? game.actors.find(a => a.id === target.guardedBy && !a.defeated && a.hp > 0 && manhattan(a, target) <= 1) : undefined;
+  const guardian = actor.enemy && target.guardedBy ? localActors(game).find(a => a.id === target.guardedBy && !a.defeated && a.hp > 0 && manhattan(a, target) <= 1) : undefined;
   if (guardian) { event(game, 'action', `${guardian.name} steps in front of ${target.name} and takes the blow.`, guardian.id); target = guardian; }
   const inspired = !!actor.inspired;
   if (inspired) { actor.inspired = false; event(game, 'action', `${actor.name} attacks with inspiration (advantage).`, actor.id); }
@@ -388,6 +415,113 @@ function fall(game: GameState, target: Actor) {
   target.deathSuccesses = 0; target.deathFailures = 0;
   if (target.keeper) { delete target.plan; delete target.exposed; }
   event(game, 'action', target.keeper ? KEEPER_PROFILE[target.keeper].defeat(target.name) : `${target.name} ${target.enemy ? 'is defeated.' : 'is down! Healing light can get them back up.'}`, target.id);
+}
+
+/** Companions follow when their area would otherwise be left without a human. */
+function travelersFor(game: GameState, actor: Actor): Actor[] {
+  const party = localActors(game).filter(a => !a.enemy && a.id !== actor.id);
+  return [actor, ...party.filter(a => a.bot && !party.some(hero => !hero.bot))];
+}
+
+function chapterBoard(game: GameState, scene: number) {
+  const chapter: GameState = {...game, scene, actors: game.actors.filter(a => !a.enemy).map(a => ({...a})),
+    events: [], realmEventScene: undefined,
+    structure: game.structure && {plan: game.structure.plan, site: null, room: -1, clearedRooms: []}};
+  if (chapter.structure?.plan === undefined && chapter.structure) delete chapter.structure.plan;
+  setupScene(chapter);
+  return chapter;
+}
+
+function enableTravel(game: GameState) {
+  const parked = game.structure?.chapter;
+  game.travel = {boards: {}, furthestScene: game.scene};
+  const direction = game.story?.direction;
+  if (direction?.endAfterChapter) direction.endingScene ??= game.scene;
+  for (const actor of game.actors.filter(a => !a.enemy)) {
+    moveToBoard(game, actor);
+    if (game.scene) actor.reachedScene = game.scene;
+  }
+  if (parked && game.structure) {
+    const structure = {...game.structure, room: -1};
+    delete structure.chapter;
+    game.travel.boards[`${game.scene}:-1`] = {...snapshotBoard(game), ...parked, structure};
+    delete game.structure.chapter;
+    game.turnOrder = [...new Set([...parked.turnOrder, ...game.turnOrder])];
+  }
+}
+
+function changeChapter(game: GameState, actor: Actor, step: -1 | 1) {
+  const travel = game.travel!;
+  const scene = game.scene + step, key = `${scene}:-1`;
+  const travelers = travelersFor(game, actor);
+  const isNew = scene > travel.furthestScene;
+  const chapter = travel.boards[key] ? undefined : chapterBoard(game, scene);
+  if (chapter) {
+    if (isNew) {
+      travel.furthestScene = scene;
+      game.rng = chapter.rng;
+      game.turnOrder.push(...chapter.turnOrder.filter(id => !game.turnOrder.includes(id)));
+    } else {
+      // Older saves only kept the current chapter. Restore the earlier map as already cleared.
+      chapter.chest.opened = true;
+      chapter.objective = 'The shard is collected. Follow the road to another chapter.';
+      chapter.realmEventScene = scene;
+      for (const enemy of chapter.actors.filter(a => a.enemy)) { enemy.hp = 0; enemy.defeated = true; }
+    }
+    travel.boards[key] = snapshotBoard(chapter);
+  }
+  switchBoard(game, key);
+  if (isNew && chapter && travelers.length === game.actors.filter(a => !a.enemy).length) {
+    for (const hero of travelers) {
+      Object.assign(hero, chapter.actors.find(a => a.id === hero.id), {reachedScene: scene});
+      moveToBoard(game, hero);
+    }
+    game.turnOrder = chapter.turnOrder;
+    game.activeActorId = chapter.activeActorId;
+    game.round = chapter.round;
+  } else {
+    placeTravelers(game, travelers, step === 1 ? CHAPTER_ENTRY : game.exit);
+    for (const hero of travelers) {
+      if (scene <= (hero.reachedScene ?? 0)) continue;
+      recoverHero(game, hero);
+      hero.reachedScene = scene;
+    }
+  }
+  if (isNew && chapter) {
+    event(game, 'system', `${travelers.map(hero => hero.name).join(', ')} reach a new chapter and recover some health, powers and supplies.`, actor.id);
+    for (const opening of chapter.events) event(game, opening.kind, opening.text);
+  } else {
+    event(game, 'story', `${actor.name} ${step === 1 ? 'travels to' : 'returns to'} ${game.sceneName}.`, actor.id);
+  }
+}
+
+function travelPassage(game: GameState, actor: Actor, passage: Passage) {
+  if (passage.id === PREVIOUS_CHAPTER) { changeChapter(game, actor, -1); return; }
+  const previous = game.structure!.room;
+  const key = `${game.scene}:${passage.id}`;
+  const travelers = travelersFor(game, actor);
+  if (!game.travel!.boards[key]) {
+    const room = prepareRoom(game, passage.id);
+    addRoomGuardian(room);
+    game.travel!.boards[key] = snapshotBoard(room);
+  }
+  const returning = currentRoom(game)?.parent === passage.id;
+  switchBoard(game, key);
+  placeTravelers(game, travelers, structureArrival(game, previous));
+  const room = currentRoom(game);
+  event(game, 'story', returning ? `${actor.name} returns to ${boardName(game)}.`
+    : `${actor.name} enters ${room!.name}. ${room!.description}`, actor.id);
+}
+
+function addRoomGuardian(game: GameState) {
+  const room = currentRoom(game), structure = game.structure;
+  if (!room?.guarded || !structure || structure.clearedRooms.includes(structure.room)) return;
+  const hp = (game.options.rules === 'simple' ? 8 : 10) + game.scene * 2;
+  const guardian = makeEnemy(`guardian-${game.scene}-${structure.room}`, ENEMIES[game.options.biome][0], {x: 14, y: 7},
+    {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4 + (gameMasterPolicy(game.options.creation?.narrator)?.enemySpeed ?? 0), heroClass: 'knight', color: '#9ead7e'});
+  game.actors.push(guardian);
+  game.turnOrder.push(guardian.id);
+  game.objective = 'Defeat the room’s guardian to use its passages.';
 }
 
 function perform(game: GameState, actor: Actor, action: GameAction) {
@@ -432,19 +566,17 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
   } else if (action.type === 'passage') {
     const passage = passagesFor(game).find(p => p.id === action.passageId);
     if (!passage || actor.enemy) throw new Error('Choose a passage on this board.');
-    if (!isEncounterClear(game)) throw new Error('Defeat the guardians before using a passage.');
+    if (passage.id !== PREVIOUS_CHAPTER && !isEncounterClear(game)) throw new Error('Defeat the guardians before using a passage.');
     if (!canUsePassage(game, actor, passage)) throw new Error('Move next to the passage first.');
+    if (game.travel) {
+      travelPassage(game, actor, passage);
+      evaluate(game);
+      return;
+    }
     const returning = currentRoom(game)?.parent === passage.id;
     visitPassage(game, actor, passage);
     const room = currentRoom(game);
-    if (room?.guarded && !game.structure!.clearedRooms.includes(game.structure!.room)) {
-      const hp = (game.options.rules === 'simple' ? 8 : 10) + game.scene * 2;
-      const guardian = makeEnemy(`guardian-${game.scene}-${game.structure!.room}`, ENEMIES[game.options.biome][0], {x: 14, y: 7},
-        {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4 + (gameMasterPolicy(game.options.creation?.narrator)?.enemySpeed ?? 0), heroClass: 'knight', color: '#9ead7e'});
-      game.actors.push(guardian);
-      game.turnOrder.push(guardian.id);
-      game.objective = 'Defeat the room’s guardian to use its passages.';
-    }
+    addRoomGuardian(game);
     event(game, 'story', returning
       ? `${actor.name} leads the party back to ${room?.name ?? game.sceneName}.`
       : `${actor.name} leads the party into ${room!.name}. ${room!.description}`, actor.id);
@@ -472,6 +604,8 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
       event(game, 'story', bossWords(game, game.story?.direction?.endAfterChapter?'Your party brings the gathered light home. The remaining paths can wait: tonight, the friends you protected have a beacon again. Adventure complete!':storyGoal(game)===3?'Three shards become one warm light. The Hollow Keeper fades, the paths bloom again, and your party carries a new story home. Adventure complete!':`${game.relics===1?'One recovered shard shines':`${game.relics} shards shine`} with warm light. The Hollow Keeper fades, the paths bloom again, and your party carries a new story home. Adventure complete!`));
       // A planned story payoff becomes an outcome only after legal victory.
       if(!endingEarly&&game.story?.campaign.resolution)event(game,'story',game.story.campaign.resolution);
+    } else if (game.travel) {
+      changeChapter(game, actor, 1);
     } else {
       game.scene++;
       const minimum = gameMasterPolicy(game.options.creation?.narrator)?.minimumPotions ?? 2;
@@ -485,12 +619,13 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
 }
 
 /** Apply a human-controlled action to a copy. Invalid requests never mutate the input. */
-export function applyAction(game: GameState, actorPlayerId: string, action: GameAction): GameState {
+export function applyAction(game: GameState, actorPlayerId: string, action: GameAction, allowTravel = true): GameState {
   if (game.status !== 'playing') throw new Error('This adventure is over. Start a new one to play again.');
   const active = game.actors.find(a => a.id === game.activeActorId);
   if (!active || active.playerId !== actorPlayerId || active.bot || active.enemy) throw new Error('It is not your turn.');
   if (active.hp <= 0 || active.defeated) throw new Error('Your hero is down and cannot act.');
   const copy = structuredClone(game);
+  if (allowTravel && !copy.travel && (action.type === 'advance' || action.type === 'passage')) enableTravel(copy);
   perform(copy, copy.actors.find(a => a.id === active.id)!, action);
   return copy;
 }
@@ -509,6 +644,7 @@ function botTurn(game: GameState, actor: Actor, observe?:FrameObserver) {
   if (actor.keeper && keeperTurn(game, actor, observe)) return;
   if (!actor.enemy && isEncounterClear(game)) {
     if (currentRoom(game)) return;
+    if (game.travel && game.chest.opened && game.actors.some(a => !a.enemy && !a.bot)) return;
     const destination = game.chest.opened ? game.exit : game.chest;
     approach(game, actor, destination, 1, observe);
     if (manhattan(actor, destination) <= 1) perform(game, actor, { type: game.chest.opened ? 'advance' : 'interact' });
@@ -516,14 +652,14 @@ function botTurn(game: GameState, actor: Actor, observe?:FrameObserver) {
   }
   if (!actor.enemy && actor.abilityUses > 0 && supportTurn(game, actor, observe)) return;
   if (!actor.enemy && actor.heroClass === 'cleric' && actor.abilityUses > 0) {
-    const ally = game.actors.filter(a => !a.enemy && !a.defeated && a.hp < a.maxHp * 0.65).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    const ally = localActors(game).filter(a => !a.enemy && !a.defeated && a.hp < a.maxHp * 0.65).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (ally) {
       approach(game, actor, ally, 4, observe);
       if (getValidTargets(game, actor, true).some(a => a.id === ally.id)) { perform(game, actor, { type: 'ability', targetId: ally.id }); return; }
     }
   }
   if (!actor.enemy && actor.hp < actor.maxHp * 0.35 && actor.potions > 0) { perform(game, actor, { type: 'potion' }); return; }
-  const enemies = game.actors.filter(a => a.enemy !== actor.enemy && a.hp > 0 && !a.defeated);
+  const enemies = localActors(game).filter(a => a.enemy !== actor.enemy && a.hp > 0 && !a.defeated);
   const target = enemies.sort((a, b) => manhattan(actor, a) - manhattan(actor, b) || a.hp - b.hp)[0];
   if (!target) return;
   approach(game, actor, target, CLASS[actor.heroClass].range, observe);
@@ -544,7 +680,7 @@ function keeperBoard(game: GameState, actor: Actor): KeeperBoard {
     wall: c => game.tiles[c.y * game.width + c.x]?.kind === 'wall',
     free: c => walkable(game, c.x, c.y) && !occupied(game, c.x, c.y, actor.id), refuge: c => isRefuge(game, c.x, c.y) };
 }
-const standing = (game: GameState) => game.actors.filter(a => !a.enemy && a.hp > 0 && !a.defeated);
+const standing = (game: GameState) => localActors(game).filter(a => !a.enemy && a.hp > 0 && !a.defeated);
 
 function keeperPlan(game: GameState, actor: Actor): KeeperPlan | null {
   const move = KEEPER_PROFILE[actor.keeper!].move, heroes = standing(game), board = keeperBoard(game, actor);
@@ -571,7 +707,7 @@ function keeperTurn(game: GameState, actor: Actor, observe?: FrameObserver): boo
   }
   if (!plan) return false;
   actor.plan = plan; actor.actionUsed = true;
-  const target = game.actors.find(a => a.id === plan.targetId);
+  const target = localActors(game).find(a => a.id === plan.targetId);
   event(game, 'action', `${actor.name} ${profile.announce!(target?.name ?? 'the party')}`, actor.id);
   return true;
 }
@@ -592,7 +728,7 @@ function releaseKeeperPlan(game: GameState, actor: Actor, plan: KeeperPlan, obse
     for (const c of plan.route ?? []) { if (!free(c) || isRefuge(game, c.x, c.y)) break; actor.x = c.x; actor.y = c.y; }
     event(game, 'action', `${actor.name} ${profile.release}`, actor.id);
     observe?.(structuredClone(game));
-    const target = game.actors.find(a => a.id === plan.targetId);
+    const target = localActors(game).find(a => a.id === plan.targetId);
     if (target && target.hp > 0 && !target.defeated && onTiles(plan.tiles, target) && manhattan(actor, target) <= 1)
       strike(game, actor, target, false, { advantage: true, extraDie: true, verb: profile.verb });
     else {
@@ -623,7 +759,7 @@ function releaseKeeperPlan(game: GameState, actor: Actor, plan: KeeperPlan, obse
 
 /** Scripted use of the guardian, bard and druid abilities. Returns true when the turn's action was spent. */
 function supportTurn(game: GameState, actor: Actor, observe?: FrameObserver): boolean {
-  const cls = actor.heroClass, enemies = game.actors.filter(a => a.enemy && a.hp > 0 && !a.defeated);
+  const cls = actor.heroClass, enemies = localActors(game).filter(a => a.enemy && a.hp > 0 && !a.defeated);
   if (!enemies.length) return false;
   if (cls === 'guardian') {
     const ward = getValidTargets(game, actor, true).filter(a => a.hp < a.maxHp * 0.7 && enemies.some(e => manhattan(e, a) <= 2)).sort((a, b) => a.hp - b.hp)[0];
@@ -650,13 +786,13 @@ export function runBots(game: GameState, observe?:FrameObserver): GameState {
     const actor = copy.actors.find(a => a.id === copy.activeActorId);
     if (!actor) break;
     if (!actor.bot && !actor.enemy && actor.hp > 0 && !actor.defeated) break;
-    const sceneBefore = copy.scene;
+    const turnOrderBefore = copy.turnOrder;
     if (actor.hp > 0 && !actor.defeated) botTurn(copy, actor, observe);
     evaluate(copy);
     observe?.(structuredClone(copy));
     if (copy.status !== 'playing') break;
     // Advancing has already selected the new scene's first actor.
-    if (copy.scene === sceneBefore) {nextTurn(copy);observe?.(structuredClone(copy));}
+    if (copy.turnOrder === turnOrderBefore) {nextTurn(copy);observe?.(structuredClone(copy));}
   }
   return copy;
 }

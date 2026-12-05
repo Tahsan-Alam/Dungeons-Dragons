@@ -15,7 +15,9 @@ export interface RollFeed {
  actors:Record<string,Actor>;
  queue:SharedRoll[];
 }
-const actorsById=(game:GameState)=>Object.fromEntries(game.actors.map(a=>[a.id,a]));
+import {allActors} from '../../game/travel.ts';
+
+const actorsById=(game:GameState)=>Object.fromEntries(allActors(game).map(a=>[a.id,a]));
 
 /** Opening a saved table starts here; its historical rolls stay in the journal. */
 export function startRollFeed(gameId:string|null,game:GameState|null,includeOpeningRolls=false):RollFeed {

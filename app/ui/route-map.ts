@@ -41,15 +41,16 @@ export interface RouteView {
 export function routeView(game:GameState):RouteView|null {
  const tale=builtInTale(game.options.creation?.story);if(!tale)return null;
  const route=ROUTES[tale],total=storyGoal(game),victory=game.status==='victory';
- const cleared=victory?total:Math.min(game.scene,total);
+ const furthest=Math.max(game.scene,game.travel?.furthestScene??0);
+ const cleared=victory?total:Math.min(furthest,total);
  // The stop each chapter stands at: a long tale's two middle places are on the road beyond the second stop.
  const stopOf=(scene:number)=>{const place=chapterPlace({...game,scene});return place>=3?1:place};
  const last=victory?game.scene:Math.min(game.scene,total-1),before=Math.max(0,...Array.from({length:last},(_,s)=>stopOf(s)));
- const here=stopOf(last),reached=victory?2:Math.max(before,here);
+ const here=stopOf(last),reached=victory?2:Math.max(0,...Array.from({length:Math.min(furthest+1,total)},(_,s)=>stopOf(s)));
  const lit:RoadId[]=[...route.legs.slice(0,reached),...(victory?route.home:[])];
  // A leg relights when the party first crosses it; a run that stays on a road or circles back relights nothing new.
- const fresh:RoadId[]=victory?[...route.legs.slice(Math.max(before,here)),...route.home]:here>before?[route.legs[here-1]]:[];
- return {tale,total,cleared,here:victory?null:here,lit,fresh,recovered:Math.min(game.relics,3),victory,place:victory?undefined:game.sceneName,back:here<before};
+ const fresh:RoadId[]=victory?[...route.legs.slice(Math.max(before,here)),...route.home]:game.scene===furthest&&here>before?[route.legs[here-1]]:[];
+ return {tale,total,cleared,here:victory?null:here,lit,fresh,recovered:Math.min(game.relics,3),victory,place:victory?undefined:game.sceneName,back:!victory&&here<reached};
 }
 
 /** One line that carries the same state for screen readers. */

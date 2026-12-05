@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {applyAction,createGame,runBots} from '../../game/engine.ts';
 import {GAME_MASTERS,HEROES,TALES} from '../../game/presets.ts';
+import {CHAPTER_ENTRY,PREVIOUS_CHAPTER} from '../../game/structure-board.ts';
 import type {GameOptions,GameState} from '../../game/types.ts';
 import type {StoryBlueprint} from '../../game/creation.ts';
 import {ROUTES,describeRoute,fitView,routeHeadline,routeView} from './route-map.ts';
@@ -66,6 +67,14 @@ test('a long built-in tale walks its two middle places on the road to the third 
 test('custom tales get no map',()=>{
  const story:StoryBlueprint={title:'The Clockwork Orchard',synopsis:'Gears grow on the trees.',timeline:'Harvest',world:'Cogmere',locations:['The gear gate','The oil well','The spring tower'],biome:'woodland'};
  assert.equal(routeView(start(story)),null);
+});
+
+test('returning to an earlier chapter leaves the unlocked road lit',()=>{
+ let game=clearChapter(start(TALES[0].story));
+ Object.assign(active(game),CHAPTER_ENTRY);
+ game=applyAction(game,player.id,{type:'passage',passageId:PREVIOUS_CHAPTER});
+ const view=routeView(game)!;
+ assert.deepEqual({here:view.here,lit:view.lit,fresh:view.fresh,cleared:view.cleared},{here:0,lit:['w1'],fresh:[],cleared:1});
 });
 
 test('every route starts at its first stop, and the view keeps the focus box at any panel shape',()=>{

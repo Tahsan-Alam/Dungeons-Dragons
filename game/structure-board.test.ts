@@ -3,7 +3,8 @@ import test from 'node:test';
 import {cellKey, connectedCells, distance, walkable} from './board-map.ts';
 import {applyAction, canUsePassage, createGame, encounterCleared, getQuestAction, getReachable, getValidTargets, runBots} from './engine.ts';
 import {appendReplay, newReplay, reconstructReplay} from './replay.ts';
-import {boardKey, boardName, installChapterStructure, passagesFor} from './structure-board.ts';
+import {boardKey, boardName, CHAPTER_ENTRY, installChapterStructure, passagesFor, PREVIOUS_CHAPTER} from './structure-board.ts';
+import {localActors, playerBoard} from './travel.ts';
 import {structureFixture} from './structure-fixtures.ts';
 import {parseStructurePlan, parseStructureRecipe, type StructureRecipe} from './structure-recipe.ts';
 import {DEFAULT_OPTIONS, type Cell, type GameAction, type PlayerSpec} from './types.ts';
@@ -111,7 +112,7 @@ test('nested exploration survives a saved game and replay without changing chapt
  assert.deepEqual(game.chest,start.chest);
  assert.deepEqual(game.exit,start.exit);
  assert.equal(game.relics,1);
- assert.deepEqual(game.turnOrder,start.turnOrder);
+ assert.deepEqual(game.turnOrder.filter(id=>!id.startsWith('guardian-')),start.turnOrder);
  const frames=reconstructReplay(JSON.parse(JSON.stringify(archive)));
  assert.deepEqual(frames.at(-1),game);
  const halls=frames.filter(frame=>boardKey(frame)==='0:0');
@@ -120,7 +121,7 @@ test('nested exploration survives a saved game and replay without changing chapt
  assert.notDeepEqual(halls[0].tiles,frames[0].tiles);
 });
 
-test('passages and ten arrival positions stay connected, and pre-structure saves keep their boards', ()=>{
+test('passages stay connected with ten players, and pre-structure replays keep their boards', ()=>{
  const fullParty=Array.from({length:10},(_,i)=>({...players[0],id:String(i),name:`Hero ${i}`}));
  for(const biome of ['woodland','ruins','coast'] as const){
   for(let i=0;i<12;i++){
@@ -133,19 +134,113 @@ test('passages and ten arrival positions stay connected, and pre-structure saves
    Object.assign(actor,entrance.at);
    game=applyAction(game,actor.playerId!,{type:'passage',passageId:0});
    const cells=new Set(connectedCells(game,passagesFor(game)[0].at).map(p=>cellKey(p.x,p.y)));
-   assert.equal(new Set(game.actors.map(a=>cellKey(a.x,a.y))).size,10);
-   assert.ok(game.actors.every(a=>cells.has(cellKey(a.x,a.y))));
+   assert.deepEqual(localActors(game).map(a=>a.id),[actor.id]);
+   assert.ok(cells.has(cellKey(localActors(game)[0].x,localActors(game)[0].y)));
    assert.ok(passagesFor(game).every(p=>cells.has(cellKey(p.at.x,p.at.y))));
   }
  }
  const game=createGame(players,DEFAULT_OPTIONS);
  delete game.structure;
+ delete game.travel;
  game.chest.opened=true;
  const actor=game.actors.find(a=>a.id===game.activeActorId)!;
  Object.assign(actor,game.exit);
  for(const enemy of game.actors.filter(a=>a.enemy)){enemy.hp=0;enemy.defeated=true;}
- const next=applyAction(game,'you',{type:'advance'});
+ const next=applyAction(game,'you',{type:'advance'},false);
  assert.equal(next.scene,1);
  assert.equal(next.structure,undefined);
- assert.deepEqual(passagesFor(next),[]);
+ assert.equal(passagesFor(next).some(p=>p.id>=0),false);
+});
+
+test('heroes take separate turns in nested rooms and on the main board', ()=>{
+ let game=createGame([...players,{...players[0],id:'guest',name:'Wren',heroClass:'cleric'}],DEFAULT_OPTIONS);
+ installChapterStructure(game,recipe);
+ const hero=(id:string)=>game.actors.find(a=>a.playerId===id)!;
+ game.activeActorId=hero('you').id;
+ game.turnOrder=[hero('you').id,hero('guest').id,...game.turnOrder.filter(id=>id.startsWith('enemy-'))];
+ for(const foe of game.actors.filter(a=>a.enemy)){foe.hp=0;foe.defeated=true;}
+ const entrance=passagesFor(game)[0].at;
+ Object.assign(hero('you'),entrance);
+ const guestStart={x:hero('guest').x,y:hero('guest').y};
+ game=applyAction(game,'you',{type:'passage',passageId:0});
+ assert.equal(boardName(playerBoard(game,'guest')),game.sceneName);
+ assert.deepEqual({x:hero('guest').x,y:hero('guest').y},guestStart);
+ const guest=hero('guest');
+ Object.assign(hero('you'),passagesFor(game).find(p=>p.id===1)!.at);
+ game=applyAction(game,'you',{type:'passage',passageId:1});
+ const guardian=localActors(game).find(a=>a.enemy)!;
+ assert.equal(boardName(game),'Deep Hollow');
+ assert.throws(()=>applyAction(game,'guest',{type:'end'}),/your turn/);
+ game=runBots(applyAction(game,'you',{type:'end'}));
+ assert.equal(game.activeActorId,guest.id);
+ assert.equal(boardKey(game),'0:-1');
+ Object.assign(hero('guest'),{x:hero('you').x,y:hero('you').y});
+ hero('you').hp--;
+ assert.ok(!getValidTargets(game,hero('guest'),true).some(a=>a.id===hero('you').id));
+ assert.throws(()=>applyAction(game,'guest',{type:'attack',targetId:guardian.id}),/valid target/);
+ Object.assign(hero('guest'),game.chest);
+ game=applyAction(game,'guest',{type:'interact'});
+ assert.equal(game.relics,1);
+ assert.equal(boardName(playerBoard(game,'you')),'Deep Hollow');
+ assert.equal(localActors(playerBoard(game,'you')).find(a=>a.enemy)?.id,guardian.id);
+});
+
+test('chapter gateways let heroes advance and backtrack independently without repeating rewards', ()=>{
+ let game=createGame([...players,{...players[0],id:'guest',name:'Wren'}],DEFAULT_OPTIONS);
+ const hero=(id:string)=>game.actors.find(a=>a.playerId===id)!;
+ for(const foe of game.actors.filter(a=>a.enemy)){foe.hp=0;foe.defeated=true;}
+ game.activeActorId=hero('you').id;
+ Object.assign(hero('you'),game.chest);
+ game=applyAction(game,'you',{type:'interact'});
+ Object.assign(hero('you'),game.exit);
+ const start=structuredClone(game);
+ game=applyAction(game,'you',{type:'advance'});
+ assert.equal(game.scene,1);
+ assert.equal(playerBoard(game,'guest').scene,0);
+ const guest=hero('guest');
+ const oldEnemies=playerBoard(game,'guest').actors.filter(a=>a.enemy);
+ let archive=appendReplay(newReplay(start),{type:'action',playerId:'you',action:{type:'advance'}});
+ // The first arrival is by the return passage, even while this chapter's guardians are alive.
+ assert.deepEqual({x:hero('you').x,y:hero('you').y},CHAPTER_ENTRY);
+ game=applyAction(game,'you',{type:'passage',passageId:PREVIOUS_CHAPTER});
+ archive=appendReplay(archive,{type:'action',playerId:'you',action:{type:'passage',passageId:PREVIOUS_CHAPTER}});
+ assert.equal(game.scene,0);
+ assert.deepEqual(game.actors.filter(a=>a.enemy),oldEnemies);
+ assert.deepEqual(hero('guest'),guest);
+ assert.equal(game.chest.opened,true);
+ assert.equal(game.relics,1);
+ assert.throws(()=>applyAction(game,'you',{type:'interact'}),/shard is collected/);
+ assert.deepEqual(reconstructReplay(JSON.parse(JSON.stringify(archive))).at(-1),game);
+ game=JSON.parse(JSON.stringify(game));
+ hero('you').hp-=3;
+ hero('you').potions=0;
+ hero('you').abilityUses=0;
+ const hp=hero('you').hp;
+ game=applyAction(game,'you',{type:'advance'});
+ assert.equal(game.scene,1);
+ assert.equal(hero('you').hp,hp);
+ assert.equal(hero('you').potions,0);
+ assert.equal(hero('you').abilityUses,0);
+ assert.equal(game.relics,1);
+});
+
+test('a legacy replay keeps its party traversal and can continue with independent travel', ()=>{
+ const game=createGame([...players,{...players[0],id:'guest',name:'Wren'}],DEFAULT_OPTIONS);
+ delete game.travel;
+ installChapterStructure(game,recipe);
+ const active=game.actors.find(a=>a.id===game.activeActorId)!;
+ for(const foe of game.actors.filter(a=>a.enemy)){foe.hp=0;foe.defeated=true;}
+ Object.assign(active,passagesFor(game)[0].at);
+ const enter={type:'action',playerId:active.playerId!,action:{type:'passage',passageId:0}} as const;
+ const archive=newReplay(game);
+ archive.commands.push(enter); // Written before personal locations were introduced.
+ const legacy=reconstructReplay(archive).at(-1)!;
+ assert.equal(boardName(legacy),'Timber Hall');
+ assert.equal(legacy.travel,undefined);
+ const leave={type:'action',playerId:active.playerId!,action:{type:'passage',passageId:-1}} as const;
+ const continued=applyAction(legacy,leave.playerId,leave.action);
+ const other=game.actors.find(a=>!a.enemy&&a.id!==active.id)!;
+ assert.equal(boardName(continued),game.sceneName);
+ assert.equal(boardName(playerBoard(continued,other.playerId!)),'Timber Hall');
+ assert.deepEqual(reconstructReplay(appendReplay(archive,leave)).at(-1),continued);
 });

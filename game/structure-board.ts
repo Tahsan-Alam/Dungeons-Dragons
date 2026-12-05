@@ -5,7 +5,9 @@ import type {Actor, Biome, Cell, GameState, Tile} from './types.ts';
 import type {PassageKind, StructurePlan, StructureRecipe} from './structure-recipe.ts';
 
 const CHAPTER = -1;
-const RETURN = {x: 2, y: 7};
+export const PREVIOUS_CHAPTER = -2;
+export const CHAPTER_ENTRY = {x: 2, y: 7};
+const RETURN = CHAPTER_ENTRY;
 // These squares are in the shared generator's connected clearings.
 const CHILD_SLOTS = [{x: 17, y: 4}, {x: 17, y: 10}, {x: 10, y: 6}];
 const PASSAGE_NAMES: Record<PassageKind, string> = {door: 'Door', trapdoor: 'Trapdoor', cave: 'Cave entrance', secret: 'Secret passage'};
@@ -80,12 +82,38 @@ function childPassages(recipe: StructureRecipe, room: number): Passage[] {
 
 export function passagesFor(game: GameState): Passage[] {
   const structure = game.structure;
-  if (!structure?.site) return [];
-  const {recipe, at} = structure.site;
   const room = currentRoom(game);
-  if (!room) return [{id: 0, at, kind: recipe.rooms[0].entrance, label: `${PASSAGE_NAMES[recipe.rooms[0].entrance]} to ${recipe.name}`}];
+  if (!room) {
+    const passages: Passage[] = [];
+    if (structure?.site) {
+      const {recipe, at} = structure.site;
+      passages.push({id: 0, at, kind: recipe.rooms[0].entrance, label: `${PASSAGE_NAMES[recipe.rooms[0].entrance]} to ${recipe.name}`});
+    }
+    if (game.scene > 0) passages.push({id: PREVIOUS_CHAPTER, at: CHAPTER_ENTRY, kind: 'door', label: `Return to chapter ${game.scene}`});
+    return passages;
+  }
+  const {recipe} = structure!.site!;
   const parent = room.parent === CHAPTER ? game.sceneName : recipe.rooms[room.parent].name;
-  return [{id: room.parent, at: RETURN, kind: room.entrance, label: `Return to ${parent}`}, ...childPassages(recipe, structure.room)];
+  return [{id: room.parent, at: RETURN, kind: room.entrance, label: `Return to ${parent}`}, ...childPassages(recipe, structure!.room)];
+}
+
+export function structureArrival(game: GameState, previous: number): Cell {
+  const room = currentRoom(game);
+  if (!room) return game.structure!.site!.at;
+  return passagesFor(game).find(p => p.id === previous)?.at ?? RETURN;
+}
+
+export function prepareRoom(game: GameState, roomId: number): GameState {
+  const structure = {...game.structure!, room: roomId};
+  delete structure.chapter;
+  const room = structure.site!.recipe.rooms[roomId];
+  const seed = hash(`${game.options.seed}|room|${game.scene}|${roomId}`);
+  const state = {rng: seed};
+  const board = {...game, structure, actors: [], objective: 'Explore the rooms or return through the passage.'};
+  const biome = boardBiome(board);
+  board.tiles = generateTerrain(board.width, board.height, biome, seed % 3 - 1, () => random(state), room.terrain);
+  sealPockets(board, biome, RETURN);
+  return board;
 }
 
 /** Players keep their identities, turn, and resources. Only positions and the active board change. */

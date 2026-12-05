@@ -41,14 +41,18 @@ export default function Replay({archive,title,onBack,onSettings,onHelp,suspended
   else if(action==='menu'){e.preventDefault();onBack()}else if(action==='settings'){e.preventDefault();setPlaying(false);onSettings()}else if(action==='fit'){e.preventDefault();board.current?.fit()}else if(action==='zoomIn'){e.preventDefault();board.current?.zoomIn()}else if(action==='zoomOut'){e.preventDefault();board.current?.zoomOut()}else if(action==='grid'){e.preventDefault();board.current?.toggleGrid()}else if(action==='story'||action==='party'){e.preventDefault();togglePanel()}else if(action?.startsWith('pan')){e.preventDefault();board.current?.pan(action==='panLeft'?50:action==='panRight'?-50:0,action==='panUp'?50:action==='panDown'?-50:0)}
  });
  useEffect(()=>{const key=(e:KeyboardEvent)=>onKey(e);window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[]);
- // Where each chapter starts (one quick pass over the frames).
- const chapters=frames.flatMap((f,i)=>i===0||frames[i-1].scene!==f.scene?[{index:i,scene:f.scene,name:f.sceneName}]:[]);
+ // Place one waymark at the first visit to each chapter.
+ const visited=new Set<number>();
+ const chapters=frames.flatMap((f,i)=>{
+  if(visited.has(f.scene))return [];
+  visited.add(f.scene);
+  return [{index:i,scene:f.scene,name:f.sceneName}];
+ });
  const key=(action:ControlAction)=>bindingLabel(preferences.bindings[action].find(Boolean)??null);
  const top=<header className="rp-top game-menu"><button type="button" className="rp-back" onClick={onBack}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Adventures</button><div className="rp-corner"><button type="button" className="rp-word" onClick={onHelp}><Icon name="book" size={18}/><span>Guide</span></button><button type="button" className="rp-word" onClick={()=>{setPlaying(false);onSettings()}}><Icon name="gear" size={18}/><span>Settings</span></button></div></header>;
  if(!game)return <div className="replay-screen rp-theatre">{top}<main className="rp-waiting game-menu"><p role={result.error?'alert':'status'}>{result.loading?'Setting the stage…':result.error||'No replay recorded yet.'}</p>{!result.loading?<button type="button" className="mk-link" onClick={onBack}>Back to adventures</button>:null}</main></div>;
  const actor=game.actors.find(a=>a.id===game.activeActorId),selected=game.actors.find(a=>a.id===selectedId),event=game.events.at(-1);
  const ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX','X'];
- const chapterNow=chapters.filter(c=>c.index<=index).at(-1);
  const pct=(i:number)=>last>0?i/last*100:0;
  return <div className="replay-screen rp-theatre" aria-label={`Replay of ${title}`}>
  {top}
@@ -69,7 +73,7 @@ export default function Replay({archive,title,onBack,onSettings,onHelp,suspended
      <button type="button" className="rp-btn" aria-label="Next replay step" disabled={index===last} onClick={()=>seek(index+1)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 7 6-7 6"/></svg></button>
      <button type="button" className="rp-btn" aria-label="Replay end" disabled={index===last} onClick={()=>seek(last)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15 4v12M5 4l8 6-8 6z"/></svg></button>
     </div>
-    <span className="replay-progress">Step {index+1} of {frames.length}{chapterNow?<em> · {chapterNow.name}</em>:null}</span>
+    <span className="replay-progress">Step {index+1} of {frames.length}<em> · {game.sceneName}</em></span>
     <div className="rp-speed"><span className="rp-label">Speed</span><Chooser label="Playback speed" options={[{value:'0.5',label:'½×'},{value:'1',label:'1×'},{value:'2',label:'2×'},{value:'4',label:'4×'}]} value={String(speed)} onChange={v=>setSpeed(Number(v))}/></div>
     <KeyHints hints={[[[key('replayPlay')],'Play'],[[key('replayPrevious'),key('replayNext')],'Step'],[[key('menu')],'Back']]}/>
    </div>

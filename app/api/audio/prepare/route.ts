@@ -7,6 +7,7 @@ import {falAudioAvailable} from '../../../../server/fal-audio.ts';
 import {SfxService} from '../../../../server/sfx-service.ts';
 import {D1SfxStore,MemorySfxStore,R2SfxMedia} from '../../../../server/sfx-store.ts';
 import {parseSoundRecipe,recipeForGame} from '../../../../game/sound-pack.ts';
+import {playerBoard} from '../../../../game/travel.ts';
 import {voiceOf} from '../../../ui/sound/game-sounds.ts';
 import {RoomError} from '../../../../server/rooms.ts';
 
@@ -21,8 +22,9 @@ export async function POST(request:Request){
   if(env.DB&&env.FAL_MODE==='mmaudio')await throttle(request,'creator');
   let scope:string,recipe;
   if(input.room!==undefined){
-   const token=bearer(request),context=await service().soundContext(input.room,token),game=context.room.game;
-   if(!game)throw new RoomError('The adventure has not started.');
+   const token=bearer(request),context=await service().soundContext(input.room,token);
+   if(!context.room.game)throw new RoomError('The adventure has not started.');
+   const game=playerBoard(context.room.game,context.playerId);
    if(input.generate&&context.playerId!==context.room.hostId)throw new RoomError('Only the host prepares new sounds.',403,'HOST_ONLY');
    scope='room-'+context.room.code;
    recipe=recipeForGame(game,game.actors.filter(a=>a.enemy).map(voiceOf));

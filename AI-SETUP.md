@@ -39,6 +39,27 @@ local:setup builds and applies missing local schema statements from drizzle/*.sq
 
 npm start -- --port 5347 runs the built application and explicitly loads the ignored root .dev.vars. Dev and built servers share .wrangler/state within that checkout. Separate clones have independent databases. Local setup never changes the hosted database or publishes code.
 
+## Output tokens and spending in .dev.vars
+
+Edit `AI_CREATE_MAX_OUTPUT_TOKENS` to change the output budget for world and character drafts. The other output budgets have their own settings. The values below are the defaults for omitted settings and for a fresh local setup.
+
+```dotenv
+AI_CREATE_MAX_OUTPUT_TOKENS=6400
+AI_PLAN_MAX_OUTPUT_TOKENS=6400
+AI_STRUCTURE_MAX_OUTPUT_TOKENS=4500
+AI_NARRATE_MAX_OUTPUT_TOKENS=2000
+AI_GUIDE_MAX_OUTPUT_TOKENS=2000
+AI_CHOOSE_MAX_OUTPUT_TOKENS=2000
+AI_SPEECH_MAX_OUTPUT_TOKENS=7200
+AI_CAMPAIGN_MICRO_USD=400000
+AI_DAY_MICRO_USD=1000000
+AI_MONTH_MICRO_USD=4000000
+```
+
+Restart the local server after editing the file. The server caps text settings at 16,384 output tokens and generated speech at 7,200. Use whole numbers. Zero or an invalid token setting disables generation for that role. Voice calls use funded time windows and share the spending caps with text, generated speech, images, and sound effects.
+
+The spending settings are in microdollars, with 1,000,000 equal to one US dollar. Text and generated speech reservations use the configured output budget. A changed output budget uses a separate cache key, so a manual retry may reserve more allowance.
+
 ## Structure generation
 
 An AI-enabled room can request one text plan at the start of the adventure. The selected narrator chooses which chapters have structures and supplies validated room recipes. The request uses the existing campaign, day and month allowances. Fixture mode, unavailable allowance and invalid output use the bundled seed-based recipes. Entering rooms and replaying the adventure use the saved plan.

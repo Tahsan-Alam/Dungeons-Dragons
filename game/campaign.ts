@@ -3,13 +3,14 @@ import type {GameOptions, GameState, PlayerSpec, HeroClass} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {builtInTale,loreResolution} from './lore.ts';
 import {SETTING} from './presets.ts';
-import {currentRoom,passagesFor} from './structure-board.ts';
+import {currentRoom,passagesFor,PREVIOUS_CHAPTER} from './structure-board.ts';
+import {localActors,playerBoard} from './travel.ts';
 
 export const NARRATION_LIMIT=400;
 export interface CharacterRecipe {id:string; name:string; heroClass:HeroClass; color:string; personality:string;}
 export interface Campaign {title:string; premise:string; resolution?:string; facts:string[]; chapters:string[]; characters:CharacterRecipe[]; source:'fixture'|'openai';}
 export interface StoryRecord {eventId:number; caption:string; source:'fixture'|'openai';}
-export interface StoryDirection {prompt:string; pace:'steady'|'brisk'; endAfterChapter:boolean;}
+export interface StoryDirection {prompt:string; pace:'steady'|'brisk'; endAfterChapter:boolean; endingScene?:number;}
 export interface ChapterMemory {chapter:number; title:string; summary:string;}
 export interface StoryState {campaign:Campaign; narrations:StoryRecord[]; direction?:StoryDirection; memories?:ChapterMemory[];}
 export const cleanPrompt=(value:unknown,limit=400)=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,limit):'';
@@ -31,7 +32,7 @@ export function campaignFixture(options:GameOptions,players:PlayerSpec[]):Campai
 /** The ending is an engine-owned chapter boundary, never a model instruction. */
 export function storyGoal(game:GameState):number {
  const selected=game.options.duration==='short'?1:game.options.duration==='long'?5:3;
- return game.story?.direction?.endAfterChapter?Math.min(selected,game.scene+1):selected;
+ return game.story?.direction?.endAfterChapter?Math.min(selected,(game.story.direction.endingScene??game.scene)+1):selected;
 }
 
 export function applyStoryDirection(game:GameState,text:string):GameState {
@@ -49,6 +50,8 @@ export function applyStoryDirection(game:GameState,text:string):GameState {
  const brisk=!steady&&/\b(faster|hurry|quicker|speed\s*up|brisk|pick\s+up\s+the\s+pace)\b/.test(control);
  const controlOnly=ending||keepGoing||/^(pick up the pace|a little faster|quicker pace|slow down)$/.test(control);
  const direction:StoryDirection={...previous,prompt:controlOnly?previous.prompt:prompt,pace:steady?'steady':brisk||ending?'brisk':previous.pace,endAfterChapter:keepGoing?false:previous.endAfterChapter||ending};
+ if(ending&&game.travel)direction.endingScene=game.travel.furthestScene;
+ if(keepGoing)delete direction.endingScene;
  const eventId=game.eventSequence+1;
  const message=ending?'The party will bring this adventure to a close at this chapter’s gateway. Finish the encounter and collect its shard first.':keepGoing?'The party will continue toward the planned ending. The early ending has been cancelled.':brisk?'The storyteller will keep narration brief and focus on the next objective.':'The storyteller has saved the party’s new creative direction.';
  return {...game,eventSequence:eventId,story:{...game.story,direction},events:[...game.events,{id:eventId,kind:'story' as const,text:message}].slice(-180)};
@@ -56,7 +59,7 @@ export function applyStoryDirection(game:GameState,text:string):GameState {
 
 /** Always available, including while another player is taking a turn. */
 export function guidanceFixture(game:GameState,text:string,playerId:string):string {
- const reply=guidanceForBoard(game,text,playerId);
+ const reply=guidanceForBoard(playerBoard(game,playerId),text,playerId);
  const disposition=gameMasterDisposition(game.options.creation?.narrator);
  const lead=disposition&&{steady:'',compassionate:'Take it one step at a time. ',severe:'Here is what matters. ',mischievous:'Let’s avoid the most regrettable option. '}[disposition];
  return ((lead??'')+reply).slice(0,600);
@@ -68,16 +71,17 @@ function guidanceForBoard(game:GameState,text:string,playerId:string):string {
  if(/\b(end|finish|wrap|ending|stop\s+soon)\b/i.test(text))return game.story?.direction?.endAfterChapter?'We’ll end at this chapter’s gateway, after you defeat its guardians and collect the shard.':'The host can choose “End after this chapter”. You’ll still finish this encounter and collect its shard before a short closing scene.';
  if(/\b(faster|hurry|quicker|speed\s*up|brisk|pace)\b/i.test(text))return game.story?.direction?.pace==='brisk'?'I’ll keep narration brief and guide you toward the next objective. Turns and dice still follow the game rules.':'The host can choose “Quicker pace” for shorter narration and direct guidance. Turns and dice still follow the game rules.';
  const active=game.actors.find(a=>a.id===game.activeActorId),mine=game.actors.find(a=>a.playerId===playerId);
- const foes=game.actors.filter(a=>a.enemy&&a.hp>0&&!a.defeated),near=(a:{x:number;y:number})=>mine?Math.abs(a.x-mine.x)+Math.abs(a.y-mine.y):0;
+ const foes=localActors(game).filter(a=>a.enemy&&a.hp>0&&!a.defeated),near=(a:{x:number;y:number})=>mine?Math.abs(a.x-mine.x)+Math.abs(a.y-mine.y):0;
  const room=currentRoom(game);
  if(room&&(!foes.length||/\b(exit|back|return|passage|gateway|chest)\b/i.test(text))){
   const exit=passagesFor(game)[0];
   return foes.length?`Defeat the room’s guardian first. Then stand by the passage and choose ${exit.label}.`
    : `Move beside a marked passage to explore. Choose ${exit.label} at the passage you came through.`;
  }
+ if(!room&&game.scene>0&&/\b(back|previous|return)\b/i.test(text))return 'Move beside the marked return passage where this chapter began. You can use it to revisit the previous chapter.';
  if(!room&&/\b(door|trapdoor|structure|cave|passage)\b/i.test(text)){
-  const entrance=passagesFor(game)[0];
-  return entrance?`${entrance.label} is marked on the board. Once the guardians fall, move beside it and select the passage to enter with your party.`
+  const entrance=passagesFor(game).find(passage=>passage.id!==PREVIOUS_CHAPTER);
+  return entrance?`${entrance.label} is marked on the board. Once the guardians fall, move beside it and select the passage to enter.`
    : 'This chapter has no structure to explore. Follow the shard objective to the gateway.';
  }
  // Questions about the place itself are answered whoever's turn it is.

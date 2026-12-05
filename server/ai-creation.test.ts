@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {GameAI} from './ai-service.ts';
 import {BudgetLedger,MemoryLedger} from './ai-ledger.ts';
+import {aiCaps,aiOutputTokens} from './ai-config.ts';
 import {creationFixture} from '../game/creation.ts';
 import type {CreationRequest} from '../game/creation.ts';
 import {GAME_MASTER_TITLE,gameMasterProfile} from '../game/game-master.ts';
@@ -25,6 +26,24 @@ test('malformed provider recipes and disabled AI return safe drafts without inst
  let calls=0;const transport:typeof fetch=async()=>{calls++;return envelope({reply:'Oops',story:{...creationFixture(input).story,encounters:[{chapter:1,enemies:[{name:'Unsafe',art:'<svg>',hp:999}],event:null}]}});};
  const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),transport);assert.equal((await ai.createDraft(input)).source,'fixture');assert.equal(calls,1);
  const disabled=new GameAI({},new BudgetLedger(new MemoryLedger()),transport);assert.equal((await disabled.createDraft({...input,enabled:false})).source,'fixture');assert.equal(calls,1);
+});
+test('changing the creation cap permits a fresh attempt with a matching reservation',async()=>{
+ const store=new MemoryLedger(),ledger=new BudgetLedger(store);let calls=0;
+ const transport:typeof fetch=async(_url,options)=>{
+  calls++;
+  const payload=JSON.parse(String(options?.body));
+  const receipt=Object.values((await store.read()).entries).find(receipt=>receipt.status==='pending')!;
+  assert.equal(receipt.reserved,Math.ceil(((new TextEncoder().encode(String(options?.body)).length+2048)*.125+payload.max_output_tokens*.5)*2));
+  return payload.max_output_tokens===8000?envelope({reply:'The library awaits.',story:creationFixture(input).story}):Response.json({status:'incomplete'});
+ };
+ assert.equal((await new GameAI(config,ledger,transport).createDraft(input)).source,'fixture');
+ const larger={...config,outputTokens:aiOutputTokens({AI_CREATE_MAX_OUTPUT_TOKENS:'8000'})};
+ const ai=new GameAI(larger,ledger,transport);
+ assert.equal((await ai.createDraft(input)).source,'openai');
+ assert.equal((await ai.createDraft(input)).source,'openai');
+ const capped=new BudgetLedger(new MemoryLedger(),aiCaps({AI_CAMPAIGN_MICRO_USD:'7000'}));
+ assert.equal((await new GameAI(larger,capped,transport).createDraft(input)).source,'fixture');
+ assert.equal(calls,2);
 });
 test('reviewed creation is installed without a second planning call that could overwrite edits',async()=>{
  let calls=0;const narrator=input.narrator!,story=creationFixture({...input,action:'story',narrator}).story!,hero=creationFixture({...input,action:'heroes',narrator,story}).heroes![0];story.synopsis='My edited synopsis, exactly as approved.';

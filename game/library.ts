@@ -1,5 +1,6 @@
 import type {Biome,GameOptions,GameState,HeroClass,RoomView,Session,ReplayArchive} from './types.ts';
 import {newReplay} from './replay.ts';
+import {playerBoard} from './travel.ts';
 import {boardName} from './structure-board.ts';
 
 export interface SavedAdventure {
@@ -42,9 +43,10 @@ export function soloRecord(game:GameState,replay:ReplayArchive,id:string,now=Dat
 }
 export function roomRecord(room:RoomView|null,session:Session,previous?:AdventureRecord,now=Date.now()):AdventureRecord {
  const game=room?.game??previous?.game??null;
+ const board=game?playerBoard(game,session.playerId):null;
  const me=room?.players.find(p=>p.id===session.playerId);
  const replay=room?.replay??previous?.replay??(game?newReplay(game,false):null);
- return {meta:{id:`room-${session.code}-${session.playerId}`,title:previous?.meta.title??`${me?.name??'Online game'} · ${session.code}`,kind:'online',status:room?(game?.status??'lobby'):(previous?.meta.status??'lobby'),createdAt:previous?.meta.createdAt??room?.createdAt??now,updatedAt:now,pinned:previous?.meta.pinned??false,archived:previous?.meta.archived??false,heroName:me?.name??previous?.meta.heroName??'Adventurer',heroClass:me?.heroClass??previous?.meta.heroClass??'ranger',sceneName:game?boardName(game):'Lobby',scene:game?.scene??0,round:game?.round??0,roomCode:session.code,yourTurn:game?.status==='playing'&&game.actors.find(a=>a.id===game.activeActorId)?.playerId===session.playerId,recordedActions:replay?.commands.length??0,...journal(room?.options??game?.options,game,session.playerId)},game,room:room??previous?.room??null,session,replay,revision:(previous?.revision??0)+1};
+ return {meta:{id:`room-${session.code}-${session.playerId}`,title:previous?.meta.title??`${me?.name??'Online game'} · ${session.code}`,kind:'online',status:room?(game?.status??'lobby'):(previous?.meta.status??'lobby'),createdAt:previous?.meta.createdAt??room?.createdAt??now,updatedAt:now,pinned:previous?.meta.pinned??false,archived:previous?.meta.archived??false,heroName:me?.name??previous?.meta.heroName??'Adventurer',heroClass:me?.heroClass??previous?.meta.heroClass??'ranger',sceneName:board?boardName(board):'Lobby',scene:board?.scene??0,round:game?.round??0,roomCode:session.code,yourTurn:game?.status==='playing'&&game.actors.find(a=>a.id===game.activeActorId)?.playerId===session.playerId,recordedActions:replay?.commands.length??0,...journal(room?.options??game?.options,game,session.playerId)},game,room:room??previous?.room??null,session,replay,revision:(previous?.revision??0)+1};
 }
 export function updateSoloRecord(previous:AdventureRecord,game:GameState,replay:ReplayArchive,now=Date.now()):AdventureRecord {
  return {...previous,game,replay,revision:previous.revision+1,meta:{...previous.meta,status:game.status,updatedAt:now,scene:game.scene,sceneName:boardName(game),round:game.round,yourTurn:game.status==='playing',recordedActions:replay.commands.length,...journal(game.options,game)}};
