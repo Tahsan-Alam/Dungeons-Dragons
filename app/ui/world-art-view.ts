@@ -2,40 +2,18 @@
 import {useSyncExternalStore} from 'react';
 import type {Biome} from '../../game/types.ts';
 import type {StoryBlueprint} from '../../game/creation.ts';
-import {CURATED_SCENES,SCENE_FOR_REGION,parseWorldArt,selectWorldArt,type CuratedScene,type WorldArt} from '../../game/world-art.ts';
+import {CURATED_SCENES,SCENE_FOR_REGION,creatureRequest,creatureShape,parseWorldArt,selectWorldArt,type CreatureShape,type CuratedScene,type WorldArt} from '../../game/world-art.ts';
 import type {GameMasterPersonality} from '../../game/game-master.ts';
 import {cutOut,portraitUrl} from './painted-portrait.ts';
+import {gradeColours} from './art-grade.ts';
+import {fitsShape,silhouette} from './shape-check.ts';
 
-/* Showing world art (game/world-art.ts). Curated pieces are project files. A painted piece is shown only after this
-   browser has checked it: the style gate below must find flat colour, and a creature must cut cleanly from a plain
-   background. Anything that fails shows its curated fallback, and the painting is reported so the library stops
-   offering it to later worlds. */
-
-/** Flat colour: most of a picture is smooth (neighbouring pixels nearly equal) and covered by a few main colours. */
-export interface StyleScore {smooth:number;palette:number}
-/** Thresholds calibrated December 2026 at the sample size below (200 px wide):
-    should pass — curated scenes (palette .944–.994), curated creatures (.860–.985), the 38 LoRA training figures (.815–.984);
-    should fail — the painterly tower and title art (.280–.734) and photo-like noise (.332–.579).
-    Palette is the deciding measure; smoothness only backs it up (small outlined figures score as low as .42). */
-export const FLAT_STYLE={smooth:.4,palette:.78};
-export const flatEnough=(score:StyleScore)=>score.smooth>=FLAT_STYLE.smooth&&score.palette>=FLAT_STYLE.palette;
-
-/** Scores pixels (RGBA); `opaque` limits it to the figure after a cut-out. */
-export function styleScore(data:Uint8ClampedArray,width:number,height:number,opaque=false):StyleScore{
- let counted=0,smooth=0;const bins=new Map<number,number>();
- const at=(x:number,y:number)=>(y*width+x)*4;
- for(let y=0;y<height-1;y++)for(let x=0;x<width-1;x++){
-  const i=at(x,y);if(opaque&&data[i+3]<200)continue;
-  counted++;
-  const r=data[i],g=data[i+1],b=data[i+2],right=at(x+1,y),down=at(x,y+1);
-  const diff=Math.max(Math.abs(r-data[right])+Math.abs(g-data[right+1])+Math.abs(b-data[right+2]),Math.abs(r-data[down])+Math.abs(g-data[down+1])+Math.abs(b-data[down+2]));
-  if(diff<=18)smooth++;
-  const bin=(r>>4)<<8|(g>>4)<<4|(b>>4);bins.set(bin,(bins.get(bin)??0)+1);
- }
- if(!counted)return {smooth:0,palette:0};
- const top=[...bins.values()].sort((a,b)=>b-a).slice(0,12).reduce((s,n)=>s+n,0);
- return {smooth:smooth/counted,palette:top/counted};
-}
+/* Showing world art (game/world-art.ts). Curated pieces are project files. Every painted piece gets the game's colour
+   and light rule applied here before it is shown (app/ui/art-grade.ts): what is in the picture is the player's, how it
+   is coloured and lit is the game's. A creature must also cut cleanly from a plain background, and when the player asked
+   for a body shape, its silhouette must fit it (app/ui/shape-check.ts) — checked when the world is approved, so a world
+   is never saved with a blob drawn as a figure on two legs. Anything that fails uses its curated fallback and is
+   reported, so the library stops offering it to later worlds. */
 
 /** A painted creature cut into a square frame, ground line near the bottom, like the curated creatures' footing. */
 export const CREATURE_FRAME={W:320,H:320,GROUND:308,TOP:16};
@@ -51,28 +29,32 @@ async function load(id:string){
  const ctx=canvas.getContext('2d',{willReadFrequently:true})!;ctx.drawImage(image,0,0);
  return {canvas,ctx};
 }
-/** A small copy for the style score: enough to judge, quick to count. */
-function sample(source:HTMLCanvasElement){
- const scale=Math.min(1,200/source.width),w=Math.max(1,Math.round(source.width*scale)),h=Math.max(1,Math.round(source.height*scale));
- const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d',{willReadFrequently:true})!;
- ctx.imageSmoothingEnabled=false;ctx.drawImage(source,0,0,w,h);return ctx.getImageData(0,0,w,h);
-}
 async function prepareScene(id:string):Promise<PaintedScene>{
- const {canvas}=await load(id),pixels=sample(canvas);
- if(!flatEnough(styleScore(pixels.data,pixels.width,pixels.height)))throw new Error('style');
- return {art:portraitUrl(id)};
+ const {canvas,ctx}=await load(id),pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+ gradeColours(pixels.data);ctx.putImageData(pixels,0,0);
+ return {art:canvas.toDataURL('image/png')};
 }
-async function prepareCreature(id:string):Promise<PaintedCreature>{
- const {W,H,GROUND,TOP}=CREATURE_FRAME;
+/** Cuts a creature from its plain background. Throws when it can't stand on the board (no clear background, or cropped). */
+async function cutCreature(id:string){
  const {canvas,ctx}=await load(id),pixels=ctx.getImageData(0,0,canvas.width,canvas.height),box=cutOut(pixels.data,canvas.width,canvas.height);
  if(!box||((box.maxX-box.minX)>canvas.width*.9&&(box.maxY-box.minY)>canvas.height*.9))throw new Error('background');
  const edge=3;if(box.minX<edge||box.minY<edge||box.maxX>=canvas.width-edge||box.maxY>=canvas.height-edge)throw new Error('cropped');
- ctx.putImageData(pixels,0,0);
- const check=sample(canvas);if(!flatEnough(styleScore(check.data,check.width,check.height,true)))throw new Error('style');
+ return {canvas,ctx,pixels,box};
+}
+async function prepareCreature(id:string):Promise<PaintedCreature>{
+ const {W,H,GROUND,TOP}=CREATURE_FRAME,{canvas,ctx,pixels,box}=await cutCreature(id);
+ gradeColours(pixels.data,{opaqueOnly:true});ctx.putImageData(pixels,0,0);
  const bw=box.maxX-box.minX+1,bh=box.maxY-box.minY+1,scale=Math.min((GROUND-TOP)/bh,(W-12)/bw);
  const out=document.createElement('canvas');out.width=W;out.height=H;
  out.getContext('2d')!.drawImage(canvas,box.minX,box.minY,bw,bh,(W-bw*scale)/2,GROUND-bh*scale,bw*scale,bh*scale);
  return {art:out.toDataURL('image/png')};
+}
+/** Whether a painted creature can be used for this world: it cuts out cleanly, and fits the body shape the player asked for. */
+export async function creatureUsable(id:string,shape:CreatureShape|undefined){
+ try{
+  const {pixels}=await cutCreature(id),s=silhouette(pixels.data,pixels.width,pixels.height);
+  return !!s&&fitsShape(shape,s);
+ }catch{return false;}
 }
 /** Tells the server a painting failed this browser's checks, once; it leaves the library for later worlds. */
 function report(id:string){
@@ -86,7 +68,7 @@ function prepared<T extends PaintedCreature|PaintedScene>(kind:'scene'|'creature
  if(!running.has(key)){
   running.add(key);
   (kind==='scene'?prepareScene(id):prepareCreature(id))
-   .then(piece=>done.set(key,piece),error=>{done.set(key,'failed');if(error instanceof Error&&['style','background','cropped'].includes(error.message))report(id);})
+   .then(piece=>done.set(key,piece),error=>{done.set(key,'failed');if(error instanceof Error&&['background','cropped'].includes(error.message))report(id);})
    .finally(()=>{running.delete(key);notify();});
  }
  return undefined;
@@ -124,7 +106,17 @@ export async function requestWorldArt(input:{brief:string;story:StoryBlueprint;p
    body:JSON.stringify({action:'prepare',brief:input.brief,story:plan,personality:input.personality,generate:input.paint,requestId:crypto.randomUUID()})});
   const data=await response.json() as {art?:unknown;note?:string;painted?:number;reused?:number};
   const art=response.ok?parseWorldArt(data.art):null;
-  if(art)return {art,painted:data.painted??0,reused:data.reused??0,...(data.note?{note:data.note}:{})};
+  if(art){
+   // Every painted creature must fit the body the player described; one that doesn't is never kept.
+   let refused=0;
+   for(const [name,creature] of Object.entries(art.creatures)){
+    if(creature.kind!=='painted')continue;
+    const shape=creatureShape(`${name}. ${creatureRequest(input.brief,plan,name)}`);
+    if(!await creatureUsable(creature.id,shape)){art.creatures[name]={kind:'curated',key:creature.fallback};report(creature.id);refused++;}
+   }
+   const note=refused?`${refused===1?'A creature':`${refused} creatures`} didn’t come out in the shape you described, so the game’s own art stands in.`:data.note;
+   return {art,painted:Math.max(0,(data.painted??0)-refused),reused:data.reused??0,...(note?{note}:{})};
+  }
  }catch(error){if(input.signal?.aborted)throw error;}
  return {art:selectWorldArt({brief:input.brief,story:plan,personality:input.personality,library:[]}).art,painted:0,reused:0,
   ...(input.paint?{note:'The painter couldn’t be reached, so the game’s own art is used.'}:{})};

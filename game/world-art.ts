@@ -10,9 +10,11 @@ import type {StoryBlueprint} from './creation.ts';
  *
  * The pipeline (server/world-art.ts) first selects from the library and the curated catalogue by how well their tags
  * match the player's brief and the approved plan, with the Game Master's personality as a tie-breaker. Only when the
- * player switched on World art in AI Features, and nothing in the library fits well, does it paint something new —
- * always through the team's style LoRA and a fixed style frame, never in the player's choice of style. Every painted
- * piece keeps a curated fallback, and the browser checks its style before showing it (app/ui/world-art-view.ts).
+ * player switched on World art in AI Features, and nothing in the library fits well, does it paint something new.
+ * The player's request decides what is painted (subject, body shape, features, colours they name); the game decides only
+ * the colour treatment and light, in the prompt and again in the browser (app/ui/art-grade.ts). A body shape the
+ * player asked for is enforced: a blob is never shown as a figure on two legs (app/ui/shape-check.ts). Every painted
+ * piece keeps a curated fallback for anything that fails those checks (app/ui/world-art-view.ts).
  * Pictures are presentation only: no rule reads them.
  */
 
@@ -22,6 +24,8 @@ export type SceneArt={kind:'curated';key:CuratedScene}|{kind:'painted';id:string
 export type CreatureArt={kind:'curated';key:RealmEnemyArt}|{kind:'painted';id:string;fallback:RealmEnemyArt};
 export interface WorldArt {scene:SceneArt;creatures:Record<string,CreatureArt>}
 export type AssetKind='scene'|'creature';
+/** The body a creature must have, when the player's words (or its name) say so. Enforced in the prompt and by a silhouette check. */
+export type CreatureShape='blob'|'serpent'|'quadruped'|'winged'|'humanoid';
 /** A painting in the library, as the server lists it. Tags are the words it was painted for. */
 export interface LibraryAsset {id:string;kind:AssetKind;tags:string[];personality:GameMasterPersonality|null}
 
@@ -97,9 +101,11 @@ export function assetScore(asset:Pick<LibraryAsset,'tags'|'personality'>,words:s
 }
 /** A library scene is used when it shares at least two of the world's words (or one plus the personality). */
 export const SCENE_MATCH=4;
-/** A library creature is used when every word of the creature's name is in its tags. */
-export function creatureMatches(asset:Pick<LibraryAsset,'tags'>,name:string){
- const words=artWords(name);return words.length>0&&words.every(word=>asset.tags.includes(word));
+/** A library creature is used when every word of the creature's name is in its tags and, when the player asked for a
+    body shape, it was painted (and checked) for that shape. */
+export function creatureMatches(asset:Pick<LibraryAsset,'tags'>,name:string,shape?:CreatureShape){
+ const words=artWords(name);
+ return words.length>0&&words.every(word=>asset.tags.includes(word))&&(!shape||asset.tags.includes(`shape:${shape}`));
 }
 
 export interface WorldArtSelection {
@@ -115,7 +121,8 @@ export function selectWorldArt(input:{brief:string;story:StoryBlueprint;personal
  const bestScene=scenes[0]&&scenes[0].score>=SCENE_MATCH?scenes[0].asset:undefined;
  const creatures:Record<string,CreatureArt>={},missingCreatures:string[]=[];
  for(const {name,art} of plannedCreatures(story)){
-  const found=library.filter(asset=>asset.kind==='creature'&&creatureMatches(asset,name))
+  const shape=creatureShape(`${name}. ${creatureRequest(brief,story,name)}`);
+  const found=library.filter(asset=>asset.kind==='creature'&&creatureMatches(asset,name,shape))
    .sort((a,b)=>assetScore(b,words,personality)-assetScore(a,words,personality)||a.id.localeCompare(b.id))[0];
   if(found)creatures[name]={kind:'painted',id:found.id,fallback:art};
   else{creatures[name]={kind:'curated',key:art};missingCreatures.push(name);}
@@ -123,27 +130,80 @@ export function selectWorldArt(input:{brief:string;story:StoryBlueprint;personal
  return {art:{scene:bestScene?{kind:'painted',id:bestScene.id,fallback}:{kind:'curated',key:fallback},creatures},missing:{scene:!bestScene,creatures:missingCreatures}};
 }
 
-/** Words that would change the art style. They are removed from anything the player wrote before it reaches the painter. */
-const STYLE_WORDS=/\b(photo\w*|realistic|realism|hyper\w*|3d|three[- ]d|render\w*|cgi|octane|unreal|blender|anime|manga|chibi|cartoon\w*|pixel\w*|voxel|low[- ]poly|oil\s*paint\w*|watercolou?r\w*|acrylic|gouache|pastel\w*|sketch\w*|pencil|charcoal|ink\s*drawing|line\s*art|comic\w*|cel[- ]shad\w*|cinematic|hdr|8k|4k|bokeh|film\s*grain|vintage|retro|neon|glitch|vaporwave|painterly|impasto|(?:in\s+the\s+)?style\s+of\s+[\w ]+|in\s+the\s+style\b|art\s*style|drawn\s+like\s+[\w ]+|painted\s+like\s+[\w ]+)\b/gi;
-/** A player's words, cleaned for a painting prompt: no style instructions, no markup, at most `max` characters. */
+/* Prompts. The player's request comes first and decides what is painted: the subject, its shape, its features and any
+   colours they name. The game's rule comes second and covers only colour treatment and light (COLOUR_RULE); the browser
+   then applies that rule to the finished picture (app/ui/art-grade.ts). Only words about rendering technique, lighting
+   effects or medium are removed from the player's text, since those are the game's to decide. */
+const RENDER_WORDS=/\b(photo\w*|photoreal\w*|realistic|realism|hyper[- ]?real\w*|3d|three[- ]d|render\w*|cgi|octane|unreal\s*engine|blender|ray[- ]?trac\w*|hdr|8k|4k|bokeh|depth\s+of\s+field|film\s*grain|lens\s*flare|cinematic(?:\s+lighting)?|volumetric(?:\s+lighting)?|studio\s+lighting|dramatic\s+lighting|rim\s+light\w*|god\s*rays|bloom|oil\s*paint\w*|watercolou?r\w*|acrylic|gouache|impasto|airbrush\w*|sepia|monochrome|black\s+and\s+white|gr[ae]yscale|vaporwave|synthwave)\b/gi;
+/** A player's words, cleaned for a painting prompt: no rendering or lighting instructions, no markup, at most `max` characters. */
 export function styleSafeSubject(text:string,max=180){
- return text.replace(/[<>{}[\]\\|`~^]/g,' ').replace(STYLE_WORDS,' ').replace(/\s+/g,' ').replace(/\s+([,.;:!?])/g,'$1').trim().slice(0,max).replace(/[,;:\s]+$/,'');
+ return text.replace(/[<>{}[\]\\|`~^]/g,' ').replace(RENDER_WORDS,' ').replace(/\s+/g,' ').replace(/\s+([,.;:!?])/g,'$1').replace(/(?:,\s*){2,}/g,', ').trim().slice(0,max).replace(/[,;:\s]+$/,'');
 }
-/** The fixed style frame for world art. It matches the LoRA's training captions and the curated art: flat colour, clean outlines. */
-export const WORLD_STYLE='PRSTYLE, flat colour storybook illustration, clean dark outlines, simple flat shapes, limited muted palette';
-const SCENE_FRAME='wide landscape establishing view, no people, no figures, no text, no border, no frame, no signature';
-const CREATURE_FRAME='full body, whole creature inside the frame, standing, side view, centered, plain white background, no ground, no glow halo, no border, no text, no signature';
-/** The prompt for a world's scene: the style frame, the player's subject, the personality's mood and light. */
+/** The game's rule for every generated picture: how colour and light are rendered, never what is drawn. */
+export const COLOUR_RULE='rendered with flat colour fills and only minimal soft gradients, soft even storybook lighting, muted harmonious palette';
+/** The LoRA trigger. It is kept at reduced strength (server/ai-image.ts) so it carries colour and light rather than body shapes. */
+export const STYLE_TRIGGER='PRSTYLE';
+
+/** Each body shape, in words the painter cannot read as a person; the checks in app/ui/shape-check.ts enforce it. */
+export const SHAPE_BODY:Record<CreatureShape,string>={
+ blob:'its body is one single rounded blob shape with no legs, no feet, no arms and no hands, not humanoid, not a person, no clothing, holding nothing',
+ serpent:'its body is one long limbless serpentine shape with no legs and no arms, not humanoid, not a person, no clothing',
+ quadruped:'an animal on four legs with a horizontal body, not standing upright, not humanoid, not a person, no clothing',
+ winged:'a winged creature with an animal body, not humanoid, not a person, no clothing',
+ humanoid:'an upright humanoid body',
+};
+// Checked in this order, so the player's explicit words win: "a humanoid slime" stays humanoid, "a slime wolf" a blob.
+const SHAPE_WORDS:[CreatureShape,RegExp][]=[
+ ['humanoid',/\b(humanoid|bipedal|two[- ]legged|walks? upright|person|man|woman|knight|soldier|warrior|bandit|goblin|troll|ogre|giant)\b/],
+ ['blob',/\b(blob\w*|slime\w*|ooze\w*|jell(?:y|ies)|gelatinous|sphere|spherical|orb|ball|globe|round|rounded|bubble|amoeba|puddle|droplet|mound)\b/],
+ ['serpent',/\b(serpent\w*|snake\w*|worm\w*|eel|eels|limbless|slither\w*|naga)\b/],
+ ['quadruped',/\b(four[- ]legged|quadruped|hound\w*|wol(?:f|ves)|dog\w*|cat|cats|bear\w*|boar\w*|beast\w*|lizard\w*|horse\w*|stag\w*|fox\w*|tiger\w*|lion\w*)\b/],
+ ['winged',/\b(winged|wings?|bird\w*|bats?|moths?|butterfl\w*|flying)\b/],
+];
+/** The body shape a creature's description asks for, if any. */
+export function creatureShape(text:string):CreatureShape|undefined{
+ const lower=text.toLowerCase();
+ return SHAPE_WORDS.find(([,pattern])=>pattern.test(lower))?.[0];
+}
+const sentences=(text:string)=>text.split(/(?<=[.!?;])\s+|\n+/).map(s=>s.trim()).filter(Boolean);
+/** Whether a sentence is about a creature: it names it, or uses its main noun ("the slime" for Prism Slime). A word it
+    merely shares ("glass towers" and a Glass Wolf) does not count. */
+function mentionsCreature(sentence:string,name:string){
+ const words=artWords(name),said=artWords(sentence);
+ return words.length>0&&(words.every(w=>said.includes(w))||said.includes(words.at(-1)!));
+}
+/** Everything the player (and the approved plan) said about one creature: sentences of the brief that name it or a word
+    of its name, and plan events that describe it. This is what its painting is made from. */
+export function creatureRequest(brief:string,story:StoryBlueprint,name:string){
+ const mentions=(s:string)=>mentionsCreature(s,name);
+ const said=sentences(brief).filter(mentions);
+ const events=(story.encounters??[]).filter(c=>c.enemies.some(e=>e.name===name)).flatMap(c=>c.event?[c.event.description]:[]).filter(mentions);
+ const own=[...said,...events];
+ // A plan event about the only creature in its chapter describes it even without its name ("a glossy blob…").
+ if(!events.length)for(const c of story.encounters??[])if(c.event&&c.enemies.length===1&&c.enemies[0].name===name)own.push(c.event.description);
+ return [...new Set(own)].join(' ');
+}
+/** What the scene shows: the player's words about the place (not the creatures, which have their own pictures), then the world and its places. */
+export function sceneSubject(brief:string,story:StoryBlueprint){
+ const creatures=plannedCreatures(story);
+ const place=sentences(brief).filter(s=>!creatures.some(c=>mentionsCreature(s,c.name))).join(' ');
+ return [place,`${story.world}: ${story.locations.join(', ')}`].filter(Boolean).join('. ');
+}
+const SCENE_FRAME='a wide landscape establishing view of the place, no characters, no creatures, no people, no text, no border, no frame, no signature';
+const CREATURE_FRAME='full body, the whole creature inside the frame, centered, plain white background, no ground, no scenery, no text, no border, no signature';
+/** The prompt for a world's scene: the player's place first, then the framing, then the colour and light rule and the personality's mood. */
 export function worldScenePrompt(subject:string,personality:GameMasterPersonality){
- return `${WORLD_STYLE}, ${SCENE_FRAME}, ${styleSafeSubject(subject)}, ${PERSONALITY_ART[personality].mood}`;
+ return `${STYLE_TRIGGER}, ${styleSafeSubject(subject,320)}, ${SCENE_FRAME}, ${COLOUR_RULE}, ${PERSONALITY_ART[personality].mood}`;
 }
-/** The prompt for one creature: the style frame, its name in the world's setting, the personality's mood. */
-export function worldCreaturePrompt(name:string,setting:string,personality:GameMasterPersonality){
- return `${WORLD_STYLE}, fantasy creature, ${styleSafeSubject(name,60)} from ${styleSafeSubject(setting,80)}, ${PERSONALITY_ART[personality].mood}, ${CREATURE_FRAME}`;
+/** The prompt for one creature: the player's description of it first, its body shape stated plainly, the framing the
+    cut-out needs, then the colour and light rule and the personality's mood. */
+export function worldCreaturePrompt(name:string,request:string,personality:GameMasterPersonality){
+ const shape=creatureShape(`${name}. ${request}`),said=styleSafeSubject(request,300);
+ return [STYLE_TRIGGER,`a fantasy creature called ${styleSafeSubject(name,60)}`,said,shape?SHAPE_BODY[shape]:'',CREATURE_FRAME,COLOUR_RULE,PERSONALITY_ART[personality].mood].filter(Boolean).join(', ');
 }
-/** The words a new painting is filed under in the library, so later worlds can find it. */
-export function libraryTags(kind:AssetKind,words:string[],name?:string){
- return [...new Set([...(name?artWords(name):[]),...words])].slice(0,kind==='scene'?24:12);
+/** The words a new painting is filed under in the library, so later worlds can find it; a creature also carries its shape. */
+export function libraryTags(kind:AssetKind,words:string[],name?:string,shape?:CreatureShape){
+ return [...new Set([...(shape?[`shape:${shape}`]:[]),...(name?artWords(name):[]),...words])].slice(0,kind==='scene'?24:16);
 }
 
 /** Validates world art from a save, a room or a request; anything unknown is refused, never passed through. */

@@ -3,6 +3,7 @@ import type {BudgetLedger} from './ai-ledger.ts';
 import {creationText,isPortraitId} from '../game/creation.ts';
 import {HERO_CLASSES,type HeroClass} from '../game/types.ts';
 import {borrowedName} from '../game/paint-words.ts';
+import {COLOUR_RULE,styleSafeSubject} from '../game/world-art.ts';
 
 /* Painting your own hero with the image model (FLUX with the team's style LoRA, hosted on fal).
    The player describes them in their own words (and, for a hero, picks the class that sets their gear); the server
@@ -53,8 +54,12 @@ const CLASS_WORDS:Record<HeroClass,string>={
 };
 /** A hero's prompt: the class sets the gear (it sets every rule too); the player's words describe the rest. */
 export function heroPaintPrompt(r:HeroPaintRequest){
- return `PRSTYLE, full body from head to feet, fantasy hero, ${CLASS_WORDS[r.heroClass]}, ${r.description}, ${FRAME}`;
+ // The player's description first: it decides how their hero looks. The class adds the gear that sets the rules, and the
+ // game's colour and light rule comes last (and is applied again in the browser, app/ui/art-grade.ts).
+ return `PRSTYLE, ${styleSafeSubject(r.description,PAINT_DESCRIPTION_MAX)}, a fantasy hero, ${CLASS_WORDS[r.heroClass]}, full body from head to feet, ${FRAME}, ${COLOUR_RULE}`;
 }
+/** LoRA strength for hero paintings: enough for the team's colour and light, not so much that it overrides the description. */
+export const HERO_LORA_SCALE=.8;
 
 export interface ImageStore {put(id:string,contentType:string,base64:string,now:number):Promise<void>;get(id:string):Promise<{contentType:string;base64:string}|null>}
 export class D1ImageStore implements ImageStore {
@@ -127,7 +132,7 @@ export async function paintPicture(request:HeroPaintRequest,deps:{env:ImageEnv;l
  if(borrowed)throw new RoomError(`“${borrowed}” belongs to another story. Describe how they look instead.`,400,'PAINT_BORROWED');
  if(await descriptionFlagged(request.description,env,fetcher,deps.signal))throw new RoomError('That description can’t be painted. Try different words.',400,'PAINT_REJECTED');
  try{
-  const id=await falPaint({prompt:heroPaintPrompt(request),width:768,height:1024,key,scope:`paint:${new Date(now).toISOString().slice(0,10)}`},deps);
+  const id=await falPaint({prompt:heroPaintPrompt(request),width:768,height:1024,key,scope:`paint:${new Date(now).toISOString().slice(0,10)}`,loraScale:HERO_LORA_SCALE},deps);
   return {images:[id]};
  }catch(error){
   if(error instanceof RoomError&&error.code==='PAINT_ALLOWANCE')throw new RoomError('Today’s painting allowance is used up. You can still draw them.',503,'PAINT_ALLOWANCE');

@@ -3,8 +3,8 @@ import type {BudgetLedger} from './ai-ledger.ts';
 import {descriptionFlagged,falPaint,imagesConfigured,type ImageEnv,type ImageStore} from './ai-image.ts';
 import {borrowedName} from '../game/paint-words.ts';
 import {creationText,parseStory,type StoryBlueprint} from '../game/creation.ts';
-import {libraryTags,isPersonality,plannedCreatures,selectWorldArt,styleSafeSubject,worldCreaturePrompt,worldScenePrompt,worldWords,
- type AssetKind,type LibraryAsset,type WorldArt} from '../game/world-art.ts';
+import {creatureRequest,creatureShape,libraryTags,isPersonality,plannedCreatures,sceneSubject,selectWorldArt,styleSafeSubject,worldCreaturePrompt,worldScenePrompt,worldWords,
+ type AssetKind,type CreatureShape,type LibraryAsset,type WorldArt} from '../game/world-art.ts';
 import type {GameMasterPersonality} from '../game/game-master.ts';
 
 /* The world-art pipeline (game/world-art.ts explains the art model). For an approved world it:
@@ -19,6 +19,10 @@ import type {GameMasterPersonality} from '../game/game-master.ts';
 /** New creature paintings per world at most; the rest use the library or curated art. */
 export const MAX_NEW_CREATURES=3;
 const SCENE_SIZE={width:1280,height:720},CREATURE_SIZE={width:768,height:768};
+/** LoRA strength for world art. Lower than hero painting's: the LoRA was trained on robed, upright figures, and at full
+    strength it turns any creature into one. At these strengths it still carries the palette and light; the player's
+    description decides the body (and the browser applies the colour rule again, app/ui/art-grade.ts). */
+export const WORLD_LORA_SCALE={scene:.7,creature:.55};
 
 export interface AssetLibrary {
  list():Promise<LibraryAsset[]>;
@@ -84,24 +88,27 @@ export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise
  if(!request.generate||!wanted)return {art,reused,painted:0};
  if(!imagesConfigured(deps.env))return {art,reused,painted:0,note:'Painting is not set up on this server, so the closest existing art is used.'};
  // The player's words reach the painter only after the same checks as hero painting.
- const subject=styleSafeSubject(request.brief||`${request.story.world}, ${request.story.locations.join(', ')}`);
+ // Moderation sees everything the player wrote; the scene is painted from their words about the place.
+ const subject=styleSafeSubject(request.brief||`${request.story.world}, ${request.story.locations.join(', ')}`,1200);
+ const scene=sceneSubject(request.brief,request.story);
  const borrowed=borrowedName(`${request.brief} ${plannedCreatures(request.story).map(c=>c.name).join(' ')}`);
  if(borrowed)return {art,reused,painted:0,note:`“${borrowed}” belongs to another story, so the closest existing art is used.`};
  try{if(await descriptionFlagged(subject,deps.env,deps.fetcher??fetch,deps.signal))return {art,reused,painted:0,note:'That world can’t be painted, so the closest existing art is used.'};}
  catch{return {art,reused,painted:0,note:'The painter couldn’t check the description just now, so the closest existing art is used.'};}
 
- const words=worldWords(request.brief,request.story),setting=`${request.story.world}, ${request.story.locations[0]??''}`;
- type Job={kind:AssetKind;name?:string;prompt:string;size:{width:number;height:number};slot:string};
+ const words=worldWords(request.brief,request.story);
+ type Job={kind:AssetKind;name?:string;shape?:CreatureShape;said?:string;prompt:string;size:{width:number;height:number};slot:string};
  const jobs:Job[]=[];
- if(selection.missing.scene)jobs.push({kind:'scene',prompt:worldScenePrompt(subject,request.personality),size:SCENE_SIZE,slot:'scene'});
+ if(selection.missing.scene)jobs.push({kind:'scene',said:scene,prompt:worldScenePrompt(scene,request.personality),size:SCENE_SIZE,slot:'scene'});
  for(const [i,name] of selection.missing.creatures.slice(0,MAX_NEW_CREATURES).entries())
-  jobs.push({kind:'creature',name,prompt:worldCreaturePrompt(name,setting,request.personality),size:CREATURE_SIZE,slot:`creature-${i}`});
+  {const said=creatureRequest(request.brief,request.story,name);
+   jobs.push({kind:'creature',name,said,shape:creatureShape(`${name}. ${said}`),prompt:worldCreaturePrompt(name,said,request.personality),size:CREATURE_SIZE,slot:`creature-${i}`});}
  const allowed:Job[]=[];for(const job of jobs){if(!await deps.allow())break;allowed.push(job);}
  const day=new Date(now).toISOString().slice(0,10);
  const results=await Promise.allSettled(allowed.map(async job=>{
-  const id=await falPaint({prompt:job.prompt,...job.size,key:`world-art:${request.requestId}:${job.slot}`,scope:`world-art:${day}`},deps);
+  const id=await falPaint({prompt:job.prompt,...job.size,key:`world-art:${request.requestId}:${job.slot}`,scope:`world-art:${day}`,loraScale:job.kind==='scene'?WORLD_LORA_SCALE.scene:WORLD_LORA_SCALE.creature},deps);
   // The painting is used even if filing it for later worlds fails.
-  await deps.library.add({id,kind:job.kind,tags:libraryTags(job.kind,words,job.name),personality:request.personality,subject:job.kind==='scene'?subject:job.name!},now).catch(()=>{});
+  await deps.library.add({id,kind:job.kind,tags:libraryTags(job.kind,words,job.name,job.shape),personality:request.personality,subject:job.kind==='scene'?scene:`${job.name}: ${job.said}`},now).catch(()=>{});
   return {job,id};
  }));
  let painted=0;

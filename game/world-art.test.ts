@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {artWords,creaturePainting,parseWorldArt,plannedCreatures,selectWorldArt,styleSafeSubject,worldCreaturePrompt,worldScenePrompt,WORLD_STYLE,
+import {artWords,COLOUR_RULE,creaturePainting,creatureRequest,creatureShape,parseWorldArt,plannedCreatures,sceneSubject,selectWorldArt,SHAPE_BODY,styleSafeSubject,worldCreaturePrompt,worldScenePrompt,
  type LibraryAsset} from './world-art.ts';
 import {parseStory,type StoryBlueprint} from './creation.ts';
 import {createGame} from './engine.ts';
@@ -29,8 +29,8 @@ test('the library is used when it fits the brief: a matching scene, and a creatu
  const library:LibraryAsset[]=[
   {id:id('a'),kind:'scene',tags:['glass','harbour','tower','tide'],personality:'severe'},
   {id:id('b'),kind:'scene',tags:['forest','lantern'],personality:'steady'},
-  {id:id('c'),kind:'creature',tags:['glass','wolf','harbour'],personality:null},
-  {id:id('d'),kind:'creature',tags:['wolf'],personality:null},
+  {id:id('c'),kind:'creature',tags:['shape:quadruped','glass','wolf','harbour'],personality:null},
+  {id:id('d'),kind:'creature',tags:['shape:quadruped','wolf'],personality:null},
  ];
  const {art,missing}=selectWorldArt({brief:'a harbour of glass towers',story,personality:'steady',library});
  assert.deepEqual(art.scene,{kind:'painted',id:id('a'),fallback:'saltreach'});
@@ -52,15 +52,51 @@ test('the personality breaks ties between equally fitting paintings, and the cho
  assert.deepEqual(selectWorldArt({brief:'glass harbour',story,personality:'steady',library:[...library].reverse()}),selectWorldArt({brief:'glass harbour',story,personality:'steady',library}));
 });
 
-test('the player can describe the world but not the style: style words are removed before painting',()=>{
- assert.equal(styleSafeSubject('a photorealistic 3D render of a glass harbour, anime style, cinematic 8k'),'a of a glass harbour, style');
- assert.equal(styleSafeSubject('a glass harbour in the style of a famous painter with towers'),'a glass harbour');
+test('the player decides what is painted; only rendering and lighting words are the game\'s',()=>{
+ // Colours, features and shape styles the player asks for stay; rendering technique and lighting effects go.
+ assert.equal(styleSafeSubject('an iridescent anime slime, photorealistic 3D render, cinematic lighting, 8k'),'an iridescent anime slime');
+ assert.equal(styleSafeSubject('a moss golem, 8k, hdr, with glowing green eyes'),'a moss golem, with glowing green eyes');
+ assert.equal(styleSafeSubject('a red cartoon crab in watercolour with HDR bloom'),'a red cartoon crab in with');
  assert.equal(styleSafeSubject('towers by the river <b>bold</b>'),'towers by the river b bold /b');
- const scene=worldScenePrompt('a watercolour glass harbour',`severe`);
- assert.ok(scene.startsWith(WORLD_STYLE),'the style frame comes first and is fixed');
- assert.match(scene,/glass harbour/);assert.doesNotMatch(scene,/watercolou?r/);assert.match(scene,/cold light and long shadows/);
- const creature=worldCreaturePrompt('Glass Wolf','Veyra, The Bellhouse','mischievous');
- assert.ok(creature.startsWith(WORLD_STYLE));assert.match(creature,/Glass Wolf from Veyra/);assert.match(creature,/plain white background/);assert.match(creature,/playful/);
+ const scene=worldScenePrompt('a watercolour glass harbour with violet towers','severe');
+ assert.ok(scene.indexOf('glass harbour with violet towers')<scene.indexOf(COLOUR_RULE),'the player\'s place comes before the colour rule');
+ assert.doesNotMatch(scene,/watercolou?r/);assert.match(scene,/cold light and long shadows/);assert.match(scene,/no creatures/);
+});
+
+const moonBrief='Moon adventure, chapter 1 have an enemy called prism slime. The slime should have an iredescent appearance and a blob like shape with two eyes and an antenna on the top.';
+const moon:StoryBlueprint={title:'The Moon’s First Shard',synopsis:'The party crosses a moonlit realm.',timeline:'Night of the first moon',world:'A moonlit frontier',locations:['Moonlit Frontier'],biome:'ruins',
+ encounters:[{chapter:1,enemies:[{name:'Prism Slime',art:'sealwax-ooze',role:'melee'}],event:{name:'Iridescent Gleam',kind:'omen',description:'Moonlight ripples across a glossy blob with two eyes and one antenna.'}}]};
+
+test('a creature is painted from everything said about it, in the shape asked for, before the game\'s rule',()=>{
+ const said=creatureRequest(moonBrief,moon,'Prism Slime');
+ assert.match(said,/enemy called prism slime/);assert.match(said,/iredescent appearance and a blob like shape with two eyes and an antenna/);
+ assert.match(said,/glossy blob with two eyes and one antenna/,'the plan\'s own description of it');
+ assert.equal(creatureShape(`Prism Slime. ${said}`),'blob');
+ const prompt=worldCreaturePrompt('Prism Slime',said,'severe');
+ const order=[prompt.indexOf('Prism Slime'),prompt.indexOf('blob like shape'),prompt.indexOf(SHAPE_BODY.blob),prompt.indexOf(COLOUR_RULE)];
+ assert.ok(order.every(i=>i>=0)&&order.every((i,k)=>k===0||i>order[k-1]),`description, then shape, then colour rule: ${order}`);
+ assert.match(prompt,/no legs, no feet, no arms and no hands, not humanoid/);
+ assert.doesNotMatch(prompt,/standing/,'nothing that invites a figure on two legs');
+});
+
+test('shapes come from the player\'s words first: explicit words win over a name',()=>{
+ assert.equal(creatureShape('a spherical glass sentinel'),'blob');
+ assert.equal(creatureShape('Bell Wraith. A long limbless thing that slithers'),'serpent');
+ assert.equal(creatureShape('Moss Hound'),'quadruped');
+ assert.equal(creatureShape('a humanoid slime knight'),'humanoid','"humanoid" is the player\'s choice');
+ assert.equal(creatureShape('Tide Imp'),undefined,'no shape asked for: no constraint');
+});
+
+test('the scene shows the place the player described, not the creatures',()=>{
+ const subject=sceneSubject('A silver moon over glass cliffs. The prism slime is iridescent.',moon);
+ assert.match(subject,/silver moon over glass cliffs/);assert.doesNotMatch(subject,/slime/);assert.match(subject,/Moonlit Frontier/);
+});
+
+test('a cached creature is reused only if it was painted for the shape asked for',()=>{
+ const wrongShape:LibraryAsset={id:id('d'),kind:'creature',tags:['prism','slime'],personality:'severe'};
+ const rightShape:LibraryAsset={id:id('e'),kind:'creature',tags:['shape:blob','prism','slime'],personality:'severe'};
+ assert.deepEqual(selectWorldArt({brief:moonBrief,story:moon,personality:'severe',library:[wrongShape]}).missing.creatures,['Prism Slime']);
+ assert.deepEqual(selectWorldArt({brief:moonBrief,story:moon,personality:'severe',library:[wrongShape,rightShape]}).art.creatures['Prism Slime'],{kind:'painted',id:id('e'),fallback:'sealwax-ooze'});
 });
 
 test('world art is validated like the rest of a story; anything unknown is refused',()=>{

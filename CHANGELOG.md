@@ -4,7 +4,7 @@ Record user-visible changes at version checkpoints. Git history and pull request
 
 ## Unreleased
 
-- World art: approving a world gives it its own scene and creatures. By default the game picks the closest art already made, including paintings made for earlier worlds. Switch on **World art** in AI Features to paint new pictures for your world in the game's style (up to a scene and three creatures; your words shape what is painted, never the style; the Game Master's personality sets the mood and light). Pictures that don't match the style are never shown.
+- World art: approving a world gives it its own scene and creatures. By default the game picks the closest art already made, including paintings made for earlier worlds. Switch on **World art** in AI Features to paint new pictures for your world (up to a scene and three creatures). Your description decides what is painted, including a creature's body: ask for a blob and you never get a figure on two legs. The game keeps colour and light consistent, and the Game Master's personality sets the mood. Hero paintings follow the same rule.
 - Players can explore different rooms or chapters in the same adventure. From Chapter 2 onward, use **Previous chapter** near the starting area to revisit earlier boards with their chests and encounters preserved.
 - Some chapters now offer an optional structure with connected rooms. After combat, use a marked entrance to explore deeper or retrace your steps. New adventures support cached structures and optional narrator-planned structures, with both board views and replay support.
 

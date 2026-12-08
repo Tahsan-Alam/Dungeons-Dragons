@@ -4,7 +4,7 @@ import {BudgetLedger,MemoryLedger} from './ai-ledger.ts';
 import {MemoryImageStore} from './ai-image.ts';
 import {MAX_NEW_CREATURES,MemoryAssetLibrary,parseWorldArtRequest,prepareWorldArt,rejectWorldAsset,type WorldArtRequest} from './world-art.ts';
 import type {StoryBlueprint} from '../game/creation.ts';
-import {WORLD_STYLE} from '../game/world-art.ts';
+import {COLOUR_RULE} from '../game/world-art.ts';
 
 const env={FAL_KEY:'fal-test-only',FAL_LORA_URL:'https://v3b.fal.media/files/b/lora/pytorch_lora_weights.safetensors',AI_ENABLE_IMAGES:'I_ACCEPT_PAID_IMAGES'};
 const story:StoryBlueprint={title:'The Glass Harbour',synopsis:'A harbour of glass towers where the tide sings.',timeline:'After the storm',world:'Veyra',
@@ -15,18 +15,18 @@ const request=(over:Partial<WorldArtRequest>={}):WorldArtRequest=>({brief:'A coa
 
 /** A fake fal: each painting returns a different small JPEG. Records the prompts it was sent. */
 function fakeFal(options:{status?:number;nsfw?:boolean}={}){
- const prompts:string[]=[],calls:string[]=[];let n=0;
+ const prompts:string[]=[],calls:string[]=[],bodies:{loras:{scale:number}[]}[]=[];let n=0;
  const fetcher=(async(url:string,init?:RequestInit)=>{
   calls.push(url);
   if(url.includes('/v1/moderations'))return Response.json({results:[{flagged:false}]});
   if(url==='https://fal.run/fal-ai/flux-lora'){
-   prompts.push(JSON.parse(String(init!.body)).prompt);
+   const sent=JSON.parse(String(init!.body));prompts.push(sent.prompt);bodies.push(sent);
    if(options.status)return new Response('no',{status:options.status});
    return Response.json({images:[{url:`https://v3.fal.media/files/p${++n}.jpg`}],has_nsfw_concepts:[!!options.nsfw]});
   }
   return new Response(new Uint8Array([0xff,0xd8,0xff,Number(url.match(/p(\d+)/)?.[1]??0)]),{headers:{'content-type':'image/jpeg'}});
  }) as unknown as typeof fetch;
- return {fetcher,prompts,calls};
+ return {fetcher,prompts,calls,bodies};
 }
 const deps=(fal:ReturnType<typeof fakeFal>,library=new MemoryAssetLibrary(),allowance=99)=>{
  let left=allowance;
@@ -48,9 +48,10 @@ test('with World art on, the missing scene and creatures are painted in the fixe
  const creatures=Object.entries(result.art.creatures);
  assert.equal(creatures.filter(([,c])=>c.kind==='painted').length,MAX_NEW_CREATURES,'at most three new creatures per world');
  assert.deepEqual(result.art.creatures['Salt Crab'],{kind:'curated',key:'crab-knight'},'the fourth keeps its curated art');
- for(const prompt of fal.prompts){assert.ok(prompt.startsWith(WORLD_STYLE),'every prompt opens with the style frame');assert.match(prompt,/cold light and long shadows/,'the severe mood');}
+ for(const prompt of fal.prompts){assert.ok(prompt.startsWith('PRSTYLE, ')&&prompt.indexOf(COLOUR_RULE)>prompt.length/3,'the player\'s request leads; the colour rule follows');assert.match(prompt,/cold light and long shadows/,'the severe mood');}
  assert.match(fal.prompts[0],/coastal city of glass towers called Veyra/,'the scene is painted from the player’s brief');
- assert.ok(fal.prompts.some(p=>/Glass Wolf from Veyra/.test(p)));
+ assert.ok(fal.bodies.every(b=>b.loras[0].scale<1),'the LoRA is turned down so the description decides the body');
+ assert.ok(fal.prompts.some(p=>/a fantasy creature called Glass Wolf/.test(p)));
  const rows=await library.list();
  assert.equal(rows.length,1+MAX_NEW_CREATURES);
  assert.ok(rows.find(r=>r.kind==='creature'&&r.tags.includes('wolf')&&r.tags.includes('glass')));
@@ -115,4 +116,14 @@ test('a library that cannot be read or written never blocks a world',async()=>{
  assert.equal(result.painted,1+MAX_NEW_CREATURES,'paintings are still used');
  const chosen=await prepareWorldArt(request({generate:false,requestId:'world-0009'}),{...deps(fakeFal()).deps,library:broken});
  assert.deepEqual(chosen.art.scene,{kind:'curated',key:'saltreach'});
+});
+
+test('a blob asked for in the brief is painted as a blob and filed under that shape',async()=>{
+ const slimeStory={...story,encounters:[{chapter:1,enemies:[{name:'Prism Slime',art:'sealwax-ooze' as const,role:'melee' as const}],event:null}]};
+ const fal=fakeFal(),{deps:d,library}=deps(fal);
+ await prepareWorldArt(request({story:slimeStory,brief:'A moon world. The prism slime is an iridescent blob with two eyes and an antenna.'}),d);
+ const creature=fal.prompts.find(p=>/Prism Slime/.test(p))!;
+ assert.match(creature,/iridescent blob with two eyes and an antenna/);assert.match(creature,/not humanoid/);
+ const row=(await library.list()).find(r=>r.kind==='creature')!;
+ assert.ok(row.tags.includes('shape:blob'));
 });
