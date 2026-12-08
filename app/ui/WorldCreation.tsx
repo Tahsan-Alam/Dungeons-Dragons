@@ -3,7 +3,8 @@ import {useEffect,useRef,useState} from 'react';
 import {Mic,MicOff,PhoneOff,Volume2,VolumeX} from 'lucide-react';
 import {parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint} from '../../game/creation';
 import {asksGameMasterOrigin,GAME_MASTER_ORIGIN_REDIRECT,GAME_MASTER_ART,GAME_MASTER_ART_DESCRIPTION,GAME_MASTER_TITLE,GAME_MASTER_PERSONALITIES,gameMasterName,gameMasterProfile,type GameMasterPersonality} from '../../game/game-master';
-import {SCENE_FOR_BIOME,TALES} from '../../game/presets';
+import {TALES} from '../../game/presets';
+import {requestWorldArt,useWorldScene,worldArtSummary} from './world-art-view';
 import {useCreation} from './useCreation';
 import {useLiveNarrator} from './useLiveNarrator';
 import {adoptLegacyAIUnlock,useAIPreference,useAIAvailability} from './ai-preferences';
@@ -23,13 +24,16 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
  const [lines,setLines]=useState<Line[]>([{role:'narrator',text:GAME_MASTER_PERSONALITIES[personality].greeting}]);
  const [message,setMessage]=useState(''),[brief,setBrief]=useState(initialBrief),[starter,setStarter]=useState(TALES[0].id);
  const [proposal,setProposal]=useState<StoryBlueprint|null>(null);
+ // Approving chooses (or, with World art on, paints) the world's pictures before it is handed to setup.
+ const [artWork,setArtWork]=useState<'idle'|'choosing'|'painting'>('idle'),[artNote,setArtNote]=useState('');
  const version=useRef(0), requestRef=useRef<(text:string)=>Promise<{reply:string}|null>>(async()=>null);
  const heading=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
  useEffect(()=>{if(access)adoptLegacyAIUnlock(access.unlocked);},[access]);
 
  const voiceAvailable=savedAI&&!!access?.unlocked&&!!access.audioAvailable;
- const shown=proposal??approved;
+ const shown=proposal??approved,paintArt=!!access?.worldArtAvailable;
+ const preview=useWorldScene(shown??undefined,shown?.biome??'woodland','preview');
  const context=JSON.stringify({focus:'story',personality,world:shown?.world,synopsis:shown?.synopsis.slice(0,400)});
  const live=useLiveNarrator({enabled:voiceAvailable,scope,narrator:profile,context,onRequest:text=>requestRef.current(text)});
  const liveActive=['connecting','listening','speaking'].includes(live.status);
@@ -60,13 +64,18 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
   const tale=TALES.find(candidate=>candidate.id===starter);
   if(tale){version.current++;setProposal(tale.story);setBrief('');}
  }
- function approve(){
-  if(!proposal)return;
-  version.current++;
-  onApprove(proposal,brief);
+ async function approve(){
+  if(!proposal||artWork!=='idle')return;
+  const sent=++version.current,plan=proposal;
+  setArtWork(paintArt?'painting':'choosing');setArtNote('');
+  const result=await requestWorldArt({brief,story:plan,personality,paint:paintArt}).catch(()=>null);
+  setArtWork('idle');
+  if(version.current!==sent)return;
+  onApprove(result?{...plan,art:result.art}:plan,brief);
+  setArtNote(result?.note??'');
   setProposal(null);
  }
- function leave(next:()=>void){version.current++;creation.cancel();live.disconnect();next();}
+ function leave(next:()=>void){version.current++;setArtWork('idle');creation.cancel();live.disconnect();next();}
  const lastReply=lines.filter(line=>line.role==='narrator').at(-1)?.text;
  return <main className="realm qs world-creation" aria-labelledby="world-title">
   <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={1}/></div></header>
@@ -94,7 +103,7 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
     {lines.length>1?<details className="world-history"><summary>Conversation</summary><ol>{lines.map((entry,index)=><li key={index}><strong>{entry.role==='player'?'You':speaker}</strong><p>{entry.text}</p></li>)}</ol></details>:null}
    </section>
    <section className="realm-panel world-review" aria-label="World preview">
-    {shown?<><img className="world-preview-art" src={SCENE_FOR_BIOME[shown.biome].scene} alt=""/>
+    {shown?<><img className={`world-preview-art${preview.painted?' painted':''}`} src={preview.src} alt=""/>
      <div className="world-preview-body">
       <p className="realm-eyebrow">{proposal?'Proposed world':'Approved world'} · {shown.biome}</p>
       <h2>{shown.title}</h2><p>{shown.world} · {shown.timeline}</p><p>{shown.synopsis}</p>
@@ -104,8 +113,11 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
        <strong>Chapter {entry.chapter}</strong>{entry.enemies.length?<p>{entry.enemies.map(enemy=>enemy.name).join(' · ')}</p>:null}
        {entry.event?<p>{entry.event.name} · {entry.event.kind}. {entry.event.description}</p>:null}</li>)}</ul></>:null}
       {shown.allowOptionalStructures===false?<p>Only the structures listed here will appear.</p>:null}
-      {proposal?<div className="world-actions"><RealmButton variant="primary" disabled={creation.pending} onClick={approve}>Approve world</RealmButton>
-       <RealmButton disabled={creation.pending} onClick={()=>{version.current++;setProposal(null);}}>Discard proposal</RealmButton></div>:null}
+      {!proposal&&shown.art?<p className="world-art-source">{worldArtSummary(shown.art)}</p>:null}
+      {artNote&&!proposal?<p className="world-art-note" role="status">{artNote}</p>:null}
+      {proposal?<><div className="world-actions"><RealmButton variant="primary" disabled={creation.pending||artWork!=='idle'} onClick={()=>void approve()}>{artWork==='painting'?'Painting your world…':artWork==='choosing'?'Choosing art…':'Approve world'}</RealmButton>
+       <RealmButton disabled={creation.pending||artWork!=='idle'} onClick={()=>{version.current++;setProposal(null);}}>Discard proposal</RealmButton></div>
+       <p className="world-art-hint">{paintArt?'World art is on: approving paints new scenes and creatures for this world, or reuses ones painted for similar worlds.':'Approving picks the closest art already made for the game.'}</p></>:null}
      </div></>:<div className="world-preview-body">
       <h2>World preview</h2><p>Your world appears here for review. The Game Master uses the closest available boards and creatures.</p>
       <label className="world-starter">Starter worlds<select value={starter} onChange={event=>setStarter(event.target.value as typeof starter)}>{TALES.map(tale=><option key={tale.id} value={tale.id}>{tale.title}</option>)}</select></label>
@@ -115,6 +127,6 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
   </div>
   {liveActive||live.transcriptStarted?<LiveTranscript lines={live.transcript} active={liveActive} onClear={live.clearTranscript}/>:null}
   <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}>Back to personality</RealmButton>
-   <RealmButton variant="primary" disabled={!approved||!!proposal||creation.pending} onClick={()=>leave(onContinue)}>Continue to hero</RealmButton></footer>
+   <RealmButton variant="primary" disabled={!approved||!!proposal||creation.pending||artWork!=='idle'} onClick={()=>leave(onContinue)}>Continue to hero</RealmButton></footer>
  </main>;
 }

@@ -137,6 +137,14 @@ A chapter can offer one optional entrance. The active hero leads the shared part
 
 For new adventures, the reviewed plan assigns requested structures to chapters. A chapter may also receive a seeded fixture when the world permits optional structures. Rooms and passages remain validated, and replay reproduces them from the starting state and accepted game actions.
 
+## World art
+
+Created worlds get their own pictures without leaving the single art style (`game/world-art.ts`, `server/world-art.ts`, `app/ui/world-art-view.ts`). Approving a world asks for one scene and a figure per named creature. The library of earlier paintings is searched first by the world's words (brief, title, places, synopsis) and the creature's name; the curated art (the three regional scenes and the 22 realm creatures) is the fallback, so a world always has art. With **World art** on, the missing pieces are painted with the team LoRA under a fixed style frame, filed in the library with their words and the personality, and reused by later worlds. The personality changes mood and light only (Steady: clear even daylight; Compassionate: soft warm light; Severe: cold light and long shadows; Mischievous: bright lively colour).
+
+The manifest travels on the story (`StoryBlueprint.art`, checked by `parseWorldArt`), so saves, rooms and replays show the same pictures. A painted creature reaches the board as `Actor.portrait`, display only; positions, stats and dice are unchanged. The browser shows a painting only after its checks: a style gate (most of the picture covered by a few flat colours; calibrated on the curated art and the LoRA's training figures) and, for creatures, a clean cut-out. A failure shows the curated piece and removes the painting from the library. Curated art stays canvas-approved; generated art never replaces those files.
+
+Limitation: the current LoRA was trained on full-body figures, so painted creatures match the style more closely than painted landscapes. Adding the regional scenes to the next training set would strengthen scenes; until then the style gate is the safeguard.
+
 ## Styles
 
 The interface is hand-written CSS in `app/`; there is no component library. Before adding `!important`, look for the rule being overridden and raise or reorder that instead. The overrides that remain are reduced-motion rules, focus and pressed states, and a few specificity conflicts between `globals.css` and the `.play-refined` and creator layers that still need untangling.

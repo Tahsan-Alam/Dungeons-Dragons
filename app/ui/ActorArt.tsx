@@ -4,18 +4,24 @@ import {memo} from 'react';
 import type {Actor,Biome} from '../../game/types';
 import {HeroArt} from './Art';
 import {ENEMY_ART} from './enemy-art-data';
-import {enemyArtKey,heroDrawing,heroPlacement,enemyPlacement,heroPortraitBox,enemyPortraitBox,type Placement} from './actor-art';
+import {enemyArtKey,heroDrawing,heroPlacement,enemyPlacement,heroPortraitBox,enemyPortraitBox,paintedCreaturePlacement,paintedCreaturePortraitBox,type Placement} from './actor-art';
+import {paintedCreature,useWorldArtTick} from './world-art-view';
 
 /** The figure's artwork and where it sits relative to the tile point, or null when only the generic token exists
     (a creature from a custom tale). Every hero has a drawing. */
 export function actorFigure(actor:Actor,biome:Biome):{src:string;place:Placement;enemy:boolean}|null{
- if(actor.enemy){const key=enemyArtKey(actor,biome);return key?{src:ENEMY_ART[key].src,place:enemyPlacement(key),enemy:true}:null}
+ if(actor.enemy){
+  // A world's painted creature, once this browser has checked it; its curated creature stands in until then, or if it failed.
+  const painted=actor.portrait?paintedCreature(actor.portrait):undefined;
+  if(painted)return {src:painted.art,place:paintedCreaturePlacement(),enemy:true};
+  const key=enemyArtKey(actor,biome);return key?{src:ENEMY_ART[key].src,place:enemyPlacement(key),enemy:true}:null;
+ }
  const hero=heroDrawing(actor);return {src:hero.art,place:heroPlacement(hero),enemy:false};
 }
 
 /** An upright figure standing on its tile in the scene view. The image ignores the pointer; a body-sized area takes clicks. */
 export const ActorSprite=memo(function ActorSprite({actor,biome}:{actor:Actor;biome:Biome}){
- usePaintedTick(); // A painted hero swaps in once the browser has cut it out.
+ usePaintedTick();useWorldArtTick(); // A painted hero or creature swaps in once the browser has cut it out.
  const figure=actorFigure(actor,biome);
  if(!figure)return <svg x="-25" y="-45" width="50" height="58" viewBox="0 0 80 90"><HeroArt heroClass={actor.heroClass} color={actor.color} enemy={actor.enemy}/></svg>;
  const {src,place,enemy}=figure,hitTop=Math.max(place.top,-110);
@@ -29,9 +35,10 @@ export function spriteTop(actor:Actor,biome:Biome){return actorFigure(actor,biom
 
 /** A head-and-shoulders crop from the same artwork, for turn order, lists and detail panels. */
 export const ActorPortrait=memo(function ActorPortrait({actor,biome}:{actor:Actor;biome:Biome}){
- usePaintedTick();
- const key=actor.enemy?enemyArtKey(actor,biome):undefined,hero=actor.enemy?undefined:heroDrawing(actor);
- const box=key?enemyPortraitBox(key):hero?heroPortraitBox(hero):null,src=key?ENEMY_ART[key].src:hero?.art;
+ usePaintedTick();useWorldArtTick();
+ const painted=actor.enemy&&actor.portrait?paintedCreature(actor.portrait):undefined;
+ const key=actor.enemy&&!painted?enemyArtKey(actor,biome):undefined,hero=actor.enemy?undefined:heroDrawing(actor);
+ const box=painted?paintedCreaturePortraitBox():key?enemyPortraitBox(key):hero?heroPortraitBox(hero):null,src=painted?painted.art:key?ENEMY_ART[key].src:hero?.art;
  if(!box||!src)return <HeroArt heroClass={actor.heroClass} color={actor.color} enemy={actor.enemy}/>;
  return <svg className="hero-art actor-portrait" viewBox={`${box.x} ${box.y} ${box.size} ${box.size}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
   <image href={src} x={box.art.x} y={box.art.y} width={box.art.width} height={box.art.height} preserveAspectRatio="none"/>

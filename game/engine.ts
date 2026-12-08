@@ -5,6 +5,7 @@ import { ADVENTURE_CHAPTERS, SUPPORT_ABILITY } from './types.ts';
 import {campaignFixture,installCampaign,rememberChapter,storyGoal} from './campaign.ts';
 import {parseBlueprint, lastPlannedChapter} from './creation.ts';
 import {realmChapter} from './realm-encounters.ts';
+import {creaturePainting} from './world-art.ts';
 import {gameMasterDisposition,gameMasterPolicy} from './game-master.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
@@ -121,7 +122,9 @@ function makeMap(game: GameState) {
   sealPockets(game, biome, { x: 2, y: 7 });
 }
 
-function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, stats: Pick<Actor, 'hp' | 'ac' | 'speed' | 'heroClass' | 'color' | 'keeper' | 'realmArt'>): Actor {
+/** A planned creature's painting from the world's art (presentation only: the board draws it; no rule reads it). */
+const worldPainting = (game: GameState, name: string) => { const id = creaturePainting(game.options.creation?.story, name); return id ? {portrait: id} : {}; };
+function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, stats: Pick<Actor, 'hp' | 'ac' | 'speed' | 'heroClass' | 'color' | 'keeper' | 'realmArt' | 'portrait'>): Actor {
   return {id, name, ...position, ...stats, maxHp: stats.hp, movement: stats.speed, enemy: true, bot: true,
     actionUsed: false, guarding: false, potions: 0, abilityUses: 0, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false};
 }
@@ -170,7 +173,7 @@ function setupScene(game: GameState) {
     const ac = (game.options.rules === 'simple' ? 10 : 12) + (keeper ? KEEPER_AC_BONUS : 0), speed = (profile ? profile.speed : 4) + (policy?.enemySpeed ?? 0);
     const start = keeper && piece?.keeper ? piece.keeper : enemySpawn[i];
     const name = keeper ? keeperName(keeper, game.options.creation?.story.world) : boss ? 'The Hollow Keeper' : `${enemy?.name ?? roster[i % 4]} ${i + 1}`;
-    game.actors.push(makeEnemy(`enemy-${game.scene}-${i}`, name, start, {hp, ac, speed, heroClass, color: boss ? '#ab769d' : '#9ead7e', ...(keeper ? {keeper} : {}), ...(enemy ? {realmArt: enemy.art} : {})}));
+    game.actors.push(makeEnemy(`enemy-${game.scene}-${i}`, name, start, {hp, ac, speed, heroClass, color: boss ? '#ab769d' : '#9ead7e', ...(keeper ? {keeper} : {}), ...(enemy ? {realmArt: enemy.art, ...worldPainting(game, enemy.name)} : {})}));
   }
   for (const a of game.actors) a.initiative = die(game, 20) + (a.heroClass === 'ranger' ? 3 : 1);
   // The streamlined mode lets the party act first, avoiding a confusing opening barrage.

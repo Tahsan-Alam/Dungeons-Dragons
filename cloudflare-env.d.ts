@@ -23,6 +23,7 @@ declare namespace Cloudflare {
     FAL_LORA_URL?:string;
     AI_ENABLE_IMAGES?:string;
     AI_IMAGES_PER_PLAYER_DAY?:string;
+    AI_WORLD_IMAGES_PER_PLAYER_DAY?:string;
     DB?: D1Database;
     BUCKET?: R2Bucket;
     SFX_BUCKET?: R2Bucket;

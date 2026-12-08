@@ -33,3 +33,7 @@
  .world-creation .qs-footer .realm-primary .realm-btn-face,
  .world-creation .qs-footer .realm-secondary .realm-btn-inner{padding-inline:14px}
 }
+/* World art: where the pictures came from, and what approving will do. */
+.world-art-source{font-style:italic;opacity:.85}
+.world-art-note{color:#e9a48a}
+.world-art-hint{margin:6px 0 0;font:500 12.5px Inter,system-ui,sans-serif;color:#a9b3be}

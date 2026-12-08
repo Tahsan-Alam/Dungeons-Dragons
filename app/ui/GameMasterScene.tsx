@@ -5,6 +5,7 @@ import type {GameState} from '../../game/types';
 import type {Biome} from '../../game/types';
 import {gameMasterArt} from './GameMasterArt';
 import {useTheme} from './Theme';
+import {useWorldScene} from './world-art-view';
 import './gm-scene.css';
 
 /** The region behind the Game Master, by day or after dusk (design canvas: World page mood boards). Follows Time of day. */
@@ -23,9 +24,9 @@ export default function GameMasterScene({game,label,eyebrow,title,talking=false,
   return()=>{el?.removeEventListener('cancel',cancel);el?.close()};
  },[]);
  const figure=gameMasterArt(game.options.creation?.narrator);
- const night=useTheme().resolvedColorMode==='dark',scene=regionScene(game.options.biome,night);
+ const night=useTheme().resolvedColorMode==='dark',backdrop=useWorldScene(game.options.creation?.story,game.options.biome,'backdrop',night);
  return <dialog ref={dialog} className={`gm-scene realm ${night?'dusk':'day'} ${className}`} aria-label={label}>
-  <img className="gm-backdrop" src={scene} alt="" aria-hidden="true"/>
+  <img className={`gm-backdrop${backdrop.painted?' painted':''}`} src={backdrop.src} alt="" aria-hidden="true"/>
   <div className="gm-wash" aria-hidden="true"/>
   <div className={`gm-figure${figure.legacy?'':' gm-tower'}${talking&&figure.legacy?' speaking':''}`} aria-hidden="true"><img src={figure.art} alt=""/>{figure.legacy?<span className="gm-shadow"/>:null}</div>
   <header className="gm-title">{eyebrow?<p className="gm-eyebrow">{eyebrow}</p>:null}<h1>{title}</h1></header>

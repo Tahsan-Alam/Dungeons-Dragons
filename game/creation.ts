@@ -4,6 +4,7 @@ import {HERO_COLORS} from './types.ts';
 import {chapterStructuresSchema,parseChapterStructures,type ChapterStructure} from './structure-recipe.ts';
 import {asksGameMasterOrigin,GAME_MASTER_ORIGIN_REDIRECT,isGameMasterPersonality,isLegacyGameMasterProfile,normalizeGameMasterName,gameMasterDisposition,gameMasterPolicy,gameMasterProfile,revealsGameMasterOrigin,type GameMasterPersonality} from './game-master.ts';
 import {parseRealmChapters,realmChaptersSchema,type RealmChapter} from './realm-encounters.ts';
+import {parseWorldArt,type WorldArt} from './world-art.ts';
 import {allowsOptionalStructures,excludesOptionalStructures,excludesStructures,realmFixture} from './realm-fixture.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
 
@@ -20,7 +21,8 @@ export const NARRATOR_ACCESSORIES=['none','glasses','crown','hood'] as const;
 export const NARRATOR_VOICES=['vesper','willow','stone','marin','cedar','gleam','meridian'] as const;
 export interface NarratorAvatar {form:typeof NARRATOR_FORMS[number];accessory:typeof NARRATOR_ACCESSORIES[number];}
 export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;disposition?:GameMasterPersonality;displayName?:string;}
-export interface StoryBlueprint {title:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];encounters?:RealmChapter[];allowOptionalStructures?:boolean;}
+export interface StoryBlueprint {title:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];encounters?:RealmChapter[];allowOptionalStructures?:boolean;
+ /** The pictures chosen or painted for this world (game/world-art.ts); presentation only. */ art?:WorldArt;}
 export interface HeroProfile {name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
  /** A painted portrait the player chose for their own hero (app/api/ai/paint), as a server id. Presentation only. */
  portrait?:string;}
@@ -60,11 +62,12 @@ export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
 }
 export function parseStory(v:unknown,editing=false):StoryBlueprint|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');
- if(!object(v)||!exact(v,['title','synopsis','timeline','world','locations','biome',...('structures' in v?['structures']:[]),...('encounters' in v?['encounters']:[]),...('allowOptionalStructures' in v?['allowOptionalStructures']:[])])||!text(v.title,80)||!text(v.synopsis,700)||!text(v.timeline,80)||!text(v.world,80)||!Array.isArray(v.locations)||v.locations.length<1||v.locations.length>('encounters' in v?5:4)||!v.locations.every(l=>text(l,60))||!['woodland','ruins','coast'].includes(String(v.biome)))return null;
+ if(!object(v)||!exact(v,['title','synopsis','timeline','world','locations','biome',...('structures' in v?['structures']:[]),...('encounters' in v?['encounters']:[]),...('allowOptionalStructures' in v?['allowOptionalStructures']:[]),...('art' in v?['art']:[])])||!text(v.title,80)||!text(v.synopsis,700)||!text(v.timeline,80)||!text(v.world,80)||!Array.isArray(v.locations)||v.locations.length<1||v.locations.length>('encounters' in v?5:4)||!v.locations.every(l=>text(l,60))||!['woodland','ruins','coast'].includes(String(v.biome)))return null;
  const structures='structures' in v?parseChapterStructures(v.structures):undefined;
  const encounters='encounters' in v?parseRealmChapters(v.encounters):undefined;
- if(structures===null||encounters===null||(v.allowOptionalStructures!==undefined&&typeof v.allowOptionalStructures!=='boolean'))return null;
- return {...structuredClone(v),...(structures?{structures}:{}),...(encounters?{encounters}:{})} as unknown as StoryBlueprint;
+ const art='art' in v?parseWorldArt(v.art):undefined;
+ if(structures===null||encounters===null||art===null||(v.allowOptionalStructures!==undefined&&typeof v.allowOptionalStructures!=='boolean'))return null;
+ return {...structuredClone(v),...(structures?{structures}:{}),...(encounters?{encounters}:{}),...(art?{art}:{})} as unknown as StoryBlueprint;
 }
 export function parseHero(v:unknown,editing=false):HeroProfile|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');

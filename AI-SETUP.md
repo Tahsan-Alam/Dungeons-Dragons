@@ -31,6 +31,19 @@ Off unless all of these are set (locally in .dev.vars, on the host as secrets):
 
 Players also need AI switched on for their device. Each player gets AI_IMAGES_PER_PLAYER_DAY hero pictures per day (default 4, one picture per try; at most 12), counted per connection; every try also reserves $0.04 in the shared ledger, so the campaign/day/month caps still bound total spend. Set a monthly limit in fal's billing settings as well. Tests use a fake fal and need no key.
 
+## World art
+
+When a player approves a world, the game gives it a scene (chapter openings, Ask, the world preview, set-out and the ending) and a figure for each named creature. `POST /api/ai/world-art` always **selects** first, at no cost: earlier paintings in the asset library (`world_assets`) are matched to the player's brief and the approved plan by their tags, with the Game Master's personality as a tie-breaker, and anything without a good match uses the curated art. It **paints** only when all of these hold: the player switched on **World art** in Table settings → AI Features (off by default), AI is on for the device, and painting is configured (`AI_ENABLE_IMAGES`, `FAL_KEY`, `FAL_LORA_URL`, the same settings as hero painting). It then paints what nothing fits: the scene and at most three creatures per world. Each new painting is filed in the library so later worlds reuse it free.
+
+The style cannot drift by request: every prompt starts with a fixed style frame and the team LoRA, the player's words fill only the subject, and style words ("photorealistic", "anime", "in the style of…") are removed first. The personality adds mood and light, not style. Every painting keeps a curated fallback, and the browser checks it before showing it: a scene or creature that is not flat colour (or a creature that cannot be cut cleanly from a plain background) shows its curated art instead and is reported, which takes it out of the library.
+
+```dotenv
+# World art uses the hero painting settings above, plus its own daily allowance per player (default 8, at most 30):
+AI_WORLD_IMAGES_PER_PLAYER_DAY=8
+```
+
+Each painting reserves $0.04 in the shared ledger (about $0.035 billed), so a fully painted world is at most four paintings, about $0.14–0.16. Run `npm run local:setup` after pulling to add the `world_assets` table; without it worlds still get curated art.
+
 ## Local database and server
 
 Run npm ci, then npm run local:setup, then npm run dev -- --port 5347 --hostname 127.0.0.1.
