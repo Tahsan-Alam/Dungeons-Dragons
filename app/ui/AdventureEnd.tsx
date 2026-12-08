@@ -2,7 +2,8 @@
 import {useLayoutEffect,useRef} from 'react';
 import type {GameState} from '../../game/types';
 import {storyGoal} from '../../game/campaign';
-import {SCENE_FOR_BIOME,SETTING} from '../../game/presets';
+import {SETTING} from '../../game/presets';
+import {useWorldScene} from './world-art-view';
 import {builtInTale} from '../../game/lore';
 import RouteMap from './RouteMap';
 import {routeHeadline,routeView} from './route-map';
@@ -24,6 +25,7 @@ export default function AdventureEnd({game,caption,onReplay,onAdventures,onNewQu
  },[]);
  const{reducedMotion}=useTheme();
  const recap=adventureRecap(game),won=game.status==='victory',story=game.options.creation?.story;
+ const scene=useWorldScene(story,game.options.biome,'preview').src;
  const narrator=game.options.creation?.narrator, narratorLabel=gameMasterLabel(narrator);
  const view=won?routeView(game):null,figure=gameMasterArt(narrator);
  const headline=view&&story?routeHeadline(view,story.locations):won?'The lantern is restored':'The lantern dims';
@@ -32,7 +34,7 @@ export default function AdventureEnd({game,caption,onReplay,onAdventures,onNewQu
   <div className="ae-layout">
    <div className="ae-visual">
     {view&&story?<RouteMap view={view} places={story.locations} animate={!reducedMotion} motion={!reducedMotion}/>
-     :<><img className="ae-scene" src={SCENE_FOR_BIOME[game.options.biome].scene} alt="" aria-hidden="true"/><div className="ae-wash" aria-hidden="true"/>
+     :<><img className="ae-scene" src={scene} alt="" aria-hidden="true"/><div className="ae-wash" aria-hidden="true"/>
       <div className={`ae-figure${figure.legacy?'':' ae-tower'}`} aria-hidden="true"><img src={figure.art} alt=""/></div></>}
    </div>
    <section className="ae-panel" aria-label="Adventure recap">

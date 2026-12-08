@@ -4,7 +4,9 @@ import {falAudioAvailable,type FalAudioConfig} from './fal-audio.ts';
 
 const SESSION_SECONDS=365*24*60*60;
 type AccessEnv=ImageEnv&FalAudioConfig&{DB?:D1Database;AI_ACCESS_MODE?:string;AI_ACCESS_PASSWORD_HASH?:string;AI_MODE?:string;AI_ENABLE_PAID?:string};
-export type AIFeature='voice'|'paint';
+export type AIFeature='voice'|'paint'|'world';
+/** Paid features a player opts into; they stay off until switched on. The others are on unless switched off. */
+const OPT_IN:readonly AIFeature[]=['world'];
 export function passwordRequired(env:AccessEnv){return env.AI_ACCESS_MODE==='password';}
 export function accessConfigured(env:AccessEnv){
  if(!env.DB)return false;
@@ -30,7 +32,10 @@ function preferenceCookie(request:Request,preference:string,enabled:boolean){ret
 function preferenceEnabled(request:Request,preference:string){
  return !(request.headers.get('cookie')??'').split(';').some(value=>value.trim()===`${cookieName(request)}-${preference}=off`);
 }
-export function aiFeatureEnabled(request:Request,feature:AIFeature){return preferenceEnabled(request,feature);}
+export function aiFeatureEnabled(request:Request,feature:AIFeature){
+ if(!OPT_IN.includes(feature))return preferenceEnabled(request,feature);
+ return (request.headers.get('cookie')??'').split(';').some(value=>value.trim()===`${cookieName(request)}-${feature}=on`);
+}
 export function aiFeatureCookie(request:Request,feature:AIFeature,enabled:boolean){return preferenceCookie(request,feature,enabled);}
 export async function aiAccessState(request:Request,env:AccessEnv,now=Date.now()){
  const absent={remembered:false,enabled:false};

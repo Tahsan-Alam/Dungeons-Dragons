@@ -2,6 +2,7 @@ import type {Actor,Biome,KeeperKind} from '../../game/types.ts';
 import {HEROES,HERO_ART_RATIO,HERO_FEET,type FaceCentre,type HeroPreset} from '../../game/presets.ts';
 import {CUSTOM_FACE,customHeroArt} from './hero-figure.ts';
 import {paintedFigure} from './painted-portrait.ts';
+import {CREATURE_FRAME} from './world-art-view.ts';
 import {ENEMY_ART,type EnemyArtKey} from './enemy-art-data.ts';
 
 /* Which artwork stands for an actor. Presentation only: nothing here reads or changes the rules. */
@@ -73,6 +74,13 @@ export function enemyPlacement(key:EnemyArtKey,tile=TILE):Placement{
  const art=ENEMY_ART[key],k=tile/art.unitsPerTile,[x0,y0,w,h]=art.viewBox;
  return {x:(x0-art.anchor[0])*k,y:(y0-art.anchor[1])*k,width:w*k,height:h*k,top:((PAINTING_TOP[key]??y0)-art.anchor[1])*k};
 }
+/** A painted creature (a world's art) stands about one and a third tiles tall, its feet on the tile point. */
+export function paintedCreaturePlacement(tile=TILE):Placement{
+ const {W,H,GROUND,TOP}=CREATURE_FRAME,k=tile*1.35/H;
+ return {x:-W/2*k,y:-GROUND*k,width:W*k,height:H*k,top:(TOP-GROUND)*k};
+}
+/** A square crop from the top middle of a painted creature, for turn order, lists and detail panels. */
+export function paintedCreaturePortraitBox(){const {W,H,TOP}=CREATURE_FRAME,size=W*.56;return {x:(W-size)/2,y:TOP,size,art:{x:0,y:0,width:W,height:H}}}
 /** A square crop around a face or muzzle, in the art's own units: [x, y, size, art width, art height, art x, art y]. */
 export function heroPortraitBox(hero:{face:FaceCentre}){const w=376,h=488,s=w*.46;return {x:hero.face.x*w-s/2,y:hero.face.y*h-s*.42,size:s,art:{x:0,y:0,width:w,height:h}}}
 export function enemyPortraitBox(key:EnemyArtKey){const art=ENEMY_ART[key],[x,y,size]=art.portrait,[ax,ay,width,height]=art.viewBox;return {x,y,size,art:{x:ax,y:ay,width,height}}}

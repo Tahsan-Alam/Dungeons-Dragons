@@ -55,6 +55,9 @@ The ledger remains bounded to 600,000 serialized bytes; that storage safeguard c
 
 ## Painted Game Masters and heroes
 
+World art (World art switch, off by default) has its own per-player allowance, `AI_WORLD_IMAGES_PER_PLAYER_DAY` (default 8 paintings, at most 30), counted per connection, and paints at most a scene and three creatures per world. Each painting reserves $0.04 in the same ledger, so the campaign, day and month caps bound it with everything else. Reusing a library painting costs nothing.
+
+
 Added November 26, 2026.
 
 | Limit | Value |

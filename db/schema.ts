@@ -44,3 +44,14 @@ export const paintedImages = sqliteTable('painted_images', {
   bytes: text('bytes').notNull(),
   createdAt: integer('created_at').notNull(),
 });
+
+/** World art painted for some world and kept for reuse (server/world-art.ts). The picture itself is in painted_images. */
+export const worldAssets = sqliteTable('world_assets', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+  tags: text('tags').notNull(),
+  personality: text('personality'),
+  subject: text('subject').notNull(),
+  status: text('status').notNull(),
+  createdAt: integer('created_at').notNull(),
+}, table => [index('world_assets_kind_status').on(table.kind, table.status)]);

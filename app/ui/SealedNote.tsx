@@ -2,7 +2,7 @@
 import {playSound} from './sound/engine';
 import {useLayoutEffect,useRef,useState} from 'react';
 import type {GameState} from '../../game/types';
-import {SCENE_FOR_BIOME} from '../../game/presets';
+import {useWorldScene} from './world-art-view';
 import './sealed-note.css';
 
 const STORE='painted-realms.sealed-notes';
@@ -33,7 +33,7 @@ export default function SealedNote({game,heroName,gmId,gmName,gmRealName,gmArt,s
  },[]);
  // Opening the seal moves focus to the note itself, so it is read first.
  useLayoutEffect(()=>{if(open&&!opened)(dialog.current?.querySelector('.sn-paper') as HTMLElement|null)?.focus()},[open,opened]);
- const scene=SCENE_FOR_BIOME[game.options.biome].scene,first=heroName.split(' ')[0];
+ const scene=useWorldScene(game.options.creation?.story,game.options.biome,'preview').src,first=heroName.split(' ')[0];
  return <dialog ref={dialog} className={`sn-scene realm gm-${gmId} ${open?'is-open':''}`} aria-label={`Sealed note for ${heroName}`}>
   <img className="sn-backdrop" src={scene} alt="" aria-hidden="true"/>
   <div className="sn-wash" aria-hidden="true"/>

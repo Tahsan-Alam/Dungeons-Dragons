@@ -67,6 +67,8 @@ Paintings are stored in the local database's `painted_images` table: if you set 
 
 Set a monthly limit in fal's billing settings as well; like the OpenAI ledgers, each checkout's daily allowance is counted separately. Tests never call fal: they use a fake painter and need no key. `AI-SETUP.md` covers the hosted settings.
 
+World art (painting scenes and creatures for created worlds) uses the same fal key and LoRA. Each player also switches **World art** on in Table settings → AI Features; it is off by default. `AI_WORLD_IMAGES_PER_PLAYER_DAY` (default 8) limits it per player. Rerun `npm run local:setup` once after pulling so the `world_assets` library table exists.
+
 ## Work together
 
 1. Claim a GitHub issue with one owner and a clear result. Coordinate shared types, routes, schemas and global styles before editing them.

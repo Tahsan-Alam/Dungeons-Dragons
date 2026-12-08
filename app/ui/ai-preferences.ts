@@ -5,6 +5,8 @@ export const AI_ACCESS_CHANGE='painted-realms-ai-access';
 export type AIAccess={
  passwordRequired:boolean;available:boolean;remembered:boolean;enabled:boolean;unlocked:boolean;
  voiceEnabled:boolean;paintEnabled:boolean;audioAvailable:boolean;imagesAvailable:boolean;imagesPerDay:number;
+ /** Paid world art: switched on by this player (off by default), and whether painting can actually run here. */
+ worldArtEnabled:boolean;worldArtAvailable:boolean;worldImagesPerDay:number;
  limits:{campaign:number;day:number;month:number};
 };
 

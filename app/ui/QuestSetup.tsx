@@ -9,6 +9,8 @@ import {DEFAULT_GAME_MASTER_PERSONALITY,isGameMasterPersonality,GAME_MASTER_PERS
 import {useAIPreference} from './ai-preferences';
 import {RealmButton,RealmTools,QuestSteps,Portrait,Diamond,CheckBadge} from './RealmKit';
 import WorldCreation from './WorldCreation';
+import {curatedSceneOf,useWorldScene} from './world-art-view';
+import {CURATED_SCENES} from '../../game/world-art';
 import GameMasterStep from './GameMasterStep';
 import {GameMasterPortrait,gameMasterLabel} from './GameMasterArt';
 import RequestedStructures from './RequestedStructures';
@@ -72,7 +74,9 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  const heroDone=!!ownHeroProfile&&(s.ownHero.mode!=='paint'||!!paintedHero);
  const heroReady=s.hero!=='own'||heroDone;
  const story=s.world??TALES[0].story;
- const art=SCENE_FOR_BIOME[story.biome];
+ // The approved world's scene (a checked painting, or curated art); the thumbnail is the same picture when painted.
+ const sceneView=useWorldScene(story,story.biome,'preview'),curated=SCENE_FOR_BIOME[CURATED_SCENES[curatedSceneOf(story,story.biome)].biome];
+ const art={scene:sceneView.src,thumb:sceneView.painted?sceneView.src:curated.thumb};
  const lengthChoices=LENGTHS.filter(([duration])=>ADVENTURE_CHAPTERS[duration]>=lastPlannedChapter(story));
  const length=lengthChoices.some(([duration])=>duration===s.length)?s.length:lengthChoices[0][0];
  const nameValid=!s.gameMasterName.trim()||!!normalizeGameMasterName(s.gameMasterName);

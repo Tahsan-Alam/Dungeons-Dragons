@@ -85,3 +85,5 @@
  .gm-backdrop{object-position:center top;transform:translateY(calc(70px + min(36vh,300px) - 65dvh))}
  .gm-ask .gm-backdrop{transform:translateY(calc(64px + min(28vh,240px) - 65dvh))}
 }
+/* A painted world scene has no dusk version: after dusk it is dimmed and cooled to sit with the curated dusk scenes. */
+.gm-scene.dusk .gm-backdrop.painted{filter:brightness(.58) saturate(.82) hue-rotate(-10deg)}

@@ -2,7 +2,7 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {AI_ACCESS_CHANGE,useAIPreference,type AIAccess} from './ai-preferences';
 import {MenuRow,OnOff} from './MenuKit';
-type AccessChange={action:'unlock'|'enable'|'disable'|'forget'}|{action:'feature';feature:'voice'|'paint';enabled:boolean};
+type AccessChange={action:'unlock'|'enable'|'disable'|'forget'}|{action:'feature';feature:'voice'|'paint'|'world';enabled:boolean};
 const dollars=(micro:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(micro/1_000_000);
 export default function AISettings({generatedEffects,onGeneratedEffects}:{generatedEffects:boolean;onGeneratedEffects:(enabled:boolean)=>void}){
  const [access,setAccess]=useState<AIAccess|null>(null),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -55,6 +55,10 @@ export default function AISettings({generatedEffects,onGeneratedEffects}:{genera
   </MenuRow>
   <MenuRow name="Hero painting" id={`${id}-painting`} why="Allow new AI portraits when creating heroes.">
    <OnOff label="Hero painting" describedBy={`${id}-painting`} disabled={!access||busy} on={access?.paintEnabled??false} onChange={enabled=>void change({action:'feature',feature:'paint',enabled})}/>
+  </MenuRow>
+  <MenuRow name="World art" id={`${id}-world-art`} why={access?.worldArtEnabled&&!access.worldArtAvailable?'On, but painting isn’t set up on this server, so worlds use existing art.'
+   :`Paint new scenes and creatures for the worlds you create, in the game’s art style (paid, up to ${access?.worldImagesPerDay??8} pictures a day). Off: worlds use art already made.`}>
+   <OnOff label="World art" describedBy={`${id}-world-art`} disabled={!access||busy} on={access?.worldArtEnabled??false} onChange={enabled=>void change({action:'feature',feature:'world',enabled})}/>
   </MenuRow>
   <MenuRow name="Generated effects" id={`${id}-effects`} why="Prepare custom sounds as chapters open. Recorded sounds play while generation is pending or unavailable.">
    <OnOff label="Generated effects" describedBy={`${id}-effects`} on={generatedEffects} onChange={onGeneratedEffects}/>

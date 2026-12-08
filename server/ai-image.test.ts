@@ -35,8 +35,8 @@ test('a paint request is the player description (required, up to 200 characters)
 
 test('the prompt wraps the player words in the style trigger and the framing the cut-out needs',()=>{
  const prompt=heroPaintPrompt(request);
- assert.equal(prompt.indexOf('PRSTYLE, full body from head to feet, fantasy hero, a ranger in a hood and cloak with a longbow and a quiver, a retired lighthouse keeper with a lantern, '),0);
- assert.match(prompt,/feet visible/);assert.match(prompt,/plain white background/);assert.match(prompt,/no text, no signature$/);
+ assert.equal(prompt.indexOf('PRSTYLE, a retired lighthouse keeper with a lantern, a fantasy hero, a ranger in a hood and cloak with a longbow and a quiver, '),0,'the player\'s description leads');
+ assert.match(prompt,/feet visible/);assert.match(prompt,/plain white background/);assert.match(prompt,/muted harmonious palette$/,'the colour rule comes last');
 });
 
 test('painting needs the owner to switch it on and a daily allowance',()=>{
@@ -107,7 +107,7 @@ test('a hero paint request names a class, and the class sets the gear in the pro
  assert.equal(parsePaintRequest({kind:'hero',heroClass:'wizard',description:'freckles',requestId:'hero-0001'}),null);
  assert.equal(parsePaintRequest({kind:'villain',description:'freckles',requestId:'hero-0001'}),null);
  const prompt=heroPaintPrompt(hero as Parameters<typeof heroPaintPrompt>[0]);
- assert.match(prompt,/^PRSTYLE, full body from head to feet, fantasy hero, a ranger in a hood and cloak with a longbow and a quiver, freckles and a fox-fur collar, feet visible/);
+ assert.match(prompt,/^PRSTYLE, freckles and a fox-fur collar, a fantasy hero, a ranger in a hood and cloak with a longbow and a quiver, full body/);
 });
 test('a hero is painted through the same checks and ledger',async()=>{
  const {fetcher,calls}=fakeFal();
