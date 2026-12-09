@@ -11,7 +11,7 @@ import type {GameOptions,GameState,PlayerSpec} from './types.ts';
 const tale=TALES.find(t=>t.id==='lantern')!,hero=HEROES[0];
 const player:PlayerSpec={id:'p1',name:hero.profile.name,heroClass:hero.profile.heroClass,color:hero.profile.color,bot:false};
 const party=(n:number):PlayerSpec[]=>[player,...Array.from({length:n-1},(_,i)=>({...player,id:`p${i+2}`,name:`Friend ${i+2}`,bot:true}))];
-const options=(seed='lanternwood'):GameOptions=>({rules:'simple',seed,narrator:'warm',biome:tale.story.biome,companions:0,duration:'standard',
+const options=(seed='lanternwood'):GameOptions=>({rules:'simple',seed,narrator:'warm',biome:tale.story.biome,companions:0,duration:'standard',difficulty:'story',
  creation:{narrator:GAME_MASTERS[0].profile,story:tale.story,hero:hero.profile}});
 const heroOf=(g:GameState)=>g.actors.find(a=>a.playerId===player.id)!;
 const at=(g:GameState,x:number,y:number)=>g.tiles[y*g.width+x];
@@ -116,5 +116,6 @@ test('a marked hero who steps into the light stops the pounce at its edge and le
  assert.ok(game.events.some(e=>/reaches the shrine’s light.*skids to a halt at its edge/.test(e.text)));
  // Staying on the marked route still means being caught.
  let stay=runBots(shrineDuel({x:16,y:4},{x:11,y:4}));stay=wolfActs(stay);
- assert.ok(stay.events.some(e=>/pounces on/.test(e.text)));
+ // The pounce is an attack on the hero; under the tactics edition whether it lands is the die's to say.
+ assert.ok(stay.events.some(e=>e.attack?.targetId===heroOf(stay).id&&e.actorId===stay.actors.find(a=>a.keeper)!.id));
 });

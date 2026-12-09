@@ -30,6 +30,8 @@
 .ph-shards{display:inline-flex;gap:7px;margin-left:4px;flex:none}
 .ph-shards i{width:10px;height:10px;transform:rotate(45deg);box-sizing:border-box;border:1.5px solid #6a7d92}
 .ph-shards i.on{background:#e8a840;border-color:#e8a840}
+.ph-light{display:inline-flex;align-items:center;gap:3px;margin-left:10px;flex:none;font:600 12.5px Inter,system-ui,sans-serif;color:#f0c46a}
+.ph-light.out{color:#7d8a99}
 .ph-tools{flex:none;display:flex;gap:6px}
 .ph-sound{position:relative}
 .ph .ph-tool.phone-only{display:none}
@@ -253,3 +255,14 @@ html[data-color-mode][data-theme] .ph .ph-board .board-tools i{width:1px;height:
 .ph button.ph-shards:hover{background:rgba(232,168,64,.12)}
 .ph button.ph-shards:focus-visible{outline:1.5px solid var(--ph-ink);outline-offset:2px}
 @media (max-width:760px){.ph .ph-tool.ph-road{display:none}.ph button.ph-shards{min-height:36px;min-width:44px;justify-content:center}}
+
+/* Turn spotlight: whose turn is playing out, while other characters act (usePlayback). */
+.ph-spotlight{position:absolute;left:50%;top:132px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 8px;border-left:3px solid #9dc3e6;animation:ph-spotlight-in .22s ease-out}
+.ph-spotlight.foe{border-left-color:#d98a7a}
+.ph-spotlight .ph-face{width:38px;height:38px}
+.ph-spotlight-text{display:flex;flex-direction:column;line-height:1.15}
+.ph-spotlight-text strong{font:600 16px 'Cormorant Garamond',Georgia,serif;color:var(--ph-ink)}
+.ph-spotlight .ph-link{margin-left:6px}
+@keyframes ph-spotlight-in{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:reduce){.ph-spotlight{animation:none}}
+@media (max-width:640px){.ph-spotlight{top:auto;bottom:178px}}

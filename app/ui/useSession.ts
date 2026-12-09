@@ -59,6 +59,8 @@ function mergePresence(previous:RoomPlayer[],incoming:RoomPlayer[]):RoomPlayer[]
 export function useSession(){
  const [solo,setSolo]=useState<GameState|null>(null),[room,setRoom]=useState<RoomView|null>(null),[session,setSession]=useState<Session|null>(null);
  const [saved,setSaved]=useState<GameState|null>(null),[savedSession,setSavedSession]=useState<Session|null>(null);
+ // The steps of the last solo action and the turns it set off, for the table to play back (presentation only).
+ const [soloSteps,setSoloSteps]=useState<{game:GameState;frames:GameState[]}|null>(null);
  const [library,setLibrary]=useState<SavedAdventure[]>([]),[libraryReady,setLibraryReady]=useState(false),[activeId,setActiveId]=useState<string|null>(null),[inLibrary,setInLibrary]=useState(true);
  const records=useRef(new Map<string,AdventureRecord>()),store=useRef<AdventureStore|null>(null),active=useRef<string|null>(null),persisted=useRef(new Map<string,number>()),saving=useRef(Promise.resolve()),deleting=useRef(new Set<string>()),generation=useRef(0),failedWrites=useRef(new Map<string,boolean>());
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[connection,setConnection]=useState<'online'|'reconnecting'|'local'>('local');
@@ -255,7 +257,7 @@ export function useSession(){
  function action(value:GameAction){
   if(latest.current.room)return command({type:'action',action:value});
   const record=active.current?records.current.get(active.current):undefined;
-  if(record?.game&&record.replay){try{const game=runBots(applyAction(record.game,'you',value)),replay=appendReplay(record.replay,{type:'action',playerId:'you',action:value});setSolo(game);void saveRecord(updateSoloRecord(record,game,replay)).catch(()=>{});setError('');}catch(e){setError(e instanceof Error?e.message:'That action is unavailable.');}}
+  if(record?.game&&record.replay){try{const frames:GameState[]=[],acted=applyAction(record.game,'you',value);frames.push(acted);const game=runBots(acted,g=>frames.push(g)),replay=appendReplay(record.replay,{type:'action',playerId:'you',action:value});setSoloSteps({game,frames});setSolo(game);void saveRecord(updateSoloRecord(record,game,replay)).catch(()=>{});setError('');}catch(e){setError(e instanceof Error?e.message:'That action is unavailable.');}}
  }
  async function narrate(){
   if(latest.current.room)return command({type:'narrate'});
@@ -320,5 +322,5 @@ export function useSession(){
   timer=setTimeout(poll,1000);
   return()=>{stopped=true;if(timer)clearTimeout(timer);controller?.abort();};
  },[session]);
- return {game:room?.game||solo,room,session,saved,savedSession,busy,error,setError,connection,startSolo,resumeSolo,createRoom,joinRoom,resumeRoom,command,action,narrate,steer,library,libraryReady,activeId,openSaved,backToLibrary,updateSaved,deleteSaved,replayFor};
+  return {game:room?.game||solo,soloSteps:room?null:soloSteps,archive:room?.replay??null,room,session,saved,savedSession,busy,error,setError,connection,startSolo,resumeSolo,createRoom,joinRoom,resumeRoom,command,action,narrate,steer,library,libraryReady,activeId,openSaved,backToLibrary,updateSaved,deleteSaved,replayFor};
 }

@@ -77,6 +77,26 @@ export function parseHero(v:unknown,editing=false):HeroProfile|null {
 export function lastPlannedChapter(story?: StoryBlueprint): number {
  return Math.max(1,...(story?.structures??[]).map(item=>item.chapter),...(story?.encounters??[]).map(item=>item.chapter),story?.locations.length===5?5:1);
 }
+/** A world planned for more chapters than the chosen length folds its places into fewer chapters rather than dropping
+    them: each planned chapter moves to the share of the adventure it belonged to, its creatures join that chapter (up to
+    three kinds, taking one from each merged chapter in turn), its event and building stay when the chapter has none, and
+    the last chapter keeps the world's final place. A world that already fits is returned unchanged. */
+export function fitStoryToLength(story:StoryBlueprint,chapters:number):StoryBlueprint {
+ const planned=lastPlannedChapter(story);
+ if(planned<=chapters)return story;
+ const to=(chapter:number)=>Math.max(1,Math.ceil(chapter*chapters/planned));
+ const encounters=Array.from({length:chapters},(_,i)=>i+1).flatMap(chapter=>{
+  const merged=(story.encounters??[]).filter(item=>to(item.chapter)===chapter).sort((a,b)=>a.chapter-b.chapter);
+  if(!merged.length)return [];
+  const enemies:typeof merged[number]['enemies']=[];
+  for(let round=0;enemies.length<3&&merged.some(item=>item.enemies[round]);round++)
+   for(const item of merged){const enemy=item.enemies[round];if(enemy&&enemies.length<3&&!enemies.some(other=>other.name.toLowerCase()===enemy.name.toLowerCase()))enemies.push(enemy);}
+  return [{chapter,enemies,event:[...merged].reverse().find(item=>item.event)?.event??null}];
+ });
+ const structures=(story.structures??[]).map(item=>({...item,chapter:to(item.chapter)})).filter((item,i,all)=>all.findIndex(other=>other.chapter===item.chapter)===i);
+ const locations=Array.from({length:Math.min(chapters,story.locations.length)},(_,i)=>i===chapters-1?story.locations.at(-1)!:story.locations[Math.min(story.locations.length-1,Math.round(i*planned/chapters))]);
+ return {...story,locations,...(story.encounters?{encounters}:{}),...(story.structures?{structures}:{})};
+}
 export function parseBlueprint(v:unknown):AdventureBlueprint|null {
  if(!object(v)||!exact(v,['narrator','story','hero']))return null;
  const narrator=parseNarrator(v.narrator),story=parseStory(v.story),hero=parseHero(v.hero);

@@ -6,8 +6,8 @@ import {appendReplay,newReplay,reconstructReplay} from '../../game/replay.ts';
 import {prepareAttackRoll,canStartAttackRoll,findAttackRollResult} from './attack-roll.ts';
 import type {HeroClass} from '../../game/types';
 
-function fixture(heroClass:HeroClass='ranger'){
- const game=createGame([{id:'you',name:'Clover',heroClass,color:'#9dc3e6',bot:false}],{...DEFAULT_OPTIONS,companions:0,seed:'manual-dice'});
+function fixture(heroClass:HeroClass='ranger',difficulty:'story'|'adventurer'='story'){
+ const game=createGame([{id:'you',name:'Clover',heroClass,color:'#9dc3e6',bot:false}],{...DEFAULT_OPTIONS,companions:0,seed:'manual-dice',difficulty});
  const actor=game.actors.find(a=>a.playerId==='you')!,target=game.actors.find(a=>a.enemy)!;
  target.x=actor.x+1;target.y=actor.y;
  game.tiles[target.y*game.width+target.x].kind='path';
@@ -80,4 +80,17 @@ test('classic armor checks and replay use the same authoritative structured resu
  assert.equal(result.attack!.hit,result.roll===20);
  const frames=reconstructReplay(appendReplay(newReplay(game),{type:'action',playerId:'you',action}));
  assert.deepEqual(findAttackRollResult(frames.at(-1)!,request),result);
+});
+
+test('on Adventurer a streamlined blow rolls against Armor Class, and the result shows the sum',()=>{
+ const observed=new Set<string>();
+ for(let seed=1;seed<=300&&observed.size<2;seed++){
+  const {game,actor,target,action}=fixture('ranger','adventurer');game.rng=(seed*102394717)>>>0;target.hp=1;
+  const request=prepareAttackRoll(game,actor,action)!,next=applyAction(game,'you',action),result=findAttackRollResult(next,request)!;
+  const {bonus,ac,hit}=result.attack!;
+  assert.equal(hit,result.roll===20||(result.roll!==1&&result.roll!+bonus!>=ac!));
+  if(!hit)assert.ok(result.text.includes(`rolls ${result.roll} + ${bonus} vs AC ${ac}`),result.text);
+  observed.add(hit?'hit':'miss');
+ }
+ assert.deepEqual([...observed].sort(),['hit','miss']);
 });

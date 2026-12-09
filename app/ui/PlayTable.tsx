@@ -3,7 +3,7 @@ import {useEffect,useEffectEvent,useMemo,useRef,useState} from 'react';
 import type {Actor,GameAction,GameState,RoomView,Session} from '../../game/types';
 import {CLASS_INFO,NO_ROLL_ABILITY,SUPPORT_ABILITY} from '../../game/types';
 import {CLASS,canUsePassage,encounterCleared,getReachable,getQuestAction,getValidTargets} from '../../game/engine';
-import {actorBoardName,playerBoard} from '../../game/travel';
+import {actorBoardName,allActors,playerBoard} from '../../game/travel';
 import {boardKey,boardName,currentRoom,passagesFor,PREVIOUS_CHAPTER} from '../../game/structure-board';
 import {currentNarration} from '../../game/ai';
 import {storyGoal} from '../../game/campaign';
@@ -23,7 +23,8 @@ import JournalDrawer,{type JournalEntry,type JournalTab} from './JournalDrawer';
 import {OwnRoll} from './RollCard';
 import {prepareAttackRoll,findAttackRollResult,type AttackRollRequest} from './attack-roll';
 import {useControls} from './useControls';
-import {actionForKey,bindingLabel,eventBinding,type ControlAction} from './controls';
+import {actionForKey,bindingLabel,eventBinding,type ControlAction,type TurnSpeed} from './controls';
+import {TURN_STEP_MS} from './turn-playback';
 import {turnGuidance} from './turn-guidance';
 import {upcomingTurns} from './turn-order';
 import {healthLevel} from './readability';
@@ -43,10 +44,12 @@ type Props={game:GameState;room:RoomView|null;session:Session|null;busy:boolean;
  /** Opens the Journal on a tab from outside, for example Ask’s Dialogue Log. */
  journalRequest?:{tab:JournalTab;at:number}|null;
  /** A chapter scene is over the table: the sealed note waits until it closes. */
- sceneOpen?:boolean};
+ sceneOpen?:boolean;
+ /** Other characters' turns playing out step by step (usePlayback): the table follows them and waits for dice and walking. */
+ playback?:{playing:boolean;step:string;advance:()=>void;skip:()=>void;speed:TurnSpeed}};
 
 /** The play screen: the board fills the window and the controls float over the scene (design canvas, Play screen page). */
-export default function PlayTable({game:table,room,session,busy,connection,onAction,onMenu,onTitle,onHelp,onAI,onSettings,onTableDialogChange,voice,onVoice,music,onMusic,onSkip,rollsPending=false,thread=[],onListen,onNarrate,onSteer,journalRequest,sceneOpen=false}:Props){
+export default function PlayTable({game:table,room,session,busy,connection,onAction,onMenu,onTitle,onHelp,onAI,onSettings,onTableDialogChange,voice,onVoice,music,onMusic,onSkip,rollsPending=false,thread=[],onListen,onNarrate,onSteer,journalRequest,sceneOpen=false,playback}:Props){
  const me=session?.playerId||'you';
  const game=useMemo(()=>playerBoard(table,me),[table,me]);
  const {preferences}=useControls();const board=useRef<BoardControls>(null),journalOpener=useRef<HTMLElement|null>(null),actionPending=useRef(false);
@@ -69,6 +72,8 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
  const myTurn=!!actor&&!actor.bot&&actor.playerId===me&&game.status==='playing';
  const clear=encounterCleared(game),quest=getQuestAction(game,mine),target=game.actors.find(a=>a.id===selectedId);
  const passage=passagesFor(game).find(p=>canUsePassage(game,actor,p));
+ // Lantern light is the tactics edition's limited revivals; Story difficulty has more than any fight needs and hides it.
+ const light=game.tactics&&(game.lantern??0)<90?game.lantern??0:null;
  const returning=passage&&(passage.id===PREVIOUS_CHAPTER||currentRoom(game)?.parent===passage.id);
  const turnKey=`${game.activeActorId}|${game.round}|${boardKey(game)}`,[toolTurn,setToolTurn]=useState(turnKey);
  if(toolTurn!==turnKey){setToolTurn(turnKey);setTool('move');}
@@ -84,7 +89,15 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
   const x=actor.x+dx,y=actor.y+dy;
   if(getReachable(game,actor).some(tile=>tile.x===x&&tile.y===y)){setTool('move');act({type:'move',x,y})}
  }
- const locked=busy||moving||!!ownRoll;
+ const watching=!!playback?.playing;
+ const locked=busy||moving||!!ownRoll||watching;
+ // The next step waits for the dice on screen and for the acting figure to finish walking.
+ useEffect(()=>{
+  if(!playback?.playing||ownRoll||rollsPending||moving)return;
+  const timer=setTimeout(playback.advance,TURN_STEP_MS[playback.speed==='watch'?'watch':'fast']);
+  return()=>clearTimeout(timer);
+ },[playback?.playing,playback?.step,playback?.advance,playback?.speed,ownRoll,rollsPending,moving]);
+ const spotlight=watching?allActors(table).find(a=>a.id===table.activeActorId&&!(a.playerId===me&&!a.bot)):undefined;
  const shortcut=(action:ControlAction)=>bindingLabel(preferences.bindings[action][0]||preferences.bindings[action][1]);
  function actionTip(action:'move'|'attack'|'ability'|'guard'|'potion'|'end'){
   const descriptions={move:'Choose a reachable tile, or use your movement keys.',attack:'Choose an enemy within range, then attack from its card.',ability:mine?`${CLASS_INFO[mine.heroClass].ability}. ${mine.abilityUses} uses left.`:'Use your class power.',guard:'Defend yourself until your next turn.',potion:'Drink a potion to restore health.',end:'Finish your turn and let the next character act.'};
@@ -138,13 +151,14 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
  const need=foe&&stats?game.options.rules==='simple'?'Anything but a 1':`${Math.max(2,armorOf(foe)-stats.bonus)} or more on the die`:'';
  return <div className={`play-screen ph realm${ownRoll||rollsPending?' rolling':''}${foe?' foe-open':''}`}>
   <div className="ph-board">
-   <Board controlsRef={board} focusId={mine?.id} game={game} actor={myTurn?actor:undefined} tool={tool} onTile={(x,y)=>{if(myTurn&&tool==='move')act({type:'move',x,y})}} onActor={clickActor} onPassage={id=>act({type:'passage',passageId:id})} selectedId={selectedId} myTurn={myTurn&&!locked} onMotionChange={setMoving} autoFrame holdFeedback={(!!ownRoll&&!rollShown)||rollsPending}/>
+   {spotlight?<div className={`ph-spotlight ph-glass ph-ui${spotlight.enemy?' foe':''}`} role="status" aria-live="polite"><span className="ph-face"><ActorPortrait actor={spotlight} biome={game.options.biome}/></span><span className="ph-spotlight-text"><span className="realm-eyebrow">{spotlight.enemy?'Enemy turn':spotlight.bot?'Companion’s turn':'Their turn'}</span><strong>{spotlight.name}</strong></span><button type="button" className="ph-link" onClick={playback!.skip}>Skip</button></div>:null}
+   <Board controlsRef={board} focusId={watching?table.activeActorId:mine?.id} game={game} actor={myTurn?actor:undefined} tool={tool} onTile={(x,y)=>{if(myTurn&&tool==='move')act({type:'move',x,y})}} onActor={clickActor} onPassage={id=>act({type:'passage',passageId:id})} selectedId={selectedId} myTurn={myTurn&&!locked} onMotionChange={setMoving} autoFrame holdFeedback={(!!ownRoll&&!rollShown)||rollsPending}/>
   </div>
   <div className="ph-shade top" aria-hidden="true"/><div className="ph-shade bottom" aria-hidden="true"/>
 
   <header className="ph-top ph-ui">
    <div className="ph-title"><span className="realm-eyebrow">Chapter {ROMAN[game.scene]??game.scene+1} of {ROMAN[goal-1]??goal} · Round {game.round} · {game.options.rules==='simple'?'Streamlined':'Classic'}</span><h1>{boardName(game)}</h1></div>
-   <p className="ph-objective"><Icon name="flag" size={15}/><span><strong>Objective</strong> · {game.objective}</span>{route?<button type="button" className="ph-shards" aria-haspopup="dialog" aria-label={`The road: ${game.relics} of ${goal} lantern shards`} data-tooltip={`${game.relics} of ${goal} lantern shards · see the road`} onClick={openRoad}>{Array.from({length:goal},(_,i)=><i key={i} className={i<game.relics?'on':''}/>)}</button>:<span className="ph-shards" aria-label={`${game.relics} of ${goal} lantern shards`}>{Array.from({length:goal},(_,i)=><i key={i} className={i<game.relics?'on':''}/>)}</span>}</p>
+   <p className="ph-objective"><Icon name="flag" size={15}/><span><strong>Objective</strong> · {game.objective}</span>{route?<button type="button" className="ph-shards" aria-haspopup="dialog" aria-label={`The road: ${game.relics} of ${goal} lantern shards`} data-tooltip={`${game.relics} of ${goal} lantern shards · see the road`} onClick={openRoad}>{Array.from({length:goal},(_,i)=><i key={i} className={i<game.relics?'on':''}/>)}</button>:<span className="ph-shards" aria-label={`${game.relics} of ${goal} lantern shards`}>{Array.from({length:goal},(_,i)=><i key={i} className={i<game.relics?'on':''}/>)}</span>}{light!==null?<span className={`ph-light${light===0?' out':''}`} role="img" aria-label={`Lantern light: ${light} ${light===1?'revival':'revivals'} left`} data-tooltip={light?`Lantern light: ${light} left. Each revives a fallen hero when a fight is won.`:'The lantern is out of light: a fallen hero gets back up with 1 health.'}><Icon name="lantern" size={15}/>{light}</span>:null}</p>
    <div className="ph-tools" role="group" aria-label="The road, journal, sound, guide, settings and leave">
     <button type="button" className="ph-tool phone-only" aria-label="Party and foes" data-tooltip="Party and foes" aria-expanded={sideOpen} onClick={()=>setSideOpen(!sideOpen)}><Icon name="people" size={17}/></button>
     {route?<button type="button" className="ph-tool wide ph-road" aria-haspopup="dialog" data-tooltip="The road so far, on the map of the Lantern Marches" onClick={openRoad}><Icon name="road" size={16}/>The road</button>:null}

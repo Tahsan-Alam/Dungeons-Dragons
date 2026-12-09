@@ -8,6 +8,8 @@ Painted Realms is a cooperative, three-encounter adventure. One to ten heroes re
 2. Take one action: attack, use your class power, guard, or drink a potion. To attack, select an enemy, then press **Roll d20** to start the animated die. The result shows the confirmed d20, hit/miss or critical hit, and damage; press **Continue** to return to the board. Offensive class powers use the same roll prompt; canceling before rolling spends nothing. Reduced motion skips the tumble. You can move before or after your action, within your remaining movement.
 3. End your turn. Other heroes and enemies then take their turns.
 
+Other characters' turns play out on the table step by step: a banner names whose turn it is, the camera follows them as they move, and each roll waits on screen before the next step. **Settings › Controls › Other turns** chooses Watch, Fast (the default) or Skip; **Skip** on the banner jumps to the result. This is presentation only: the rules and the result are the same at every speed.
+
 Other players', companions' and enemies' rolls appear on your screen automatically, one at a time, with their names and confirmed results. Use **Next roll** or **Continue** to move on sooner, or let the display advance automatically. Watching a roll does not spend an action or roll the dice again. Automatic death saves appear too; reduced motion skips the tumble.
 
 Use **Pause auto-advance** to read results at your own pace, **Resume auto-advance** to continue automatically, or **Back to board** to dismiss the queued presentations. These controls only change the display; recent results remain in the adventure log. Incoming rolls wait until you close a character sheet, turn confirmation, or mobile panel.
@@ -24,7 +26,7 @@ Once every enemy is defeated, open the chest from an adjacent square. The party 
 
 The last chapter of every adventure ends with a Keeper, the guardian of the final shard. Each built-in tale has its own: **The Wolf at the Last Light** (Lanternwood), **The Crown’s Dragon** (The Hollow Reach) and **The Tideglass Warden** (Saltreach Harbour). A custom tale’s final guardian is drawn from its landscape’s boss pool by the adventure seed and named after the tale’s world (for example, *The Ridge Giant of Cogmere*; a world name longer than 24 characters is left off).
 
-- **Stronger than the other guardians.** A Keeper has 16 more health and 2 more Armor Class than an ordinary guardian of the same chapter. Its strikes are +5 to hit and deal 1d8 + 2. Speed: wolves and the Thornhound 6, wardens 5, the Dragon, Old Drake, Ridge Giant and Glass Eye 4.
+- **Stronger than the other guardians.** A Keeper has 16 more health (in games from the tactics edition, scaled to the party: 60% of that for one hero, 100% for three, up to 140% for five or more) and 2 more Armor Class than an ordinary guardian of the same chapter. Its strikes are +5 to hit and deal 1d8 + 2. Speed: wolves and the Thornhound 6, wardens 5, the Dragon, Old Drake, Ridge Giant and Glass Eye 4.
 - **A Keeper never guards.** When no hero is in reach, it moves toward the party.
 - **Announce, then strike.** On one turn a Keeper announces its signature attack instead of attacking. The tiles it will hit are marked on the board with a hatched, dashed outline. The adventure log names the attack, and a hero standing on marked ground is warned on their turn. On its next turn the attack resolves on exactly those tiles. It never picks a new target or new tiles. Then it takes one ordinary turn (approach and strike) before announcing again.
 - **Getting out of the way.** A hero who leaves the marked tiles before the Keeper’s next turn avoids the attack. Guarding halves the damage of the Dragon’s fire and the Warden’s arcs, and gives disadvantage against the Wolf’s pounce. If a Keeper is defeated before its turn, the marked attack is cancelled.
@@ -52,9 +54,30 @@ The last chapter of every adventure ends with a Keeper, the guardian of the fina
 
 Games saved before the named Keepers keep the earlier untitled Hollow Keeper, both in play and in replay. Custom tales saved before the boss pool keep the Hollow Keeper (with the Keeper’s strength but no signature attack) and their four usual guardians.
 
+## Difficulty
+
+Games created from the tactics edition (game/tactics.ts) choose a difficulty when setting out. Saves and replays from before it keep the earlier rules exactly.
+
+| | Story | Adventurer (default) | Heroic |
+|---|---|---|---|
+| Heroes' streamlined attacks | Hit unless the d20 shows 1 | d20 + bonus against Armor Class | d20 + bonus against Armor Class |
+| Enemy Armor Class (streamlined / classic) | 10 / 12 | 10 / 12 | 11 / 12 |
+| Enemy attack (streamlined / classic) | +3, 1d4 + 1 | +5, 1d6 + 1 | +6 / +5, 1d6 + 2 |
+| Guardians per hero | 0.75 | 1 | 1.2 |
+| Turn order | The party acts first | Enemies take their turns among the heroes by initiative; a hero always opens the fight | As Adventurer |
+| Lantern light (revivals at the end of a fight) | Unlimited | 3 for the adventure | 2 for the adventure |
+| Health restored on reaching a new chapter | 35% of maximum | 25% | 20% |
+| Potions on reaching a new chapter | Topped up | Not refilled: the chest's potion is the supply | Not refilled |
+
+The Game Master's personality still shifts these: Compassionate adds recovery and Severe takes it away; Severe's guardians are faster and hit harder. Every difficulty sizes a fight to the party: a lone hero meets fewer, slighter guardians, and five or more meet tougher ones.
+
+**Lantern light.** When a fight is won, each fallen hero is revived at half health for one light. With no light left, a fallen hero gets back up with 1 health. The table shows the light that remains beside the shards.
+
+**Length.** Every adventure length can be chosen for any world. A world planned for more places than the length allows folds them together: each planned chapter joins the share of the adventure it belonged to, its creatures join that chapter (up to three kinds), and the last chapter keeps the world's final place.
+
 ## Streamlined mode
 
-The party acts before enemies each round. Attacks hit unless the d20 is a natural 1. Downed heroes skip their turns and can be healed by a cleric. If the encounter ends while a hero is down, the magical lantern revives them at half health. If the entire party is down, the adventure ends in defeat.
+Before the tactics edition, and on Story difficulty, the party acts before enemies each round and attacks hit unless the d20 is a natural 1 (on Story, enemy attacks roll against Armor Class). On Adventurer and Heroic, attacks roll against Armor Class as listed under Difficulty. Downed heroes skip their turns and can be healed by a cleric. If the encounter ends while a hero is down, the magical lantern revives them at half health. If the entire party is down, the adventure ends in defeat.
 
 ## Classic mode — an SRD-inspired subset
 
