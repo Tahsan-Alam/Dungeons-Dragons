@@ -10,6 +10,10 @@ export const HERO_CLASSES: readonly HeroClass[] = ['knight','ranger','mage','cle
 export type Narrator = 'warm' | 'dramatic' | 'wry';
 export type Biome = 'woodland' | 'ruins' | 'coast';
 /** How hard the tactics edition plays (game/tactics.ts). */
+/** A foe's behaviour in the tactics edition (game/tactics.ts). */
+export type FoeRole = 'brute' | 'skirmisher' | 'archer' | 'mender' | 'caller' | 'minion';
+/** What a foe will do on its next turn, shown to the players. */
+export interface Intent { kind: 'strike' | 'mend' | 'call'; targetId?: string }
 export type Difficulty = 'story' | 'adventurer' | 'heroic';
 export interface GameOptions { rules: RulesMode; seed: string; narrator: Narrator; biome: Biome; companions: number; storyPrompt?:string; narratorPrompt?:string; characterPrompt?:string; aiEnabled?:boolean; duration?:'short'|'standard'|'long'; creation?:AdventureBlueprint; /** Tactics edition only; absent means Adventurer. */ difficulty?:Difficulty; }
 export interface PlayerSpec { id: string; name: string; heroClass: HeroClass; color: string; bot: boolean; }
@@ -42,12 +46,14 @@ export interface Actor { id: string; playerId?: string; name: string; heroClass:
   /** True after a signature attack resolves: the next turn is an ordinary one. */ keeperRest?: boolean;
   /** A Keeper whose pounce missed is open to attack (−3 Armor Class) until its next turn. */ exposed?: boolean;
   /** Curated enemy art for a creature named in a reviewed realm. */ realmArt?: RealmEnemyArt;
+  /** Tactics edition: a foe's behaviour and its announced next move. */ role?: FoeRole; intent?: Intent;
+  /** Tactics edition: this hero's once-per-fight technique is spent. */ techniqueUsed?: boolean;
   /** A painting (a server id): the player's own hero's chosen portrait, or a world's painted creature. Presentation only; no rule reads it. */ portrait?: string; }
 /** `bonus` and `ac` describe the roll for display (roll + bonus against AC); events recorded before they existed lack them. */
 export interface AttackResult { targetId: string; action: 'attack' | 'ability'; hit: boolean; critical: boolean; damage: number; bonus?: number; ac?: number; }
 export interface GameEvent { id: number; kind: 'story' | 'action' | 'roll' | 'system'; text: string; actorId?: string; roll?: number; attack?: AttackResult; }
 export interface GameState { travel?:TravelState; /** Last chapter whose authored event has fired (0-based). */ realmEventScene?:number; structure?:StructureBoard; story?:StoryState; schemaVersion: 1; /** Narration edition (game/lore.ts); absent on saves made before it. */ lore?: number; /** Rules edition (game/tactics.ts); absent on saves made before it, which keep the earlier rules. */ tactics?: number; /** Lantern light left for revivals (tactics edition). */ lantern?: number; options: GameOptions; rng: number; status: 'playing' | 'victory' | 'defeat'; width: number; height: number; tiles: Tile[]; actors: Actor[]; activeActorId: string; turnOrder: string[]; round: number; scene: number; sceneName: string; objective: string; relics: number; exit: {x:number;y:number}; chest: {x:number;y:number;opened:boolean}; events: GameEvent[]; eventSequence: number; }
-export type GameAction = { type: 'passage'; passageId: number } | { type: 'move'; x: number; y: number } | { type: 'attack' | 'ability'; targetId: string } | { type: 'guard' | 'potion' | 'end' | 'interact' | 'advance' };
+export type GameAction = { type: 'passage'; passageId: number } | { type: 'move'; x: number; y: number } | { type: 'attack' | 'ability'; targetId: string } | { type: 'technique'; targetId?: string } | { type: 'guard' | 'potion' | 'end' | 'interact' | 'advance' };
 /** `heroId` names the roster hero (game/presets.ts) the player chose, when they chose one. */
 export interface RoomPlayer extends PlayerSpec { ready: boolean; lastSeen: number; heroId?: string; }
 /** What anyone holding a party code may see before joining: enough to recognise the invitation. */

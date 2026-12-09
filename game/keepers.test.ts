@@ -1,4 +1,4 @@
-import {fightScale} from './tactics.ts';
+import {fightScale,FOE_ROLE} from './tactics.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {applyAction,createGame,runBots} from './engine.ts';
@@ -43,7 +43,9 @@ test('each built-in tale ends with its own named Keeper; a custom tale draws a n
   const game=createGame([player],optionsFor(tale.story)),keeper=keeperOf(game);
   assert.equal(keeper.name,expected[i]);assert.equal(keeper.keeper,(['wolf','dragon','warden'] as const)[i]);
   const ordinary=game.actors.find(a=>a.enemy&&!a.keeper)!;
-  assert.equal(keeper.maxHp-ordinary.maxHp,Math.round(16*fightScale(1).keeperShare),"a Keeper's extra health is scaled to the party");assert.equal(keeper.ac-ordinary.ac,2);
+  // An ordinary guardian's role scales its health; undo that (to within rounding) to compare with the chapter's base.
+  const base=ordinary.maxHp/FOE_ROLE[ordinary.role!].health;
+  assert.ok(Math.abs(keeper.maxHp-base-Math.round(16*fightScale(1).keeperShare))<=1,"a Keeper's extra health is scaled to the party");assert.equal(keeper.ac-ordinary.ac,2);
   assert.equal(keeper.speed,KEEPER_PROFILE[keeper.keeper!].speed);
   assert.equal(game.actors.filter(a=>a.keeper).length,1);
  });

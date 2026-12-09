@@ -63,7 +63,7 @@ Games created from the tactics edition (game/tactics.ts) choose a difficulty whe
 | Heroes' streamlined attacks | Hit unless the d20 shows 1 | d20 + bonus against Armor Class | d20 + bonus against Armor Class |
 | Enemy Armor Class (streamlined / classic) | 10 / 12 | 10 / 12 | 11 / 12 |
 | Enemy attack (streamlined / classic) | +3, 1d4 + 1 | +5, 1d6 + 1 | +6 / +5, 1d6 + 2 |
-| Guardians per hero | 0.75 | 1 | 1.2 |
+| Guardians per hero | 0.75 | 1 | 1.1 (each a little tougher) |
 | Turn order | The party acts first | Enemies take their turns among the heroes by initiative; a hero always opens the fight | As Adventurer |
 | Lantern light (revivals at the end of a fight) | Unlimited | 3 for the adventure | 2 for the adventure |
 | Health restored on reaching a new chapter | 35% of maximum | 25% | 20% |
@@ -74,6 +74,37 @@ The Game Master's personality still shifts these: Compassionate adds recovery an
 **Lantern light.** When a fight is won, each fallen hero is revived at half health for one light. With no light left, a fallen hero gets back up with 1 health. The table shows the light that remains beside the shards.
 
 **Length.** Every adventure length can be chosen for any world. A world planned for more places than the length allows folds them together: each planned chapter joins the share of the adventure it belonged to, its creatures join that chapter (up to three kinds), and the last chapter keeps the world's final place.
+
+## Foes and techniques
+
+These rules belong to the tactics edition too, at every difficulty.
+
+**Intents.** Each ordinary guardian announces what it will do on its next turn. A faint line runs from it to the hero it means to strike, and that hero gets a red ring and a red mark above their head; its card and the foe list say **Next: Strikes Corin**, **Mends Thornling 2** or **Calls a helper**. A foe keeps to its plan unless it becomes impossible: its mark falls or leaves the board, or a technique changes it. A foe that cannot reach its mark strikes whoever it can reach instead. Planning uses no dice. Keepers keep their own announced signature attacks.
+
+**Kinds of foe.** Every ordinary guardian has a kind, chosen by the adventure's seed:
+
+| Kind | What it does |
+|---|---|
+| Brute | Slow and tough. A hit knocks its target back a square. Marks the nearest hero. |
+| Skirmisher | Quick. Marks the most wounded hero, and after attacking darts up to two squares away. |
+| Archer | The planned ranged creatures. Marks the hero easiest to hit. |
+| Mender | Heals a badly wounded ally for 1d6 + 2 instead of attacking, up to three times a fight. One appears in fights of three or more. |
+| Caller | From the second chapter, calls a helper twice a fight, never twice in a row, with at most two helpers standing. A helper is frail and its blows do half damage. |
+
+**Techniques.** Once per chapter each hero has a technique. It is free: it does not use the turn's action, so it combines with an attack or power. Use the **Technique** button (key 6 or T); targeted techniques then highlight their targets.
+
+| Class | Technique |
+|---|---|
+| Knight | **Shove**: push an adjacent foe 2 squares. If it slams into something it takes 1d6. |
+| Ranger | **Pinning shot**: a foe within 5 squares in sight takes 1d4 and cannot move on its next turn. |
+| Mage | **Repel**: every foe within 2 squares is thrown 2 squares away and takes 2 damage. |
+| Cleric | **Sanctuary**: an ally within 4 squares (or yourself) heals 1d4 + 2, and foes that marked them choose someone else. |
+| Guardian | **Taunt**: every ordinary foe within 5 squares marks you, and you guard until your next turn. |
+| Rogue | **Feint**: an adjacent foe is exposed (−3 Armor Class) until its next turn. |
+| Bard | **Rally**: you and every ally within 4 squares heal 1d4 + 1. |
+| Druid | **Bramble burst**: every foe within 2 squares cannot move on its next turn. |
+
+Companions use their techniques when they clearly help: a guardian taunts foes marking others, a cleric shelters a wounded, marked ally, and so on.
 
 ## Streamlined mode
 

@@ -1,6 +1,6 @@
 /* Tactics edition: the harder, more tactical rules (RULES.md › Difficulty). A game created from this edition carries
    `tactics` and plays by these rules; saves and replays made before it keep the earlier rules exactly. */
-import type {Difficulty, GameState} from './types.ts';
+import type {Difficulty, FoeRole, GameState, HeroClass} from './types.ts';
 
 export const TACTICS_EDITION = 1;
 export const DIFFICULTIES: readonly Difficulty[] = ['story', 'adventurer', 'heroic'];
@@ -27,7 +27,7 @@ export interface DifficultyProfile {
 export const DIFFICULTY: Record<Difficulty, DifficultyProfile> = {
   story: {sureHits: true, enemyAc: {simple: 10, classic: 12}, enemyBonus: {simple: 3, classic: 3}, enemyDie: 4, enemyPlus: 1, enemyHp: 0, enemiesPerHero: 0.75, lantern: 99, recovery: 0.35, potionTopUp: true},
   adventurer: {sureHits: false, enemyAc: {simple: 10, classic: 12}, enemyBonus: {simple: 5, classic: 5}, enemyDie: 6, enemyPlus: 1, enemyHp: 3, enemiesPerHero: 1, lantern: 3, recovery: 0.25, potionTopUp: false},
-  heroic: {sureHits: false, enemyAc: {simple: 11, classic: 12}, enemyBonus: {simple: 6, classic: 5}, enemyDie: 6, enemyPlus: 2, enemyHp: 4, enemiesPerHero: 1.2, lantern: 2, recovery: 0.2, potionTopUp: false},
+  heroic: {sureHits: false, enemyAc: {simple: 11, classic: 12}, enemyBonus: {simple: 6, classic: 5}, enemyDie: 6, enemyPlus: 2, enemyHp: 6, enemiesPerHero: 1.1, lantern: 2, recovery: 0.2, potionTopUp: false},
 };
 
 /** True for games created under the tactics edition. */
@@ -39,3 +39,26 @@ export const profileOf = (game: Pick<GameState, 'tactics' | 'options'>) => DIFFI
 export function fightScale(heroes: number) {
   return {toughness: Math.min(1.4, Math.max(0.8, 0.7 + heroes * 0.1)), keeperShare: Math.min(1.4, Math.max(0.6, 0.4 + heroes * 0.2))};
 }
+
+/** What each kind of foe does (RULES.md › Foes). Health and speed adjust the chapter's base. */
+export const FOE_ROLE: Record<FoeRole, {name: string; text: string; health: number; speed: number}> = {
+  brute: {name: 'Brute', text: 'Slow and tough. A hit knocks its target back a square.', health: 1.3, speed: -1},
+  skirmisher: {name: 'Skirmisher', text: 'Goes for the most wounded hero, then darts two squares away.', health: 1, speed: 1},
+  archer: {name: 'Archer', text: 'Shoots from range at the easiest hero to hit.', health: 1, speed: 0},
+  mender: {name: 'Mender', text: 'Heals a wounded ally instead of attacking.', health: 1, speed: 0},
+  caller: {name: 'Caller', text: 'Calls small helpers into the fight.', health: 1, speed: 0},
+  minion: {name: 'Called helper', text: 'Frail, and its blows do half damage, but it adds them to the fight.', health: 1, speed: 0},
+};
+
+export type TechniqueTarget = 'enemy' | 'ally' | 'none';
+/** Once per fight each hero has a technique. It is free: it does not use the turn's action. */
+export const TECHNIQUE: Record<HeroClass, {name: string; text: string; target: TechniqueTarget; range: number}> = {
+  knight: {name: 'Shove', text: 'Push a foe next to you 2 squares away. If it slams into something it takes 1d6.', target: 'enemy', range: 1},
+  ranger: {name: 'Pinning shot', text: 'A foe in sight takes 1d4 and is pinned: it cannot move on its next turn.', target: 'enemy', range: 5},
+  mage: {name: 'Repel', text: 'Every foe within 2 squares is thrown 2 squares away and takes 2 damage.', target: 'none', range: 2},
+  cleric: {name: 'Sanctuary', text: 'An ally within 4 squares heals 1d4 + 2, and foes that marked them choose someone else.', target: 'ally', range: 4},
+  guardian: {name: 'Taunt', text: 'Every foe within 5 squares turns on you, and you guard until your next turn.', target: 'none', range: 5},
+  rogue: {name: 'Feint', text: 'A foe next to you is exposed: −3 Armor Class until its next turn.', target: 'enemy', range: 1},
+  bard: {name: 'Rally', text: 'You and every ally within 4 squares heal 1d4 + 1.', target: 'none', range: 4},
+  druid: {name: 'Bramble burst', text: 'Every foe within 2 squares is rooted and cannot move on its next turn.', target: 'none', range: 2},
+};

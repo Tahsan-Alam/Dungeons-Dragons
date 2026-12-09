@@ -91,6 +91,11 @@ function validateAction(input: unknown): GameAction {
     if (typeof a.targetId !== 'string' || a.targetId.length > 100) return reject('Choose a valid target.');
     return {type:a.type,targetId:a.targetId};
   }
+  if (a.type === 'technique') {
+    if (a.targetId === undefined) return {type:'technique'};
+    if (typeof a.targetId !== 'string' || a.targetId.length > 100) return reject('Choose a valid target.');
+    return {type:'technique',targetId:a.targetId};
+  }
   if (a.type === 'passage') {
     if (typeof a.passageId !== 'number' || !Number.isInteger(a.passageId) || a.passageId < PREVIOUS_CHAPTER || a.passageId >= MAX_STRUCTURE_ROOMS) return reject('Choose a valid passage.');
     return {type:'passage',passageId:a.passageId};
