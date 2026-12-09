@@ -79,6 +79,9 @@ class SoundEngine{
   }
   return pending;
  }
+ /** Music and ambience decode to tens of megabytes each; a long adventure passes through many of them, and phones close
+     a page that holds them all. Once a track has faded out its decoded copy is let go; it decodes again if it returns. */
+ private release(url:string,keep:string|null){if(url!==keep)this.buffers.delete(url)}
  /** Fetch cues ahead of the moment they are needed (a chapter's voices, the dice). */
  preload(names:readonly CueName[]){
   if(!this.ctx)return;
@@ -132,13 +135,17 @@ class SoundEngine{
   if(!this.ctx){this.wantedMusic=name;return}
   if(this.music?.name===name)return;
   const ctx=this.ctx,old=this.music;this.music=null;this.wantedMusic=name;
-  if(old){old.gain.gain.setTargetAtTime(0,ctx.currentTime,FADE/4);try{old.source.stop(ctx.currentTime+FADE*1.5)}catch{/* Already stopped. */}}
+  if(old){old.gain.gain.setTargetAtTime(0,ctx.currentTime,FADE/4);try{old.source.stop(ctx.currentTime+FADE*1.5)}catch{/* Already stopped. */}this.release(musicUrl(old.name),name?musicUrl(name):null)}
   if(!name)return;
+  // Only plain values cross into the callback: a closure that mentions the outgoing track keeps it (and, through its
+  // own handlers, every track before it) decoded in memory for as long as the new one plays.
+  const fadeIn=old?FADE*.4:0;
   void this.load(musicUrl(name)).then(buffer=>{
-   if(!buffer||!this.ctx||this.wantedMusic!==name||this.music)return;
+   if(this.wantedMusic!==name){this.release(musicUrl(name),this.wantedMusic?musicUrl(this.wantedMusic):null);return}
+   if(!buffer||!this.ctx||this.music)return;
    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
    source.buffer=buffer;source.loop=!MUSIC_ONCE.has(name);
-   gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.setTargetAtTime(1,this.ctx.currentTime+(old?FADE*.4:0),FADE/4);
+   gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.setTargetAtTime(1,this.ctx.currentTime+fadeIn,FADE/4);
    source.connect(gain);gain.connect(this.buses.music!);source.start();
    source.onended=()=>{source.disconnect();gain.disconnect();if(this.music?.source===source)this.music=null};
    this.music={name,source,gain};
@@ -154,7 +161,7 @@ class SoundEngine{
   for(const [name,bed] of this.beds){
    if(wanted.has(name)){const level=wanted.get(name)!;if(level!==bed.level){bed.level=level;bed.gain.gain.setTargetAtTime(level,ctx.currentTime,FADE/3)}continue}
    bed.gain.gain.setTargetAtTime(0,ctx.currentTime,FADE/3);try{bed.source.stop(ctx.currentTime+FADE*2)}catch{/* Already stopped. */}
-   this.beds.delete(name);
+   this.beds.delete(name);this.release(ambienceUrl(name),null);
   }
   for(const [name,level] of wanted){
    if(this.beds.has(name))continue;
