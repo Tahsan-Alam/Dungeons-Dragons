@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {FOE_ROLE} from '../game/tactics.ts';
 import assert from 'node:assert/strict';
 import {DEFAULT_OPTIONS,type RoomView,type Session} from '../game/types.ts';
 import {gameMasterProfile} from '../game/game-master.ts';
@@ -25,7 +26,7 @@ test('a hosted realm starts from the reviewed plan and shares the Game Master’
  const started=await command(host.session,ready.room,{type:'start'});assert.ok('room' in started);
  assert.deepEqual(requests,['narrate']);
  assert.deepEqual(started.room.game?.options.creation?.story,story);
- assert.ok(started.room.game?.actors.some(actor=>actor.name.startsWith('Glass wolf')&&actor.realmArt==='wolf'&&actor.speed===5));
+ assert.ok(started.room.game?.actors.some(actor=>actor.name.startsWith('Glass wolf')&&actor.realmArt==='wolf'&&actor.speed===5+FOE_ROLE[actor.role!].speed));
  const view=await rooms.get(guest.session.code,guest.session.token);assert.ok('room' in view);
  assert.deepEqual(view.room.game?.options.creation?.narrator,narrator);
  assert.deepEqual(reconstructReplay(started.room.replay!).at(-1),started.room.game);

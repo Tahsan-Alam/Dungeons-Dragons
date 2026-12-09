@@ -8,6 +8,8 @@ Painted Realms is a cooperative, three-encounter adventure. One to ten heroes re
 2. Take one action: attack, use your class power, guard, or drink a potion. To attack, select an enemy, then press **Roll d20** to start the animated die. The result shows the confirmed d20, hit/miss or critical hit, and damage; press **Continue** to return to the board. Offensive class powers use the same roll prompt; canceling before rolling spends nothing. Reduced motion skips the tumble. You can move before or after your action, within your remaining movement.
 3. End your turn. Other heroes and enemies then take their turns.
 
+Other characters' turns play out on the table step by step: a banner names whose turn it is, the camera follows them as they move, and each roll waits on screen before the next step. **Settings › Controls › Other turns** chooses Watch, Fast (the default) or Skip; **Skip** on the banner jumps to the result. This is presentation only: the rules and the result are the same at every speed.
+
 Other players', companions' and enemies' rolls appear on your screen automatically, one at a time, with their names and confirmed results. Use **Next roll** or **Continue** to move on sooner, or let the display advance automatically. Watching a roll does not spend an action or roll the dice again. Automatic death saves appear too; reduced motion skips the tumble.
 
 Use **Pause auto-advance** to read results at your own pace, **Resume auto-advance** to continue automatically, or **Back to board** to dismiss the queued presentations. These controls only change the display; recent results remain in the adventure log. Incoming rolls wait until you close a character sheet, turn confirmation, or mobile panel.
@@ -24,7 +26,7 @@ Once every enemy is defeated, open the chest from an adjacent square. The party 
 
 The last chapter of every adventure ends with a Keeper, the guardian of the final shard. Each built-in tale has its own: **The Wolf at the Last Light** (Lanternwood), **The Crown’s Dragon** (The Hollow Reach) and **The Tideglass Warden** (Saltreach Harbour). A custom tale’s final guardian is drawn from its landscape’s boss pool by the adventure seed and named after the tale’s world (for example, *The Ridge Giant of Cogmere*; a world name longer than 24 characters is left off).
 
-- **Stronger than the other guardians.** A Keeper has 16 more health and 2 more Armor Class than an ordinary guardian of the same chapter. Its strikes are +5 to hit and deal 1d8 + 2. Speed: wolves and the Thornhound 6, wardens 5, the Dragon, Old Drake, Ridge Giant and Glass Eye 4.
+- **Stronger than the other guardians.** A Keeper has 16 more health (in games from the tactics edition, scaled to the party: 60% of that for one hero, 100% for three, up to 140% for five or more) and 2 more Armor Class than an ordinary guardian of the same chapter. Its strikes are +5 to hit and deal 1d8 + 2. Speed: wolves and the Thornhound 6, wardens 5, the Dragon, Old Drake, Ridge Giant and Glass Eye 4.
 - **A Keeper never guards.** When no hero is in reach, it moves toward the party.
 - **Announce, then strike.** On one turn a Keeper announces its signature attack instead of attacking. The tiles it will hit are marked on the board with a hatched, dashed outline. The adventure log names the attack, and a hero standing on marked ground is warned on their turn. On its next turn the attack resolves on exactly those tiles. It never picks a new target or new tiles. Then it takes one ordinary turn (approach and strike) before announcing again.
 - **Getting out of the way.** A hero who leaves the marked tiles before the Keeper’s next turn avoids the attack. Guarding halves the damage of the Dragon’s fire and the Warden’s arcs, and gives disadvantage against the Wolf’s pounce. If a Keeper is defeated before its turn, the marked attack is cancelled.
@@ -52,9 +54,75 @@ The last chapter of every adventure ends with a Keeper, the guardian of the fina
 
 Games saved before the named Keepers keep the earlier untitled Hollow Keeper, both in play and in replay. Custom tales saved before the boss pool keep the Hollow Keeper (with the Keeper’s strength but no signature attack) and their four usual guardians.
 
+## Difficulty
+
+Games created from the tactics edition (game/tactics.ts) choose a difficulty when setting out. Saves and replays from before it keep the earlier rules exactly.
+
+| | Story | Adventurer (default) | Heroic |
+|---|---|---|---|
+| Heroes' streamlined attacks | Hit unless the d20 shows 1 | d20 + bonus against Armor Class | d20 + bonus against Armor Class |
+| Enemy Armor Class (streamlined / classic) | 10 / 12 | 10 / 12 | 11 / 12 |
+| Enemy attack (streamlined / classic) | +3, 1d4 + 1 | +5, 1d6 + 2 | +6 / +5, 1d6 + 3 |
+| Guardians per hero | 0.75 | 1 | 1.1 (each a little tougher) |
+| Turn order | The party acts first | Enemies take their turns among the heroes by initiative; a hero always opens the fight | As Adventurer |
+| Lantern light (revivals at the end of a fight) | Unlimited | 2 to start (goals and gifts add more) | 1 to start |
+| Health restored on reaching a new chapter | 35% of maximum | 25% | 20% |
+| Potions on reaching a new chapter | Topped up | Not refilled: the chest's potion is the supply | Not refilled |
+
+The Game Master's personality still shifts these: Compassionate adds recovery and Severe takes it away; Severe's guardians are faster and hit harder. Every difficulty sizes a fight to the party: a lone hero meets fewer, slighter guardians whose blows are 2 softer (1 softer for two heroes), and five or more meet tougher ones. Above Story, later chapters' guardians answer the party's gifts with +1 to hit from the second chapter and +2 from the fourth.
+
+**Lantern light.** When a fight is won, each fallen hero is revived at half health for one light. With no light left, a fallen hero gets back up with 1 health. The table shows the light that remains beside the shards.
+
+**Length.** Every adventure length can be chosen for any world. A world planned for more places than the length allows folds them together: each planned chapter joins the share of the adventure it belonged to, its creatures join that chapter (up to three kinds), and the last chapter keeps the world's final place.
+
+## Foes and techniques
+
+These rules belong to the tactics edition too, at every difficulty.
+
+**Intents.** Each ordinary guardian announces what it will do on its next turn. A faint line runs from it to the hero it means to strike, and that hero gets a red ring and a red mark above their head; its card and the foe list say **Next: Strikes Corin**, **Mends Thornling 2** or **Calls a helper**. A foe keeps to its plan unless it becomes impossible: its mark falls or leaves the board, or a technique changes it. A foe that cannot reach its mark strikes whoever it can reach instead. Planning uses no dice. Keepers keep their own announced signature attacks.
+
+**Kinds of foe.** Every ordinary guardian has a kind, chosen by the adventure's seed:
+
+| Kind | What it does |
+|---|---|
+| Brute | Slow and tough. A hit knocks its target back a square. Marks the nearest hero. |
+| Skirmisher | Quick. Marks the most wounded hero, and after attacking darts up to two squares away. |
+| Archer | The planned ranged creatures. Marks the hero easiest to hit. |
+| Mender | Heals a badly wounded ally for 1d6 + 2 instead of attacking, up to three times a fight. One appears in fights of three or more. |
+| Caller | From the second chapter, calls a helper twice a fight, never twice in a row, with at most two helpers standing. A helper is frail and its blows do half damage. |
+
+**Techniques.** Once per chapter each hero has a technique. It is free: it does not use the turn's action, so it combines with an attack or power. Use the **Technique** button (key 6 or T); targeted techniques then highlight their targets.
+
+| Class | Technique |
+|---|---|
+| Knight | **Shove**: push an adjacent foe 2 squares. If it slams into something it takes 1d6. |
+| Ranger | **Pinning shot**: a foe within 5 squares in sight takes 1d4 and cannot move on its next turn. |
+| Mage | **Repel**: every foe within 2 squares is thrown 2 squares away and takes 2 damage. |
+| Cleric | **Sanctuary**: an ally within 4 squares (or yourself) heals 1d4 + 2, and foes that marked them choose someone else. |
+| Guardian | **Taunt**: every ordinary foe within 5 squares marks you, and you guard until your next turn. |
+| Rogue | **Feint**: an adjacent foe is exposed (−3 Armor Class) until its next turn. |
+| Bard | **Rally**: you and every ally within 4 squares heal 1d4 + 1. |
+| Druid | **Bramble burst**: every foe within 2 squares cannot move on its next turn. |
+
+Companions use their techniques when they clearly help: a guardian taunts foes marking others, a cleric shelters a wounded, marked ally, and so on.
+
+## Chapter goals
+
+In the tactics edition every middle chapter (not the first, and not the last, which belongs to its Keeper) has a goal, chosen by seed and marked on the ground. The objective bar shows how it stands.
+
+- **Seal the rifts.** Two violet rifts each spill a frail Rift-spawn into the fight at the start of every round (while fewer than eight foes stand). A hero beside a rift seals it with **Seal rift**, which uses the action. Sealing both adds a lantern light.
+- **Hold the lantern stone.** Each round that starts with a hero standing on the golden stone counts. After three, the stone blazes and every guardian takes 6 damage.
+- **Free the captive.** A hero beside the captive frees them with **Free captive** (uses the action) before the end of round 5: every hero gets a potion (up to three) and the lantern gains a light. Otherwise the captive is dragged away.
+
+Once every guardian is defeated the goal ends, done or not, and the chapter carries on as usual: open the chest, then the gateway. Companions go for the goal: the nearest companion seals, frees or holds.
+
+## Gifts
+
+From the second chapter on, each hero is offered three gifts on reaching a new chapter and chooses one; it is free and lasts the adventure. Companions choose at once. **Vigor** (+4 maximum health), **True aim** (+1 to attack rolls), **Bulwark** (+1 Armor Class), **Long stride** (+1 movement), **Tonic** (a potion now; potions heal 3 more), **Focus** (one more class-power use now and each later chapter) and **Kindled light** (one more lantern light; not offered on Story, where light is unlimited).
+
 ## Streamlined mode
 
-The party acts before enemies each round. Attacks hit unless the d20 is a natural 1. Downed heroes skip their turns and can be healed by a cleric. If the encounter ends while a hero is down, the magical lantern revives them at half health. If the entire party is down, the adventure ends in defeat.
+Before the tactics edition, and on Story difficulty, the party acts before enemies each round and attacks hit unless the d20 is a natural 1 (on Story, enemy attacks roll against Armor Class). On Adventurer and Heroic, attacks roll against Armor Class as listed under Difficulty. Downed heroes skip their turns and can be healed by a cleric. If the encounter ends while a hero is down, the magical lantern revives them at half health. If the entire party is down, the adventure ends in defeat.
 
 ## Classic mode — an SRD-inspired subset
 

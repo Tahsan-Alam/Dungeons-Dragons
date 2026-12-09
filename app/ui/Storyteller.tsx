@@ -5,7 +5,8 @@ import {applyStoryDirection,guidanceFixture} from '../../game/campaign';
 import type {AudioPreferences} from './audio-preferences';
 import {currentNarration} from '../../game/ai';
 import {Icon} from './Art';
-import {gameMasterName} from '../../game/game-master';
+import {gameMasterDisposition,gameMasterName} from '../../game/game-master';
+import {deviceVoices,narratorUtterances} from './narrator-voice';
 import {GameMasterPortrait} from './GameMasterArt';
 import type {Exchange} from './narrator-thread';
 import './narrator.css';
@@ -40,12 +41,14 @@ export default function Storyteller({game,room,session,narrate,steer,busy,prefer
   if(!window.speechSynthesis||typeof SpeechSynthesisUtterance!=='function'){
    setReply('Speech is unavailable on this device. You can read the story above.');return;
   }
-  const spoken=new SpeechSynthesisUtterance(line);deviceLine.current=spoken;
-  spoken.volume=preferences.voiceVolume;spoken.rate=preferences.speechRate;
+  // The narrator's own delivery, in sentence-sized pieces; the last piece's end means the line is finished.
+  const pieces=narratorUtterances(line,{personality:gameMasterDisposition(game?.options.creation?.narrator)??null,voices:deviceVoices(),chosen:preferences.narratorVoice,rate:preferences.speechRate,volume:preferences.voiceVolume});
+  const spoken=pieces.at(-1);if(!spoken)return;deviceLine.current=spoken;
+  pieces[0].onstart=()=>{if(deviceLine.current===spoken&&requestEpoch===epoch.current)setTalking(true);};
   spoken.onstart=()=>{if(deviceLine.current===spoken&&requestEpoch===epoch.current)setTalking(true);};
   spoken.onend=()=>{if(deviceLine.current!==spoken)return;deviceLine.current=null;if(requestEpoch===epoch.current){setTalking(false);if(timer.current)clearTimeout(timer.current);}};
   spoken.onerror=event=>{if(deviceLine.current!==spoken)return;deviceLine.current=null;if(requestEpoch===epoch.current){setTalking(false);if(event.error!=='canceled'&&event.error!=='interrupted')setReply('Audio could not play. The story remains above.');}};
-  setTalking(true);window.speechSynthesis.speak(spoken);timer.current=setTimeout(stop,45_000);
+  setTalking(true);for(const piece of pieces)window.speechSynthesis.speak(piece);timer.current=setTimeout(stop,45_000);
  }
 
  async function ask(prompt=text){

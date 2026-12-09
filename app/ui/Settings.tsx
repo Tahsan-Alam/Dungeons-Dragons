@@ -9,6 +9,7 @@ import {ACCENT_NAMES,ACCENT_PALETTES} from './appearance';
 import ControlsSettings from './ControlsSettings';
 import AISettings from './AISettings';
 import {Chooser,KeyHints,MenuRow,Notches,OnOff,moveBetweenControls} from './MenuKit';
+import {rankVoices,voiceLabel} from './narrator-voice';
 import './settings.css';
 import './options-menu.css';
 export type SettingsSection='appearance'|'audio'|'controls'|'game'|'ai';
@@ -60,6 +61,7 @@ export default function Settings({onClose,onAI,audio,game,initialSection='appear
  <MenuRow name="Narration" why={audio.available?'Your device’s voice reads the story aloud.':'Your browser has no voice to read the story.'}><OnOff label="Spoken narration" disabled={!audio.available} on={audio.voice} onChange={()=>audio.toggleVoice()}/></MenuRow>
  <MenuRow name="Voice volume"><Notches label="Narration volume" disabled={!audio.available} value={audio.preferences.voiceVolume} onChange={audio.setVoiceVolume}/></MenuRow>
  <MenuRow name="Voice speed"><Notches label="Narration speed" disabled={!audio.available} min={.5} max={1.5} value={audio.preferences.speechRate} format={v=>`${v.toFixed(1)}×`} onChange={audio.setSpeechRate}/><button type="button" className="mk-link" disabled={!audio.available} onClick={audio.previewVoice}>Hear a line</button></MenuRow>
+ <MenuRow name="Narrator voice" why="Automatic picks the most natural voice on this device for each Game Master."><Chooser label="Narrator voice" disabled={!audio.available||!audio.voices.length} options={[{value:'',label:'Automatic'},...rankVoices(audio.voices,'any',7).map(v=>({value:v.name,label:voiceLabel(v)}))]} value={audio.voices.some(v=>v.name===audio.preferences.narratorVoice)?audio.preferences.narratorVoice:''} onChange={v=>{audio.setNarratorVoice(v);audio.previewVoice()}}/></MenuRow>
 
  </>:null}
  {section==='controls'?<ControlsSettings section="bindings"/>:null}

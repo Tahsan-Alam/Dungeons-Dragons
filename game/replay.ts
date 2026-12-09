@@ -49,6 +49,19 @@ export function* iterateReplay(archive:ReplayArchive):Generator<GameState> {
   pending.push(game);for(const state of pending){frame=normalize(state);if(frame)yield frame;}
  }
 }
+/** The steps between a state the player saw and the commands accepted since, applied exactly as a replay applies them:
+    the table plays them back so other characters' turns can be followed. Includes the final state. */
+export function framesAfter(start:GameState,commands:readonly ReplayCommand[]):GameState[]{
+ const frames:GameState[]=[];let game=start;
+ for(const command of commands){
+  if(command.type==='narration')game=acceptNarration(game,command.record);
+  else if(command.type==='steer')game=applyStoryDirection(game,command.text);
+  else if(command.type==='action'){game=applyAction(game,command.playerId,command.action,command.travel===true);frames.push(game);game=runBots(game,g=>frames.push(g));}
+  else{game=structuredClone(game);const actor=game.actors.find(a=>a.playerId===command.playerId);if(actor)actor.bot=true;if(command.run)game=runBots(game,g=>frames.push(g));}
+  frames.push(game);
+ }
+ return frames;
+}
 export function reconstructReplay(archive:ReplayArchive):GameState[]{return [...iterateReplay(archive)];}
 /** Yield between batches so the UI can remain responsive while opening long games. */
 export async function reconstructReplayAsync(archive:ReplayArchive,signal?:AbortSignal):Promise<GameState[]>{

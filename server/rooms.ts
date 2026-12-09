@@ -1,8 +1,9 @@
+import {BOON_IDS,DIFFICULTIES} from '../game/tactics.ts';
 import {NARRATION_LIMIT} from '../game/campaign.ts';
 import { ADVENTURE_CHAPTERS, DEFAULT_OPTIONS, HERO_COLORS } from '../game/types.ts';
-import {gameMasterStoryProfile} from '../game/game-master.ts';
+import {gameMasterDisposition,gameMasterStoryProfile} from '../game/game-master.ts';
 import {lastPlannedChapter,parseBlueprint} from '../game/creation.ts';
-import type { GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session } from '../game/types.ts';
+import type { BoonId, GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session } from '../game/types.ts';
 import { HERO_CLASSES } from '../game/types.ts';
 import { HEROES } from '../game/presets.ts';
 import type { RoomPreview } from '../game/types.ts';
@@ -75,6 +76,7 @@ export function validateOptions(input: unknown): GameOptions {
   for(const key of ['storyPrompt','narratorPrompt','characterPrompt'] as const){if(o[key]!==undefined){if(typeof o[key]!=='string'||o[key]!.length>400)return reject('Keep each creative prompt within 400 characters.');prompts[key]=cleanPrompt(o[key]);}}
   if(o.aiEnabled!==undefined){if(typeof o.aiEnabled!=='boolean')return reject('Choose whether to use AI.');prompts.aiEnabled=o.aiEnabled;}
   if(o.duration!==undefined){if(!['short','standard','long'].includes(o.duration))return reject('Choose a supported adventure length.');prompts.duration=o.duration;}
+  if(o.difficulty!==undefined){if(!DIFFICULTIES.includes(o.difficulty))return reject('Choose a supported difficulty.');prompts.difficulty=o.difficulty;}
   if(o.creation!==undefined){const blueprint=parseBlueprint(o.creation);if(!blueprint)return reject('Review the narrator, story and character before starting.');if(lastPlannedChapter(blueprint.story)>ADVENTURE_CHAPTERS[o.duration??'standard'])return reject('Choose a length that includes every requested chapter.');prompts.creation=blueprint;}
   return {rules:o.rules, narrator:o.narrator, biome:o.biome, seed:o.seed.trim(), companions:o.companions,...prompts};
 }
@@ -88,6 +90,15 @@ function validateAction(input: unknown): GameAction {
   if (a.type === 'attack' || a.type === 'ability') {
     if (typeof a.targetId !== 'string' || a.targetId.length > 100) return reject('Choose a valid target.');
     return {type:a.type,targetId:a.targetId};
+  }
+  if (a.type === 'boon') {
+    if (typeof a.boon !== 'string' || !(BOON_IDS as readonly string[]).includes(a.boon)) return reject('Choose one of the gifts on offer.');
+    return {type:'boon',boon:a.boon as BoonId};
+  }
+  if (a.type === 'technique') {
+    if (a.targetId === undefined) return {type:'technique'};
+    if (typeof a.targetId !== 'string' || a.targetId.length > 100) return reject('Choose a valid target.');
+    return {type:'technique',targetId:a.targetId};
   }
   if (a.type === 'passage') {
     if (typeof a.passageId !== 'number' || !Number.isInteger(a.passageId) || a.passageId < PREVIOUS_CHAPTER || a.passageId >= MAX_STRUCTURE_ROOMS) return reject('Choose a valid passage.');
@@ -323,7 +334,7 @@ export class RoomService {
     if(!room.game)return reject('Start the adventure first.');
     if(input.audio===true){
       const narration=room.game.story?.narrations.find(n=>n.eventId===room.game!.eventSequence);
-      const audio=narration&&this.ai?await this.ai.speak(code,narration,playerId===room.hostId&&room.game.options.aiEnabled!==false,signal,room.options.creation?JSON.stringify(gameMasterStoryProfile(room.options.creation.narrator)):''):null;
+      const audio=narration&&this.ai?await this.ai.speak(code,narration,playerId===room.hostId&&room.game.options.aiEnabled!==false,signal,room.options.creation?JSON.stringify(gameMasterStoryProfile(room.options.creation.narrator)):'','',false,gameMasterDisposition(room.options.creation?.narrator)):null;
       const latest=await this.load(code);
       this.authenticate(latest,await hash(token));
       if(latest.room.version!==room.version)throw new RoomError('The room changed. Request the current caption.',409,'STALE_VERSION',publicView(latest));

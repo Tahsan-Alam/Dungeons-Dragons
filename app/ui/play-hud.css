@@ -30,6 +30,8 @@
 .ph-shards{display:inline-flex;gap:7px;margin-left:4px;flex:none}
 .ph-shards i{width:10px;height:10px;transform:rotate(45deg);box-sizing:border-box;border:1.5px solid #6a7d92}
 .ph-shards i.on{background:#e8a840;border-color:#e8a840}
+.ph-light{display:inline-flex;align-items:center;gap:3px;margin-left:10px;flex:none;font:600 12.5px Inter,system-ui,sans-serif;color:#f0c46a}
+.ph-light.out{color:#7d8a99}
 .ph-tools{flex:none;display:flex;gap:6px}
 .ph-sound{position:relative}
 .ph .ph-tool.phone-only{display:none}
@@ -253,3 +255,34 @@ html[data-color-mode][data-theme] .ph .ph-board .board-tools i{width:1px;height:
 .ph button.ph-shards:hover{background:rgba(232,168,64,.12)}
 .ph button.ph-shards:focus-visible{outline:1.5px solid var(--ph-ink);outline-offset:2px}
 @media (max-width:760px){.ph .ph-tool.ph-road{display:none}.ph button.ph-shards{min-height:36px;min-width:44px;justify-content:center}}
+
+/* Turn spotlight: whose turn is playing out, while other characters act (usePlayback). */
+.ph-spotlight{position:absolute;left:50%;top:132px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 8px;border-left:3px solid #9dc3e6;animation:ph-spotlight-in .22s ease-out}
+.ph-spotlight.foe{border-left-color:#d98a7a}
+.ph-spotlight .ph-face{width:38px;height:38px}
+.ph-spotlight-text{display:flex;flex-direction:column;line-height:1.15}
+.ph-spotlight-text strong{font:600 16px 'Cormorant Garamond',Georgia,serif;color:var(--ph-ink)}
+.ph-spotlight .ph-link{margin-left:6px}
+@keyframes ph-spotlight-in{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:reduce){.ph-spotlight{animation:none}}
+@media (max-width:640px){.ph-spotlight{top:auto;bottom:178px}}
+/* Tactics edition: a foe's announced next move in the foe list, its kind on the card, and the free technique. */
+.ph-member-info small.ph-intent{color:#f3946a}
+.ph-target .ph-fact.role{order:5}
+.ph .ph-action.technique small{color:#f0cf86}
+.ph .ph-action.technique:not(:disabled) svg{color:#f0cf86}
+/* Chapter goals in the objective bar, and the gift chosen between chapters. */
+.ph-goal{flex:none;padding:2px 8px;border:1px solid #6b5a33;border-radius:2px;font:700 11px Inter,system-ui,sans-serif;color:#f0cf86;background:rgba(40,30,10,.55);white-space:nowrap}
+.ph-goal.rifts{border-color:#6e4c8c;color:#d9b8f5;background:rgba(40,20,55,.55)}
+.ph-goal.rescue{border-color:#3d6c80;color:#a9dcef;background:rgba(15,40,52,.55)}
+.ph-goal.done{border-color:#4f7a4b;color:#a8dca3;background:rgba(20,45,20,.55)}
+.ph-goal.lost{opacity:.65}
+.gift-choice{padding:18px 26px 26px}
+.gift-choice>p{margin:0 0 16px;font-size:14px;line-height:1.5}
+.gift-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.gift-option{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 12px;border:1px solid #6b5a33;border-radius:3px;background:linear-gradient(#2a2416,#1b1710);color:#f3ead4;cursor:pointer;text-align:center;font:inherit}
+.gift-option svg{color:#f0cf86}
+.gift-option strong{font-family:'Cinzel',Georgia,serif;font-size:16px;letter-spacing:.02em}
+.gift-option span{font-size:12.5px;line-height:1.4;color:#d8ccb0}
+.gift-option:hover,.gift-option:focus-visible{border-color:#f0cf86;background:linear-gradient(#3a301a,#231d12);outline:none}
+@media (max-width:640px){.gift-options{grid-template-columns:1fr}.gift-option{flex-direction:row;text-align:left;padding:12px}.gift-option strong{min-width:96px}}

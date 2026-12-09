@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {applyAction,createGame,encounterCleared,getReachable,getValidTargets,hasLineOfSight,runBots} from './engine.ts';
+import {applyAction,canUseTechnique,createGame,encounterCleared,getReachable,getValidTargets,hasLineOfSight,runBots,techniqueTargets} from './engine.ts';
+import {TECHNIQUE} from './tactics.ts';
 import {newReplay,appendReplay,reconstructReplay} from './replay.ts';
 import {applyStoryDirection,storyGoal} from './campaign.ts';
 import type {Actor,GameAction,GameOptions,GameState,PlayerSpec} from './types.ts';
@@ -15,6 +16,12 @@ function chooseAction(game:GameState):GameAction{
   const goal=game.chest.opened?game.exit:game.chest;
   if(distance(actor,goal)<=1)return {type:game.chest.opened?'advance':'interact'};
   return approach(game,actor,goal,1)??{type:'end'};
+ }
+ // The once-per-fight technique is free; use it whenever it has something to act on.
+ if(canUseTechnique(game,actor)){
+  const kind=TECHNIQUE[actor.heroClass].target,target=techniqueTargets(game,actor)[0];
+  if(kind==='none'&&game.actors.some(a=>a.enemy&&a.hp>0&&!a.defeated&&distance(actor,a)<=TECHNIQUE[actor.heroClass].range))return {type:'technique'};
+  if(kind!=='none'&&target)return {type:'technique',targetId:target.id};
  }
  if(!actor.actionUsed){
   if(actor.hp<actor.maxHp*.4&&actor.potions>0)return {type:'potion'};
@@ -68,7 +75,8 @@ test('early ending still completes a legal encounter, collects the shard and rep
 
 for(const rules of ['simple','classic'] as const)for(const biome of ['woodland','ruins','coast'] as const){
  test(`complete ${rules} ${biome} adventure replays every accepted action and companion turn exactly`,()=>{
-  const options:GameOptions={rules,biome,seed:`replay-${rules}-${biome}`,narrator:'warm',companions:3};
+  // Story difficulty: this checks replay, so the scripted strategy should win; foes still have roles and intents.
+  const options:GameOptions={rules,biome,seed:`replay-${rules}-${biome}`,narrator:'warm',companions:3,difficulty:'story'};
   const initial=createGame(players(4),options);let archive=newReplay(initial),game=runBots(initial),steps=0;
   while(game.status==='playing'&&steps++<500){
    const playerId=game.actors.find(a=>a.id===game.activeActorId)!.playerId!;

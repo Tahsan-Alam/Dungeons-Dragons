@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_GUIDE,creationFixture,parseCreationRequest,parseCreationResult,parseBlueprint,parseNarrator} from './creation.ts';
+import {DEFAULT_GUIDE,creationFixture,fitStoryToLength,lastPlannedChapter,parseCreationRequest,parseCreationResult,parseBlueprint,parseNarrator,parseStory} from './creation.ts';
+import type {StoryBlueprint} from './creation.ts';
 import type {CreationRequest} from './creation.ts';
 import {createGame,applyAction} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
@@ -152,4 +153,33 @@ test('multiline conversation history remains usable on the next creation turn wi
  assert.equal(parsed.history[0].text,'A floating city. No spiders. Keep it gentle.');assert.equal(history[0].text,'A floating city.\n\nNo spiders.\t Keep it gentle.');
  assert.ok(parseCreationRequest({...parsed,action:'guide',focus:'story',draftVersion:1,message:'Make it moonlit.'}));
  for(const text of ['<script>evil</script>','A city.\u0000More text.','x'.repeat(401),'\n\t '])assert.equal(parseCreationRequest({...request,history:[{role:'player',text}]}),null);
+});
+
+const moonWorld:StoryBlueprint={title:'The Moon’s Shattered Way',synopsis:'A moonlit woodland of dim gateways.',timeline:'Tonight',world:'Moonwell',biome:'woodland',
+ locations:['Moonwell Clearing','Silverbough Trail','Hollow-Moon Rise'],
+ encounters:[{chapter:1,enemies:[{name:'Prism slime',art:'sealwax-ooze',role:'melee'}],event:{name:'Moonlit glimmer',description:'Light ripples.',kind:'relief'}},
+  {chapter:2,enemies:[{name:'Moss-goblin',art:'moss-goblin',role:'melee'}],event:null},{chapter:3,enemies:[{name:'Root-guardian',art:'root-guardian',role:'melee'}],event:null}]};
+
+test('a world planned for three places can be played Short: its places and fights fold into one chapter',()=>{
+ const short=fitStoryToLength(moonWorld,1);
+ assert.equal(lastPlannedChapter(short),1);
+ assert.ok(parseStory(short),'the folded world still passes the world validator');
+ assert.deepEqual(short.locations,['Hollow-Moon Rise'],'the finale keeps the last place of the world');
+ assert.deepEqual(short.encounters!.map(e=>e.chapter),[1]);
+ assert.deepEqual(short.encounters![0].enemies.map(e=>e.name),['Prism slime','Moss-goblin','Root-guardian'],'no planned creature is lost');
+ assert.equal(short.encounters![0].event?.name,'Moonlit glimmer');
+ const setup=blueprint(),game=createGame([{id:'you',name:setup.hero.name,heroClass:setup.hero.heroClass,color:setup.hero.color,bot:false}],{...DEFAULT_OPTIONS,duration:'short',creation:{...setup,story:short}});
+ assert.equal(game.status,'playing');
+ assert.equal(fitStoryToLength(moonWorld,3),moonWorld,'a world that fits is unchanged');
+});
+
+test('five places fold into a three-chapter adventure without breaking the validator',()=>{
+ const five:StoryBlueprint={...moonWorld,locations:['One','Two','Three','Four','Five'],
+  encounters:[1,2,3,4,5].map(chapter=>({chapter,enemies:[{name:`Beast ${chapter}`,art:'moss-goblin' as const,role:'melee' as const},{name:`Imp ${chapter}`,art:'bramble-imp' as const,role:'ranged' as const}],event:null})),
+  structures:[{chapter:2,recipe:{name:'Hut',rooms:[{name:'Hut',description:'A hut.',entrance:'door',terrain:'timber',parent:-1,guarded:false}]}},{chapter:3,recipe:{name:'Tower',rooms:[{name:'Tower',description:'A tower.',entrance:'door',terrain:'stone',parent:-1,guarded:false}]}}]};
+ const fitted=fitStoryToLength(five,3);
+ assert.ok(parseStory(fitted));assert.equal(lastPlannedChapter(fitted),3);
+ assert.equal(fitted.locations.length,3);assert.equal(fitted.locations.at(-1),'Five');
+ assert.ok(fitted.encounters!.every(e=>e.enemies.length<=3));
+ assert.deepEqual(fitted.structures!.map(s=>s.chapter),[2],'one building per chapter: the first one planned for it stays');
 });

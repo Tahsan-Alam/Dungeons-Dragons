@@ -8,7 +8,8 @@ export const AI_CAPABILITIES = ['narration', 'decisions', 'art', 'speech'] as co
 export const NARRATION_LIMITS = { recentEvents: 6, eventText: 240, caption: 1200, summary: 900 } as const;
 export const DECISION_TYPES = ['move', 'attack', 'ability', 'guard', 'potion', 'end', 'interact', 'advance', 'passage', 'clarify'] as const;
 export type DecisionType = typeof DECISION_TYPES[number];
-type ActionType = GameAction['type'];
+// Techniques and gifts are chosen from the table; the scripted phrase classifier does not name them.
+type ActionType = Exclude<GameAction['type'], 'technique' | 'boon'>;
 
 export interface NarrationRequest {
   eventId: number;

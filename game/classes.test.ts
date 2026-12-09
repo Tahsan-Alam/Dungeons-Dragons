@@ -30,6 +30,7 @@ test('shield wall makes an enemy blow aimed at the ally land on the guardian, un
   const [guardian, ally] = game.actors, enemy = game.actors.find(a => a.enemy)!;
   arena(game, [guardian, ally, enemy], guardian);
   ally.hp = 6;
+  enemy.intent = {kind: 'strike', targetId: ally.id};   // the foe has marked the ally
   assert.ok(getValidTargets(game, guardian, true).some(a => a.id === ally.id), 'adjacent ally is a valid target');
   assert.ok(!getValidTargets(game, guardian, true).some(a => a.id === enemy.id), 'enemies are not');
   let next = applyAction(game, 'g', { type: 'ability', targetId: ally.id });

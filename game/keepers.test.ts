@@ -1,3 +1,4 @@
+import {fightScale,FOE_ROLE} from './tactics.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {applyAction,createGame,runBots} from './engine.ts';
@@ -11,7 +12,8 @@ import type {StoryBlueprint} from './creation.ts';
 
 const hero=HEROES[0];
 const player={id:'p1',name:hero.profile.name,heroClass:hero.profile.heroClass,color:hero.profile.color,bot:false};
-const optionsFor=(story:StoryBlueprint,duration:GameOptions['duration']='short'):GameOptions=>({rules:'simple',seed:'keeper-'+story.title,narrator:'warm',biome:story.biome,companions:0,duration,
+// Keeper mechanics are exercised under the gentle Story rules: the party acts first and a hero's blow lands unless the die shows 1.
+const optionsFor=(story:StoryBlueprint,duration:GameOptions['duration']='short'):GameOptions=>({rules:'simple',seed:'keeper-'+story.title,narrator:'warm',biome:story.biome,companions:0,duration,difficulty:'story',
  creation:{narrator:GAME_MASTERS[0].profile,story,hero:hero.profile}});
 const custom:StoryBlueprint={title:'The Clockwork Orchard',synopsis:'Gears grow on the apple trees.',timeline:'Harvest',world:'Cogmere',locations:['The gear gate','The oil well','The spring tower'],biome:'woodland'};
 const keeperOf=(g:GameState)=>g.actors.find(a=>a.keeper)!;
@@ -41,7 +43,9 @@ test('each built-in tale ends with its own named Keeper; a custom tale draws a n
   const game=createGame([player],optionsFor(tale.story)),keeper=keeperOf(game);
   assert.equal(keeper.name,expected[i]);assert.equal(keeper.keeper,(['wolf','dragon','warden'] as const)[i]);
   const ordinary=game.actors.find(a=>a.enemy&&!a.keeper)!;
-  assert.equal(keeper.maxHp-ordinary.maxHp,16);assert.equal(keeper.ac-ordinary.ac,2);
+  // An ordinary guardian's role scales its health; undo that (to within rounding) to compare with the chapter's base.
+  const base=ordinary.maxHp/FOE_ROLE[ordinary.role!].health;
+  assert.ok(Math.abs(keeper.maxHp-base-Math.round(16*fightScale(1).keeperShare))<=1,"a Keeper's extra health is scaled to the party");assert.equal(keeper.ac-ordinary.ac,2);
   assert.equal(keeper.speed,KEEPER_PROFILE[keeper.keeper!].speed);
   assert.equal(game.actors.filter(a=>a.keeper).length,1);
  });
@@ -140,7 +144,7 @@ test('a defeated Keeper speaks its own line; the Warden yields',()=>{
 
 test('games stamped before the Keepers keep the untitled Keeper',()=>{
  let game=createGame([player],optionsFor(TALES[0].story,'standard'));
- game.lore=1;
+ game.lore=1;delete game.tactics;
  for(let chapter=0;chapter<2;chapter++){
   for(const a of game.actors.filter(a=>a.enemy)){a.hp=0;a.defeated=true;}
   const you=heroOf(game);game.activeActorId=you.id;you.x=game.chest.x-1;you.y=game.chest.y;

@@ -2,7 +2,7 @@ import {connectedCells} from './board-map.ts';
 import {boardKey, boardName} from './structure-board.ts';
 import type {Actor, Cell, GameState} from './types.ts';
 
-type BoardFields = Pick<GameState, 'tiles' | 'scene' | 'sceneName' | 'structure' | 'objective' | 'exit' | 'chest' | 'realmEventScene'>;
+type BoardFields = Pick<GameState, 'tiles' | 'scene' | 'sceneName' | 'structure' | 'objective' | 'exit' | 'chest' | 'realmEventScene' | 'goal'>;
 export interface SavedBoard extends BoardFields { enemies: Actor[]; }
 export interface TravelState {
   /** Board fields on GameState describe the active board. Park the others here. */
@@ -23,8 +23,8 @@ export function allActors(game: GameState): Actor[] {
 }
 
 export function snapshotBoard(game: GameState): SavedBoard {
-  const {tiles, scene, sceneName, structure, objective, exit, chest, realmEventScene} = game;
-  return {tiles, scene, sceneName, ...(structure && {structure}), objective, exit, chest,
+  const {tiles, scene, sceneName, structure, objective, exit, chest, realmEventScene, goal} = game;
+  return {tiles, scene, sceneName, ...(structure && {structure}), ...(goal && {goal}), objective, exit, chest,
     ...(realmEventScene !== undefined && {realmEventScene}), enemies: game.actors.filter(actor => actor.enemy)};
 }
 
@@ -35,7 +35,7 @@ export function viewBoard(game: GameState, key: string): GameState {
   const {enemies, ...fields} = board;
   const boards = {...game.travel.boards, [boardKey(game)]: snapshotBoard(game)};
   delete boards[key];
-  return {...game, structure: undefined, realmEventScene: undefined, ...fields,
+  return {...game, structure: undefined, realmEventScene: undefined, goal: undefined, ...fields,
     actors: [...game.actors.filter(actor => !actor.enemy), ...enemies], travel: {...game.travel, boards}};
 }
 
@@ -56,6 +56,7 @@ export function switchBoard(game: GameState, key: string) {
   // Keep live state and serialized replay frames structurally identical.
   if (!game.structure) delete game.structure;
   if (game.realmEventScene === undefined) delete game.realmEventScene;
+  if (game.goal === undefined) delete game.goal;
 }
 
 export function placeTravelers(game: GameState, travelers: Actor[], arrival: Cell) {

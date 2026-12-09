@@ -16,7 +16,7 @@ export function legalChoices(game:GameState,playerId:string):LegalChoice[]{
   label:a.type==='passage'?passages.find(p=>p.id===a.passageId)!.label:a.type==='move'?`Move to ${a.x}, ${a.y}`:'targetId' in a?`${a.type}: ${game.actors.find(t=>t.id===a.targetId)?.name}`:a.type}));
 }
 export function fixtureChoice(text:string,choices:LegalChoice[]):string|null {
- const result=classifyFixtureIntent({text,allowed:choices.map(c=>c.action.type)});
+ const result=classifyFixtureIntent({text,allowed:choices.map(c=>c.action.type).filter(t=>t!=='technique'&&t!=='boon')});
  const matches=choices.filter(c=>c.action.type===result.decision);
  return matches.length===1?matches[0].id:null;
 }

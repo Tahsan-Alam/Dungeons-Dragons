@@ -1,4 +1,4 @@
-import type { Actor, GameAction, GameEvent, GameOptions, GameState, HeroClass, PlayerSpec } from './types';
+import type { Actor, BoonId, Cell, FoeRole, GameAction, GameEvent, GameOptions, GameState, HeroClass, Intent, PlayerSpec } from './types';
 import {LORE_EDITION,builtInTale,chapterPlace,loreOpening,placeName} from './lore.ts';
 import {applySetPiece,isRefuge,setPieceFor} from './set-pieces.ts';
 import { ADVENTURE_CHAPTERS, SUPPORT_ABILITY } from './types.ts';
@@ -10,6 +10,7 @@ import {gameMasterDisposition,gameMasterPolicy} from './game-master.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
 import {hash, random} from './seed.ts';
+import {BOON,BOON_IDS,DIFFICULTIES,FOE_ROLE,GOAL_KINDS,GOAL_TEXT,TACTICS_EDITION,TECHNIQUE,fightScale,profileOf,tactical} from './tactics.ts';
 import {boardKey, boardName, CHAPTER_ENTRY, PREVIOUS_CHAPTER, chapterStructureRecipe, currentRoom, installChapterStructure, passagesFor, prepareRoom, structureArrival, visitPassage, type Passage} from './structure-board.ts';
 import {allActors, localActors, locationOf, moveToBoard, placeTravelers, snapshotBoard, switchBoard, viewBoard} from './travel.ts';
 import {cellKey as key, connectedCells, distance as manhattan, generateTerrain, neighbors, sealPockets, walkable} from './board-map.ts';
@@ -124,9 +125,19 @@ function makeMap(game: GameState) {
 
 /** A planned creature's painting from the world's art (presentation only: the board draws it; no rule reads it). */
 const worldPainting = (game: GameState, name: string) => { const id = creaturePainting(game.options.creation?.story, name); return id ? {portrait: id} : {}; };
-function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, stats: Pick<Actor, 'hp' | 'ac' | 'speed' | 'heroClass' | 'color' | 'keeper' | 'realmArt' | 'portrait'>): Actor {
+function makeEnemy(id: string, name: string, position: Pick<Actor, 'x' | 'y'>, stats: Pick<Actor, 'hp' | 'ac' | 'speed' | 'heroClass' | 'color' | 'keeper' | 'realmArt' | 'portrait' | 'role'> & {abilityUses?: number}): Actor {
   return {id, name, ...position, ...stats, maxHp: stats.hp, movement: stats.speed, enemy: true, bot: true,
-    actionUsed: false, guarding: false, potions: 0, abilityUses: 0, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false};
+    actionUsed: false, guarding: false, potions: 0, abilityUses: stats.abilityUses ?? 0, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false};
+}
+
+/** A fight's mix of foes, by seed: archers stay archers; the melee line is mostly brutes and skirmishers,
+    with one mender in a larger fight and one caller from the second chapter on. */
+function foeRole(game: GameState, ranged: boolean, index: number, count: number): FoeRole {
+  if (ranged) return 'archer';
+  const shift = hash(`${game.options.seed}|roles|${game.scene}`) % 2;
+  const line: FoeRole[] = [shift ? 'skirmisher' : 'brute', shift ? 'brute' : 'skirmisher',
+    count >= 3 ? 'mender' : 'brute', game.scene >= 1 ? 'caller' : 'skirmisher', 'brute', 'skirmisher', 'brute', 'skirmisher'];
+  return line[index % line.length];
 }
 
 export function chapterName({options, lore}: Pick<GameState, 'options' | 'lore'>, scene: number) {
@@ -136,9 +147,18 @@ export function chapterName({options, lore}: Pick<GameState, 'options' | 'lore'>
 
 function recoverHero(game: GameState, actor: Actor) {
   const policy = gameMasterPolicy(game.options.creation?.narrator);
+  actor.defeated = false; actor.deathFailures = 0; actor.deathSuccesses = 0; actor.guarding = false; actor.abilityUses = 2;
+  delete actor.techniqueUsed;
+  actor.abilityUses += actor.boons?.filter(b => b === 'focus').length ?? 0;
+  if (tactical(game)) {
+    // The road restores a share of health (the Game Master's personality shifts it); potions are found, not refilled.
+    const profile = profileOf(game), share = Math.max(0.05, profile.recovery + (policy?.recovery ?? 0.35) - 0.35);
+    actor.hp = Math.min(actor.maxHp, Math.max(1, actor.hp) + Math.ceil(actor.maxHp * share));
+    actor.potions = Math.max(profile.potionTopUp ? policy?.minimumPotions ?? 2 : Math.max(0, (policy?.minimumPotions ?? 2) - 2), actor.potions);
+    return;
+  }
   actor.hp = Math.min(actor.maxHp, Math.max(Math.ceil(actor.maxHp / 2), actor.hp + Math.ceil(actor.maxHp * (policy?.recovery ?? 0.35))));
-  actor.defeated = false; actor.deathFailures = 0; actor.deathSuccesses = 0; actor.guarding = false;
-  actor.potions = Math.max(policy?.minimumPotions ?? 2, actor.potions); actor.abilityUses = 2;
+  actor.potions = Math.max(policy?.minimumPotions ?? 2, actor.potions);
 }
 
 function setupScene(game: GameState) {
@@ -151,11 +171,16 @@ function setupScene(game: GameState) {
   heroes.forEach((a, i) => {
     a.x = spawn[i].x; a.y = spawn[i].y;
     recoverHero(game, a);
+    if (tactical(game) && game.scene >= 1) offerBoons(game, a);
   });
   game.actors = heroes;
   const final=game.scene>=storyGoal(game)-1;
   const requested = realmChapter(game)?.enemies ?? [];
-  const count = Math.min(8, Math.max(2, requested.length + Number(final), Math.ceil(heroes.length * 0.75) + Number(final)));
+  const level = tactical(game) ? profileOf(game) : undefined;
+  // The tactics edition sizes a fight to the party: fewer, slighter guardians for a lone hero; more, tougher ones for a crowd.
+  const count = level ? Math.min(8, Math.max(requested.length + Number(final), Math.max(1, Math.round(heroes.length * level.enemiesPerHero)) + Number(final)))
+    : Math.min(8, Math.max(2, requested.length + Number(final), Math.ceil(heroes.length * 0.75) + Number(final)));
+  const {toughness, keeperShare} = level ? fightScale(heroes.length) : {toughness: 1, keeperShare: 1};
   const enemySpawn = [{ x: 14, y: 7 }, { x: 15, y: 5 }, { x: 15, y: 9 }, { x: 17, y: 6 }, { x: 17, y: 8 }, { x: 14, y: 4 }, { x: 14, y: 10 }, { x: 16, y: 11 }];
   // A custom tale (from the boss-pool edition) draws its boss from the landscape's pool and each chapter's enemies
   // from the wider group, both by seed. Built-in tales and older games keep their fixed guardians.
@@ -167,20 +192,32 @@ function setupScene(game: GameState) {
     : chapterPlace(game) >= 3 ? [LONG_CREATURE[game.options.biome], ...ENEMIES[game.options.biome].slice(0, 3)] : ENEMIES[game.options.biome];
   for (let i = 0; i < count; i++) {
     const boss = final && i === count - 1, keeper = boss ? keeperKind : undefined, profile = keeper && KEEPER_PROFILE[keeper];
-    const hp = (game.options.rules === 'simple' ? 9 : 12) + game.scene * 3 + (keeper ? KEEPER_HP_BONUS : boss ? 8 : 0);
+    const hp = Math.round(((game.options.rules === 'simple' ? 9 : 12) + game.scene * 3 + (level?.enemyHp ?? 0)) * toughness) + Math.round((keeper ? KEEPER_HP_BONUS : boss ? 8 : 0) * keeperShare);
     const enemy = !boss && requested.length ? requested[i % requested.length] : undefined;
-    const heroClass: HeroClass = (enemy ? enemy.role === 'ranged' : i % 3 === 1) ? 'ranger' : 'knight';
-    const ac = (game.options.rules === 'simple' ? 10 : 12) + (keeper ? KEEPER_AC_BONUS : 0), speed = (profile ? profile.speed : 4) + (policy?.enemySpeed ?? 0);
+    const ranged = enemy ? enemy.role === 'ranged' : i % 3 === 1;
+    // The tactics edition gives each ordinary guardian a role; a Keeper keeps its own signature attack.
+    const role = level && !boss ? foeRole(game, ranged, i, count) : undefined, shape = role ? FOE_ROLE[role] : undefined;
+    const heroClass: HeroClass = ranged ? 'ranger' : 'knight';
+    const ac = (level ? level.enemyAc[game.options.rules] : game.options.rules === 'simple' ? 10 : 12) + (keeper ? KEEPER_AC_BONUS : 0), speed = (profile ? profile.speed : 4) + (policy?.enemySpeed ?? 0);
     const start = keeper && piece?.keeper ? piece.keeper : enemySpawn[i];
+    const tuned = shape ? {hp: Math.max(3, Math.round(hp * shape.health)), speed: Math.max(2, speed + shape.speed)} : {hp, speed};
     const name = keeper ? keeperName(keeper, game.options.creation?.story.world) : boss ? 'The Hollow Keeper' : `${enemy?.name ?? roster[i % 4]} ${i + 1}`;
-    game.actors.push(makeEnemy(`enemy-${game.scene}-${i}`, name, start, {hp, ac, speed, heroClass, color: boss ? '#ab769d' : '#9ead7e', ...(keeper ? {keeper} : {}), ...(enemy ? {realmArt: enemy.art, ...worldPainting(game, enemy.name)} : {})}));
+    game.actors.push(makeEnemy(`enemy-${game.scene}-${i}`, name, start, {...tuned, ac, heroClass, ...(role ? {role, abilityUses: role === 'mender' ? 3 : role === 'caller' ? 2 : 0} : {}), color: boss ? '#ab769d' : '#9ead7e', ...(keeper ? {keeper} : {}), ...(enemy ? {realmArt: enemy.art, ...worldPainting(game, enemy.name)} : {})}));
   }
   for (const a of game.actors) a.initiative = die(game, 20) + (a.heroClass === 'ranger' ? 3 : 1);
   // The streamlined mode lets the party act first, avoiding a confusing opening barrage.
-  game.turnOrder = [...game.actors].sort((a, b) => game.options.rules === 'simple' && a.enemy !== b.enemy ? Number(a.enemy) - Number(b.enemy) : b.initiative - a.initiative || a.id.localeCompare(b.id)).map(a => a.id);
+  game.turnOrder = [...game.actors].sort((a, b) => game.options.rules === 'simple' && a.enemy !== b.enemy && level?.sureHits !== false ? Number(a.enemy) - Number(b.enemy) : b.initiative - a.initiative || a.id.localeCompare(b.id)).map(a => a.id);
+  // Harder play mixes enemies in among the heroes by initiative; a hero still opens the fight.
+  if (level && !level.sureHits && game.actors.find(a => a.id === game.turnOrder[0])?.enemy) {
+    const first = game.turnOrder.find(id => !game.actors.find(a => a.id === id)!.enemy)!;
+    game.turnOrder = [first, ...game.turnOrder.filter(id => id !== first)];
+  }
   game.round = 1;
   game.activeActorId = game.turnOrder[0];
   for (const a of game.actors) { a.actionUsed = false; a.movement = a.speed; }
+  delete game.goal;
+  if (level && game.scene >= 1 && !final) placeGoal(game);
+  refreshIntents(game);
   const openings = {
     warm: [
       `A crooked little path leads into ${game.sceneName}. Three lost lantern shards could bring light back to these lands. Your first is close.`,
@@ -220,9 +257,10 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
   if (typeof options.seed !== 'string' || options.seed.length > 120) throw new Error('Use a seed of 120 characters or fewer.');
   if(options.duration!==undefined&&!['short','standard','long'].includes(options.duration))throw new Error('Choose a supported adventure length.');
   if(options.aiEnabled!==undefined&&typeof options.aiEnabled!=='boolean')throw new Error('Choose whether to use AI.');
+  if(options.difficulty!==undefined&&!DIFFICULTIES.includes(options.difficulty))throw new Error('Choose a supported difficulty.');
   if(options.creation&&(!parseBlueprint(options.creation)||players[0].name!==options.creation.hero.name||players[0].heroClass!==options.creation.hero.heroClass))throw new Error('Review the selected story and character.');
   if(lastPlannedChapter(options.creation?.story)>ADVENTURE_CHAPTERS[options.duration??'standard'])throw new Error('Choose a length that includes every requested chapter.');
-  const game: GameState = { schemaVersion: 1, travel: {boards: {}, furthestScene: 0}, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
+  const game: GameState = { schemaVersion: 1, travel: {boards: {}, furthestScene: 0}, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, tactics: TACTICS_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
     tiles: [], actors: [], activeActorId: '', turnOrder: [], round: 1, scene: 0, sceneName: '', objective: '', relics: 0,
     exit: { x: 18, y: 7 }, chest: { x: 10, y: 7, opened: false }, events: [], eventSequence: 0 };
   // The player's own hero (always the first player) keeps the painted portrait they chose, if any.
@@ -236,6 +274,7 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
       actionUsed: false, guarding: false, potions: startingPotions, abilityUses: 2, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false,
       ...(portrait && p === players[0] ? { portrait } : {}) });
   }
+  game.lantern = profileOf(game).lantern;
   setupScene(game);
   return installCampaign(game,campaignFixture(options,players));
 }
@@ -245,7 +284,7 @@ export function encounterCleared(game: GameState) { return isEncounterClear(game
 
 export interface QuestAction {
   type: 'interact' | 'advance';
-  label: 'Loot chest' | 'Next chapter' | 'Finish adventure';
+  label: 'Loot chest' | 'Next chapter' | 'Finish adventure' | 'Seal rift' | 'Free captive';
   available: boolean;
   hint: string;
 }
@@ -253,6 +292,10 @@ export interface QuestAction {
 /** Quest interactions cost no action or movement, but require the active hero nearby. */
 export function getQuestAction(game: GameState, actor?: Actor | null): QuestAction | null {
   if (actor && !actor.enemy) game = viewBoard(game, locationOf(actor));
+  if (actor && game.status === 'playing' && !isEncounterClear(game) && goalTarget(game, actor) !== undefined && !actor.actionUsed) {
+    const label = GOAL_TEXT[game.goal!.kind].action as 'Seal rift' | 'Free captive', available = actor.id === game.activeActorId && actor.hp > 0 && !actor.defeated;
+    return {type: 'interact', label, available, hint: available ? `${label}: it uses your action.` : 'Wait for your turn.'};
+  }
   if (!actor || game.status !== 'playing' || currentRoom(game) || !isEncounterClear(game)) return null;
   const advancing = game.chest.opened, final = game.scene >= storyGoal(game)-1;
   const destination = advancing ? game.exit : game.chest;
@@ -291,8 +334,16 @@ function evaluate(game: GameState) {
         const free = connectedCells(game, ally).find(c => !occupied(game, c.x, c.y, ally.id));
         if (free) { ally.x = free.x; ally.y = free.y; }
       }
-      ally.hp = Math.ceil(ally.maxHp / 2); ally.defeated = false; ally.deathFailures = 0; ally.deathSuccesses = 0;
-      event(game, 'system', `The lantern revives ${ally.name} as the encounter ends.`);
+      ally.defeated = false; ally.deathFailures = 0; ally.deathSuccesses = 0;
+      if (tactical(game) && (game.lantern ?? 0) < 1) {
+        // Out of lantern light: the hero gets back up, but only just.
+        ally.hp = 1;
+        event(game, 'system', `The lantern has no light to spare. ${ally.name} gets back up with 1 health.`);
+        continue;
+      }
+      ally.hp = Math.ceil(ally.maxHp / 2);
+      if (tactical(game)) game.lantern = (game.lantern ?? 0) - 1;
+      event(game, 'system', `The lantern revives ${ally.name} as the encounter ends.${tactical(game) && (game.lantern ?? 0) < 90 ? ` Lantern light left: ${game.lantern}.` : ''}`);
     }
   }
 }
@@ -351,9 +402,10 @@ function nextTurn(game: GameState) {
         for (const key of occupied) {
           switchBoard(game, key);
           playRealmEvent(game, true);
+          goalRound(game);
         }
         switchBoard(game, previous);
-      } else playRealmEvent(game, true);
+      } else { playRealmEvent(game, true); goalRound(game); }
     }
     const id = game.turnOrder[index];
     const actor = allActors(game).find(a => a.id === id);
@@ -379,7 +431,8 @@ function flanked(game: GameState, actor: Actor, target: Actor) {
 /** A Keeper's pounce: advantage and an extra damage die on top of its usual strike. */
 interface StrikeExtra { advantage?: boolean; extraDie?: boolean; verb?: string }
 
-function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, extra: StrikeExtra = {}) {
+/** Returns the actor actually struck (a shield wall can redirect the blow), or undefined on a miss. */
+function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, extra: StrikeExtra = {}): Actor | undefined {
   const stats = CLASS[actor.heroClass];
   // Shield wall: an enemy blow aimed at a guarded ally lands on the guardian while they stand beside them.
   const guardian = actor.enemy && target.guardedBy ? localActors(game).find(a => a.id === target.guardedBy && !a.defeated && a.hp > 0 && manhattan(a, target) <= 1) : undefined;
@@ -394,19 +447,26 @@ function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, 
   const disadvantage = target.guarding;
   const second = advantage !== disadvantage ? die(game, 20) : first;
   const roll = advantage && !disadvantage ? Math.max(first, second) : disadvantage && !advantage ? Math.min(first, second) : first;
-  const bonus = actor.keeper ? KEEPER_STRIKE.bonus : actor.enemy ? 3 : stats.bonus;
+  const profile = tactical(game) ? profileOf(game) : undefined;
+  // Later chapters' guardians answer the party's gifts: +1 to hit from the second chapter, +2 from the fourth.
+  const enemyBonus = (profile?.enemyBonus[game.options.rules] ?? 3) + (profile ? Math.ceil(game.scene / 2) : 0);
+  const bonus = actor.keeper ? KEEPER_STRIKE.bonus + enemyBonus - 3 : actor.enemy ? enemyBonus : stats.bonus + (actor.boons?.includes('aim') ? 1 : 0);
   // A Keeper whose pounce missed is exposed until its next turn.
   const ac = armorOf(target);
-  const hit = game.options.rules === 'simple' ? roll !== 1 : roll === 20 || (roll !== 1 && roll + bonus >= ac);
+  // Streamlined is gentle: a hero's blow lands unless the die shows 1 (and, before the tactics edition, every blow did).
+  const sure = game.options.rules === 'simple' && (!profile || (profile.sureHits && !actor.enemy));
+  const hit = sure ? roll !== 1 : roll === 20 || (roll !== 1 && roll + bonus >= ac);
   actor.actionUsed = true;
   if (ability) actor.abilityUses--;
   if (!hit) {
-    event(game, 'roll', `${actor.name} rolls ${roll}${game.options.rules === 'classic' ? ` + ${bonus} vs AC ${target.ac}` : ''} and misses ${target.name}.`, actor.id, roll, {targetId:target.id,action:ability?'ability':'attack',hit:false,critical:false,damage:0,bonus,ac});
-    return;
+    event(game, 'roll', `${actor.name} rolls ${roll}${!sure ? ` + ${bonus} vs AC ${ac}` : ''} and misses ${target.name}.`, actor.id, roll, {targetId:target.id,action:ability?'ability':'attack',hit:false,critical:false,damage:0,bonus,ac});
+    return undefined;
   }
-  const damageDie = actor.keeper ? KEEPER_STRIKE.die : actor.enemy ? 4 : stats.die;
-  let damage = die(game, damageDie) + (actor.keeper ? KEEPER_STRIKE.plus : actor.enemy ? 1 : 3);
+  const damageDie = actor.keeper ? KEEPER_STRIKE.die : actor.enemy ? profile?.enemyDie ?? 4 : stats.die;
+  let damage = die(game, damageDie) + (actor.keeper ? KEEPER_STRIKE.plus + (profile ? profile.enemyPlus - 1 : 0) : actor.enemy ? profile?.enemyPlus ?? 1 : 3);
   if (actor.enemy) damage += gameMasterPolicy(game.options.creation?.narrator)?.enemyDamage ?? 0;
+  if (actor.role === 'minion') damage = Math.max(1, Math.ceil(damage / 2));   // a called helper is frail
+  if (actor.enemy && profile) damage = Math.max(1, damage - fightScale(allActors(game).filter(a => !a.enemy).length).softer);
   if (roll === 20) damage += die(game, damageDie);
   if (extra.extraDie) damage += die(game, damageDie);
   const sneak = ability && actor.heroClass === 'rogue' && flanked(game, actor, target);
@@ -415,6 +475,7 @@ function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, 
   target.hp = Math.max(0, target.hp - damage);
   event(game, 'roll', `${actor.name} ${extra.verb ?? (sneak ? 'strikes from the flank at' : ability ? 'uses a special attack on' : 'hits')} ${target.name} for ${damage} damage${roll === 20 ? ' — critical hit!' : '.'} (d20: ${roll})`, actor.id, roll, {targetId:target.id,action:ability?'ability':'attack',hit:true,critical:roll===20,damage,bonus,ac});
   if (target.hp === 0) fall(game, target);
+  return target;
 }
 
 /** Health reaches zero: enemies are defeated (a Keeper with its own line), heroes go down. */
@@ -524,9 +585,10 @@ function travelPassage(game: GameState, actor: Actor, passage: Passage) {
 function addRoomGuardian(game: GameState) {
   const room = currentRoom(game), structure = game.structure;
   if (!room?.guarded || !structure || structure.clearedRooms.includes(structure.room)) return;
-  const hp = (game.options.rules === 'simple' ? 8 : 10) + game.scene * 2;
+  const profile = tactical(game) ? profileOf(game) : undefined;
+  const hp = (game.options.rules === 'simple' ? 8 : 10) + game.scene * 2 + (profile?.enemyHp ?? 0);
   const guardian = makeEnemy(`guardian-${game.scene}-${structure.room}`, ENEMIES[game.options.biome][0], {x: 14, y: 7},
-    {hp, ac: game.options.rules === 'simple' ? 10 : 12, speed: 4 + (gameMasterPolicy(game.options.creation?.narrator)?.enemySpeed ?? 0), heroClass: 'knight', color: '#9ead7e'});
+    {hp, ac: profile ? profile.enemyAc[game.options.rules] : game.options.rules === 'simple' ? 10 : 12, speed: 4 + (gameMasterPolicy(game.options.creation?.narrator)?.enemySpeed ?? 0), heroClass: 'knight', color: '#9ead7e'});
   game.actors.push(guardian);
   game.turnOrder.push(guardian.id);
   game.objective = 'Defeat the room’s guardian to use its passages.';
@@ -560,6 +622,20 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
       target.rooted = true; actor.abilityUses--; actor.actionUsed = true;
       event(game, 'action', `Roots burst from the ground and hold ${target.name} in place for a round.`, actor.id);
     } else strike(game, actor, target, action.type === 'ability');
+  } else if (action.type === 'technique') {
+    if (!tactical(game) || actor.enemy) throw new Error('That action is not supported.');
+    if (actor.techniqueUsed) throw new Error('Your technique is spent until the next chapter.');
+    if (!canUseTechnique(game, actor)) throw new Error('There is no fight to use a technique in.');
+    const kind = TECHNIQUE[actor.heroClass].target;
+    const target = kind === 'none' ? undefined : techniqueTargets(game, actor).find(a => a.id === action.targetId);
+    if (kind !== 'none' && !target) throw new Error(kind === 'ally' ? 'Choose an ally within reach.' : 'Choose a foe within reach.');
+    performTechnique(game, actor, target);
+  } else if (action.type === 'boon') {
+    if (actor.enemy || !actor.boonOffer?.includes(action.boon)) throw new Error('Choose one of the gifts on offer.');
+    applyBoon(game, actor, action.boon);
+  } else if (action.type === 'interact' && goalTarget(game, actor) !== undefined) {
+    if (actor.actionUsed) throw new Error('Your action is used.');
+    actOnGoal(game, actor, goalTarget(game, actor)!);
   } else if (action.type === 'guard') {
     if (actor.actionUsed) throw new Error('Your action is already used.');
     actor.guarding = true; actor.actionUsed = true;
@@ -568,7 +644,7 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     if (actor.actionUsed) throw new Error('Drinking a potion uses your action.');
     if (actor.potions < 1) throw new Error('You have no healing potions left.');
     if (actor.hp === actor.maxHp) throw new Error('You are already at full health.');
-    const amount = Math.min(actor.maxHp - actor.hp, die(game, 4) + die(game, 4) + 6);
+    const amount = Math.min(actor.maxHp - actor.hp, die(game, 4) + die(game, 4) + 6 + (actor.boons?.includes('tonic') ? 3 : 0));
     actor.hp += amount; actor.potions--; actor.actionUsed = true;
     event(game, 'action', `${actor.name} drinks a potion and recovers ${amount} HP.`, actor.id);
   } else if (action.type === 'passage') {
@@ -617,13 +693,16 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     } else {
       game.scene++;
       const minimum = gameMasterPolicy(game.options.creation?.narrator)?.minimumPotions ?? 2;
-      event(game, 'system', `The party takes a breather: some health restored, powers refreshed, and at least ${minimum === 1 ? 'one potion' : minimum === 3 ? 'three potions' : 'two potions'} each.`);
+      const topUp = !tactical(game) || profileOf(game).potionTopUp;
+      event(game, 'system', topUp ? `The party takes a breather: some health restored, powers refreshed, and at least ${minimum === 1 ? 'one potion' : minimum === 3 ? 'three potions' : 'two potions'} each.`
+        : 'The party takes a breather: some health restored, powers and techniques refreshed.');
       setupScene(game);
     }
   } else if (action.type === 'end') {
     nextTurn(game);
   } else throw new Error('That action is not supported.');
   evaluate(game);
+  refreshIntents(game);
 }
 
 /** Apply a human-controlled action to a copy. Invalid requests never mutate the input. */
@@ -650,6 +729,7 @@ function approach(game: GameState, actor: Actor, target: { x: number; y: number 
 
 function botTurn(game: GameState, actor: Actor, observe?:FrameObserver) {
   if (actor.keeper && keeperTurn(game, actor, observe)) return;
+  if (actor.enemy && actor.role && tactical(game)) { foeTurn(game, actor, observe); return; }
   if (!actor.enemy && isEncounterClear(game)) {
     if (currentRoom(game)) return;
     if (game.travel && game.chest.opened && game.actors.some(a => !a.enemy && !a.bot)) return;
@@ -658,6 +738,8 @@ function botTurn(game: GameState, actor: Actor, observe?:FrameObserver) {
     if (manhattan(actor, destination) <= 1) perform(game, actor, { type: game.chest.opened ? 'advance' : 'interact' });
     return;
   }
+  if (!actor.enemy) botTechnique(game, actor);
+  if (!actor.enemy && botGoal(game, actor, observe)) return;
   if (!actor.enemy && actor.abilityUses > 0 && supportTurn(game, actor, observe)) return;
   if (!actor.enemy && actor.heroClass === 'cleric' && actor.abilityUses > 0) {
     const ally = localActors(game).filter(a => !a.enemy && !a.defeated && a.hp < a.maxHp * 0.65).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
@@ -671,6 +753,7 @@ function botTurn(game: GameState, actor: Actor, observe?:FrameObserver) {
   const target = enemies.sort((a, b) => manhattan(actor, a) - manhattan(actor, b) || a.hp - b.hp)[0];
   if (!target) return;
   approach(game, actor, target, CLASS[actor.heroClass].range, observe);
+  if (!actor.enemy) botTechnique(game, actor);
   const available = getValidTargets(game, actor).sort((a, b) => a.hp - b.hp);
   if (available.length) {
     const cls = actor.heroClass;
@@ -765,6 +848,302 @@ function releaseKeeperPlan(game: GameState, actor: Actor, plan: KeeperPlan, obse
   }
 }
 
+/* Tactics edition foes (RULES.md › Foes). Each ordinary foe announces what it will do on its next turn, and keeps to
+   it unless the plan becomes impossible (its mark falls or leaves the board) or a hero's technique changes it. Planning
+   uses no dice, so replays rebuild the same intents. */
+const MEND_RANGE = 4;
+const foesOf = (game: GameState) => localActors(game).filter(a => a.enemy && a.hp > 0 && !a.defeated);
+function validIntent(game: GameState, actor: Actor, intent: Intent) {
+  if (intent.kind === 'call') return actor.abilityUses > 0;
+  const target = localActors(game).find(a => a.id === intent.targetId);
+  if (!target || target.hp <= 0 || target.defeated) return false;
+  return intent.kind === 'mend' ? target.enemy && target.hp < target.maxHp && actor.abilityUses > 0 : !target.enemy;
+}
+function planIntent(game: GameState, actor: Actor, exclude?: string): Intent | undefined {
+  const heroes = standing(game).filter(h => h.id !== exclude);
+  if (!heroes.length) return undefined;
+  if (actor.role === 'mender' && actor.abilityUses > 0) {
+    const hurt = foesOf(game).filter(a => a.hp < a.maxHp * 0.6).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp || a.id.localeCompare(b.id))[0];
+    if (hurt) return {kind: 'mend', targetId: hurt.id};
+  }
+  if (actor.role === 'caller' && actor.abilityUses > 0 && actor.intent?.kind !== 'call'
+    && foesOf(game).filter(a => a.role === 'minion').length < 2) return {kind: 'call'};
+  const near = (a: Actor, b: Actor) => manhattan(actor, a) - manhattan(actor, b) || a.hp - b.hp || a.id.localeCompare(b.id);
+  const order = actor.role === 'skirmisher' ? (a: Actor, b: Actor) => a.hp / a.maxHp - b.hp / b.maxHp || near(a, b)
+    : actor.role === 'archer' ? (a: Actor, b: Actor) => armorOf(a) - armorOf(b) || a.hp / a.maxHp - b.hp / b.maxHp || near(a, b) : near;
+  return {kind: 'strike', targetId: [...heroes].sort(order)[0].id};
+}
+/** Give every ordinary foe on the board a plan it can still carry out. */
+function refreshIntents(game: GameState) {
+  if (!tactical(game)) return;
+  for (const foe of foesOf(game)) {
+    if (!foe.role) continue;
+    if (!foe.intent || !validIntent(game, foe, foe.intent)) {
+      const intent = planIntent(game, foe);
+      if (intent) foe.intent = intent; else delete foe.intent;
+    }
+  }
+}
+
+/** Push an actor straight away from a point. Returns true if it slammed into something before going the full distance. */
+function push(game: GameState, target: Actor, from: { x: number; y: number }, squares: number) {
+  const dx = target.x - from.x, dy = target.y - from.y;
+  if (!dx && !dy) return false;
+  const step = Math.abs(dx) >= Math.abs(dy) ? {x: Math.sign(dx), y: 0} : {x: 0, y: Math.sign(dy)};
+  for (let i = 0; i < squares; i++) {
+    const x = target.x + step.x, y = target.y + step.y;
+    if (!walkable(game, x, y) || occupied(game, x, y, target.id)) return true;
+    target.x = x; target.y = y;
+  }
+  return false;
+}
+function wound(game: GameState, target: Actor, damage: number) {
+  target.hp = Math.max(0, target.hp - damage);
+  if (target.hp === 0) fall(game, target);
+}
+
+function foeTurn(game: GameState, actor: Actor, observe?: FrameObserver) {
+  const intent = actor.intent && validIntent(game, actor, actor.intent) ? actor.intent : planIntent(game, actor);
+  if (intent?.kind === 'mend') {
+    const ally = localActors(game).find(a => a.id === intent.targetId)!;
+    if (manhattan(actor, ally) > MEND_RANGE) approach(game, actor, ally, MEND_RANGE, observe);
+    if (manhattan(actor, ally) <= MEND_RANGE) {
+      const amount = Math.min(ally.maxHp - ally.hp, die(game, 6) + 2);
+      ally.hp += amount; actor.abilityUses--; actor.actionUsed = true;
+      event(game, 'action', `${actor.name} mends ${ally.id === actor.id ? 'itself' : ally.name} for ${amount} health.`, actor.id);
+    }
+  } else if (intent?.kind === 'call') {
+    const spot = neighbors(actor.x, actor.y).find(c => walkable(game, c.x, c.y) && !occupied(game, c.x, c.y));
+    if (spot) {
+      const called = 2 - actor.abilityUses, base = actor.name.replace(/ \d+$/, '');
+      const minion = makeEnemy(`${actor.id}-called-${called}`, `Called ${base}`, spot, {hp: 2 + game.scene * 2, ac: actor.ac - 2, speed: 4,
+        heroClass: 'knight', color: actor.color, role: 'minion', ...(actor.realmArt ? {realmArt: actor.realmArt} : {}), ...(actor.portrait ? {portrait: actor.portrait} : {})});
+      minion.intent = planIntent(game, minion);
+      game.actors.push(minion);
+      game.turnOrder.splice(game.turnOrder.indexOf(actor.id) + 1, 0, minion.id);
+      actor.abilityUses--; actor.actionUsed = true;
+      event(game, 'action', `${actor.name} calls a helper into the fight.`, actor.id);
+      observe?.(structuredClone(game));
+    }
+  }
+  if (!actor.actionUsed) {
+    const marked = intent?.kind === 'strike' ? localActors(game).find(a => a.id === intent.targetId) : undefined;
+    const target = marked ?? standing(game).sort((a, b) => manhattan(actor, a) - manhattan(actor, b) || a.hp - b.hp)[0];
+    if (target) {
+      approach(game, actor, target, CLASS[actor.heroClass].range, observe);
+      const valid = getValidTargets(game, actor);
+      const chosen = valid.find(a => a.id === target.id) ?? valid.sort((a, b) => a.hp - b.hp)[0];
+      if (chosen) {
+        const struck = strike(game, actor, chosen, false);
+        if (struck && actor.role === 'brute' && struck.hp > 0 && !push(game, struck, actor, 1)) {
+          event(game, 'action', `${actor.name} knocks ${struck.name} back a square.`, struck.id);
+          observe?.(structuredClone(game));
+        }
+        if (actor.role === 'skirmisher') {
+          const away = search(game, actor, 2).positions.sort((a, b) => manhattan(b, chosen) - manhattan(a, chosen) || manhattan(actor, a) - manhattan(actor, b))[0];
+          if (away && (away.x !== actor.x || away.y !== actor.y)) {
+            observe?.(structuredClone(game));
+            actor.x = away.x; actor.y = away.y;
+            event(game, 'action', `${actor.name} darts away.`, actor.id);
+          }
+        }
+      } else if (!actor.actionUsed) perform(game, actor, { type: 'guard' });
+    }
+  }
+  const next = planIntent(game, actor);
+  if (next) actor.intent = next; else delete actor.intent;
+}
+
+/* Tactics edition chapter goals (RULES.md › Chapter goals). A middle chapter's board carries one goal, chosen by seed:
+   rifts that spill helpers until sealed, a lantern stone to hold, or a captive to free in time. */
+function freeCellNear(game: GameState, p: Cell, taken: Cell[] = []): Cell | undefined {
+  const blocked = (c: Cell) => taken.some(t => t.x === c.x && t.y === c.y) || (c.x === game.chest.x && c.y === game.chest.y) || (c.x === game.exit.x && c.y === game.exit.y);
+  return game.tiles.filter(t => walkable(game, t.x, t.y) && !occupied(game, t.x, t.y) && !blocked(t) && !isRefuge(game, t.x, t.y))
+    .sort((a, b) => manhattan(a, p) - manhattan(b, p) || a.y - b.y || a.x - b.x).map(t => ({x: t.x, y: t.y}))[0];
+}
+function placeGoal(game: GameState) {
+  const kind = GOAL_KINDS[hash(`${game.options.seed}|goal|${game.scene}`) % GOAL_KINDS.length];
+  const wanted = kind === 'rifts' ? [{x: 15, y: 3}, {x: 15, y: 11}] : kind === 'hold' ? [{x: 12, y: game.chest.y}] : [{x: 13, y: game.chest.y + 2}];
+  const at: Cell[] = [];
+  for (const p of wanted) { const c = freeCellNear(game, p, at); if (c) at.push(c); }
+  if (!at.length) return;
+  game.goal = {kind, at, progress: 0, need: kind === 'hold' ? 3 : kind === 'rescue' ? 5 : at.length, done: false, ...(kind === 'rifts' ? {sealed: at.map(() => false), spawned: 0} : {})};
+  game.objective = GOAL_TEXT[kind].objective;
+}
+const goalLive = (game: GameState) => !!game.goal && !game.goal.done && !game.goal.failed && !currentRoom(game);
+
+/** The goal cell a hero stands beside and can act on (a rift to seal, the captive to free), by index. */
+function goalTarget(game: GameState, actor: Actor): number | undefined {
+  const goal = game.goal;
+  if (!goalLive(game) || actor.enemy || actor.hp <= 0 || isEncounterClear(game) || goal!.kind === 'hold') return undefined;
+  const i = goal!.at.findIndex((c, i) => manhattan(actor, c) <= 1 && !goal!.sealed?.[i]);
+  return i < 0 ? undefined : i;
+}
+function rewardLight(game: GameState) {
+  if ((game.lantern ?? 0) >= 90) return '';
+  game.lantern = (game.lantern ?? 0) + 1;
+  return ` The lantern gains a light (${game.lantern}).`;
+}
+function actOnGoal(game: GameState, actor: Actor, index: number) {
+  const goal = game.goal!;
+  actor.actionUsed = true;
+  if (goal.kind === 'rifts') {
+    goal.sealed![index] = true; goal.progress++;
+    goal.done = goal.sealed!.every(Boolean);
+    event(game, 'action', goal.done ? `${actor.name} seals the last rift.${rewardLight(game)}` : `${actor.name} seals a rift. ${goal.need - goal.progress} left open.`, actor.id);
+  } else {
+    goal.done = true;
+    for (const hero of game.actors.filter(a => !a.enemy)) hero.potions = Math.min(3, hero.potions + 1);
+    event(game, 'story', `${actor.name} frees the captive, who presses a potion into every hand before slipping away.${rewardLight(game)}`, actor.id);
+  }
+  if (goal.done) game.objective = 'Defeat the guardians, collect the lantern shard, then reach the gateway.';
+}
+/** At each new round: rifts spill helpers, the stone counts a round held, the captive's time runs down. */
+function goalRound(game: GameState) {
+  const goal = game.goal;
+  if (!goalLive(game) || isEncounterClear(game)) return;
+  if (goal!.kind === 'hold') {
+    const stone = goal!.at[0], holder = standing(game).find(h => h.x === stone.x && h.y === stone.y);
+    if (!holder) return;
+    goal!.progress++;
+    if (goal!.progress < goal!.need) { event(game, 'action', `${holder.name} holds the lantern stone: ${goal!.progress} of ${goal!.need} rounds.`, holder.id); return; }
+    goal!.done = true;
+    event(game, 'story', `The lantern stone blazes under ${holder.name}. Its light scorches every guardian for 6.`, holder.id);
+    for (const foe of foesOf(game)) wound(game, foe, 6);
+    evaluate(game);
+  } else if (goal!.kind === 'rescue') {
+    goal!.progress++;
+    if (goal!.progress >= goal!.need) {
+      goal!.failed = true;
+      game.objective = 'Defeat the guardians, collect the lantern shard, then reach the gateway.';
+      event(game, 'story', 'The captive is dragged away into the dark. They could not be freed in time.');
+    } else if (goal!.progress === goal!.need - 1) event(game, 'story', 'The captive cries out: there is one round left to free them.');
+  } else {
+    goal!.at.forEach((rift, i) => {
+      if (goal!.sealed![i] || foesOf(game).length >= 8) return;
+      const spot = neighbors(rift.x, rift.y).find(c => walkable(game, c.x, c.y) && !occupied(game, c.x, c.y));
+      if (!spot) return;
+      const helper = makeEnemy(`rift-${game.scene}-${goal!.spawned}`, 'Rift-spawn', spot, {hp: 2 + game.scene * 2, ac: profileOf(game).enemyAc[game.options.rules] - 2, speed: 4, heroClass: 'knight', color: '#ab769d', role: 'minion'});
+      goal!.spawned = (goal!.spawned ?? 0) + 1;
+      helper.intent = planIntent(game, helper);
+      game.actors.push(helper); game.turnOrder.push(helper.id);
+      event(game, 'action', 'A rift spills a Rift-spawn into the fight.', helper.id);
+    });
+  }
+}
+/** Scripted heroes pursue the goal: the nearest companion to an open rift, the captive or the stone goes to it. */
+function botGoal(game: GameState, actor: Actor, observe?: FrameObserver): boolean {
+  const goal = game.goal;
+  if (!goalLive(game) || isEncounterClear(game) || !actor.bot) return false;
+  const open = goal!.at.filter((_, i) => !goal!.sealed?.[i]);
+  const cell = open.sort((a, b) => manhattan(actor, a) - manhattan(actor, b))[0];
+  if (!cell) return false;
+  const closest = standing(game).filter(h => h.bot).sort((a, b) => manhattan(a, cell) - manhattan(b, cell) || a.id.localeCompare(b.id))[0];
+  if (closest?.id !== actor.id) return false;
+  if (goal!.kind === 'hold') {
+    if (actor.x !== cell.x || actor.y !== cell.y) approach(game, actor, cell, 0, observe);
+    if (actor.x === cell.x && actor.y === cell.y) actor.movement = 0;   // stay on the stone this turn
+    return false;
+  }
+  if (manhattan(actor, cell) > 1) approach(game, actor, cell, 1, observe);
+  const index = goalTarget(game, actor);
+  if (index === undefined || actor.actionUsed) return false;
+  actOnGoal(game, actor, index);
+  return true;
+}
+
+/** Between chapters each hero is offered three gifts; companions take theirs at once. */
+function offerBoons(game: GameState, actor: Actor) {
+  const pool = BOON_IDS.filter(b => b !== 'light' || (game.lantern ?? 0) < 90);
+  const offer = [...pool].sort((a, b) => hash(`${game.options.seed}|boon|${game.scene}|${actor.id}|${a}`) - hash(`${game.options.seed}|boon|${game.scene}|${actor.id}|${b}`)).slice(0, 3);
+  if (actor.bot) applyBoon(game, actor, offer.find(b => b !== 'light') ?? offer[0], true);
+  else actor.boonOffer = offer;
+}
+function applyBoon(game: GameState, actor: Actor, boon: BoonId, quiet = false) {
+  delete actor.boonOffer;
+  actor.boons = [...(actor.boons ?? []), boon];
+  if (boon === 'vigor') { actor.maxHp += 4; actor.hp = Math.min(actor.maxHp, Math.max(0, actor.hp) + 4); }
+  else if (boon === 'bulwark') actor.ac += 1;
+  else if (boon === 'stride') { actor.speed += 1; actor.movement += 1; }
+  else if (boon === 'tonic') actor.potions = Math.min(3, actor.potions + 1);
+  else if (boon === 'focus') actor.abilityUses += 1;
+  else if (boon === 'light') game.lantern = (game.lantern ?? 0) + 1;
+  if (!quiet) event(game, 'action', `${actor.name} takes the lantern's gift: ${BOON[boon].name}.`, actor.id);
+}
+
+/** Foes or allies a hero's technique can be aimed at. Untargeted techniques have none. */
+export function techniqueTargets(game: GameState, actor: Actor): Actor[] {
+  const t = TECHNIQUE[actor.heroClass];
+  if (t.target === 'enemy') return foesOf(game).filter(a => manhattan(actor, a) <= t.range && (t.range === 1 || hasLineOfSight(game, actor, a)));
+  if (t.target === 'ally') return localActors(game).filter(a => !a.enemy && !a.defeated && manhattan(actor, a) <= t.range);
+  return [];
+}
+export function canUseTechnique(game: GameState, actor: Actor) {
+  return tactical(game) && !actor.enemy && !actor.techniqueUsed && actor.hp > 0 && !isEncounterClear(game);
+}
+
+function performTechnique(game: GameState, actor: Actor, target?: Actor) {
+  const t = TECHNIQUE[actor.heroClass], name = actor.name;
+  actor.techniqueUsed = true;
+  if (actor.heroClass === 'knight' && target) {
+    const slammed = push(game, target, actor, 2), damage = slammed ? die(game, 6) : 0;
+    event(game, 'action', `${name} shoves ${target.name} back${slammed ? ` into the way for ${damage} damage` : ''}.`, actor.id);
+    if (damage) wound(game, target, damage);
+  } else if (actor.heroClass === 'ranger' && target) {
+    const damage = die(game, 4);
+    target.rooted = true;
+    event(game, 'action', `${name}'s pinning shot hits ${target.name} for ${damage} damage and pins it in place.`, actor.id);
+    wound(game, target, damage);
+  } else if (actor.heroClass === 'mage') {
+    const caught = foesOf(game).filter(a => manhattan(actor, a) <= t.range).sort((a, b) => manhattan(actor, b) - manhattan(actor, a));
+    event(game, 'action', caught.length ? `${name} repels ${caught.map(a => a.name).join(', ')}.` : `${name}'s repel finds no one close.`, actor.id);
+    for (const foe of caught) { push(game, foe, actor, 2); wound(game, foe, 2); }
+  } else if (actor.heroClass === 'cleric' && target) {
+    const amount = Math.min(target.maxHp - Math.max(0, target.hp), die(game, 4) + 2);
+    target.hp = Math.max(0, target.hp) + amount; target.deathSuccesses = 0; target.deathFailures = 0;
+    for (const foe of foesOf(game)) if (foe.intent?.targetId === target.id && foe.intent.kind === 'strike') {
+      const intent = planIntent(game, foe, target.id);
+      if (intent) foe.intent = intent; else delete foe.intent;
+    }
+    event(game, 'action', `${name} wraps ${target.id === actor.id ? 'themself' : target.name} in sanctuary: ${amount} health, and the foes look elsewhere.`, actor.id);
+  } else if (actor.heroClass === 'guardian') {
+    actor.guarding = true;
+    const taunted = foesOf(game).filter(a => !a.keeper && a.role && manhattan(actor, a) <= t.range);
+    for (const foe of taunted) foe.intent = {kind: 'strike', targetId: actor.id};
+    event(game, 'action', taunted.length ? `${name} taunts ${taunted.map(a => a.name).join(', ')}. They turn on ${name}, who raises a guard.` : `${name} raises a guard and roars a challenge.`, actor.id);
+  } else if (actor.heroClass === 'rogue' && target) {
+    target.exposed = true;
+    event(game, 'action', `${name} feints. ${target.name} is exposed until its next turn.`, actor.id);
+  } else if (actor.heroClass === 'bard') {
+    const party = localActors(game).filter(a => !a.enemy && !a.defeated && manhattan(actor, a) <= t.range);
+    for (const ally of party) { const amount = Math.min(ally.maxHp - Math.max(0, ally.hp), die(game, 4) + 1); ally.hp = Math.max(0, ally.hp) + amount; }
+    event(game, 'action', `${name} rallies ${party.length > 1 ? 'the party' : 'themself'}: everyone close regains a little health.`, actor.id);
+  } else if (actor.heroClass === 'druid') {
+    const caught = foesOf(game).filter(a => manhattan(actor, a) <= t.range);
+    for (const foe of caught) foe.rooted = true;
+    event(game, 'action', caught.length ? `Brambles burst around ${name}, rooting ${caught.map(a => a.name).join(', ')}.` : `Brambles burst around ${name}, but no foe is close.`, actor.id);
+  }
+}
+
+/** Scripted heroes use their technique when it clearly helps. Returns nothing; the turn continues. */
+function botTechnique(game: GameState, actor: Actor) {
+  if (!canUseTechnique(game, actor)) return;
+  const foes = foesOf(game), heroes = standing(game), cls = actor.heroClass;
+  const marks = (h: Actor) => foes.filter(f => f.intent?.kind === 'strike' && f.intent.targetId === h.id).length;
+  const near = (r: number) => foes.filter(f => manhattan(actor, f) <= r);
+  const targets = techniqueTargets(game, actor);
+  let target: Actor | undefined, go = false;
+  if (cls === 'guardian') go = actor.hp > actor.maxHp * 0.5 && near(5).filter(f => f.role && f.intent?.targetId !== actor.id).length >= 2;
+  else if (cls === 'cleric') { target = targets.filter(a => a.hp < a.maxHp * 0.5 && marks(a) > 0).sort((a, b) => a.hp - b.hp)[0]; go = !!target; }
+  else if (cls === 'bard') go = heroes.filter(h => manhattan(actor, h) <= 4 && h.hp < h.maxHp * 0.7).length >= 2;
+  else if (cls === 'druid') go = near(2).length >= 2;
+  else if (cls === 'mage') go = near(1).length >= 1;
+  else if (cls === 'knight') { target = targets.find(f => f.intent?.kind === 'strike' && f.intent.targetId !== actor.id); go = !!target; }
+  else if (cls === 'ranger') { target = targets.find(f => { const mark = heroes.find(h => h.id === f.intent?.targetId); return !!mark && mark.hp < mark.maxHp * 0.5; }); go = !!target; }
+  else if (cls === 'rogue') { target = targets.sort((a, b) => a.hp - b.hp)[0]; go = !!target && !actor.actionUsed; }
+  if (go) performTechnique(game, actor, target);
+}
+
 /** Scripted use of the guardian, bard and druid abilities. Returns true when the turn's action was spent. */
 function supportTurn(game: GameState, actor: Actor, observe?: FrameObserver): boolean {
   const cls = actor.heroClass, enemies = localActors(game).filter(a => a.enemy && a.hp > 0 && !a.defeated);
@@ -797,6 +1176,7 @@ export function runBots(game: GameState, observe?:FrameObserver): GameState {
     const turnOrderBefore = copy.turnOrder;
     if (actor.hp > 0 && !actor.defeated) botTurn(copy, actor, observe);
     evaluate(copy);
+    refreshIntents(copy);
     observe?.(structuredClone(copy));
     if (copy.status !== 'playing') break;
     // Advancing has already selected the new scene's first actor.

@@ -7,7 +7,7 @@ import {collectBoardFeedback} from './board-feedback.ts';
 import {upcomingTurns} from './turn-order.ts';
 
 function fixture(){
- const game=createGame([{id:'you',name:'Tester',heroClass:'ranger',color:'#abc',bot:false}],{...DEFAULT_OPTIONS,companions:1});
+ const game=createGame([{id:'you',name:'Tester',heroClass:'ranger',color:'#abc',bot:false},{id:'pal',name:'Pal',heroClass:'knight',color:'#cba',bot:true}],{...DEFAULT_OPTIONS,companions:1});
  game.events=[];game.eventSequence=0;
  return game;
 }

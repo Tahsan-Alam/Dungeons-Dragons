@@ -1,10 +1,10 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {ADVENTURE_CHAPTERS,DEFAULT_OPTIONS} from '../../game/types';
-import type {GameOptions,HeroClass} from '../../game/types';
+import type {Difficulty,GameOptions,HeroClass} from '../../game/types';
 import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME,TALES,type HeroPreset,type Role} from '../../game/presets';
 import {settingLine} from '../../game/lore';
-import {lastPlannedChapter,narratorTone,parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint} from '../../game/creation';
+import {fitStoryToLength,lastPlannedChapter,narratorTone,parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint} from '../../game/creation';
 import {DEFAULT_GAME_MASTER_PERSONALITY,isGameMasterPersonality,GAME_MASTER_PERSONALITIES,gameMasterProfile,normalizeGameMasterName,type GameMasterPersonality} from '../../game/game-master';
 import {useAIPreference} from './ai-preferences';
 import {RealmButton,RealmTools,QuestSteps,Portrait,Diamond,CheckBadge} from './RealmKit';
@@ -22,13 +22,20 @@ import {playSound} from './sound/engine';
 import './quest-setup.css';
 
 type Props={mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;onAISettings?:()=>void};
-type Saved={v:2;step:number;gameMasterName:string;personality:GameMasterPersonality;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';seed:string;companions:number};
+type Saved={v:2;step:number;gameMasterName:string;personality:GameMasterPersonality;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';difficulty:Difficulty;seed:string;companions:number};
 const ROLES:('All'|Role)[]=['All','Tank','Damage','Support','Control'];
 const LENGTHS=[['short','Short','1 chapter · about 30 minutes'],['standard','Standard','3 chapters · about 90 minutes'],['long','Long','5 chapters · an evening or two']] as const;
-const RULES=[['simple','Streamlined','Hits are reliable and recovery is forgiving.'],['classic','Classic','Adds initiative, armour checks and death saves.']] as const;
+const RULES=[['simple','Streamlined','Fewer rules: a downed hero waits for help, and guarding halves damage.'],['classic','Classic','Adds tougher armour and death saves for downed heroes.']] as const;
+const DIFFICULTY_CHOICES=[['story','Story','Gentle fights. Your blows land, and the lantern always revives the fallen.'],['adventurer','Adventurer','Foes hit back and outnumber you. Lantern light is limited.'],['heroic','Heroic','Tougher, more numerous foes and little light to spare.']] as const;
+/** When the chosen length is shorter than the world, say how its places fold together. */
+function folded(story:StoryBlueprint,length:Saved['length']){
+ const planned=lastPlannedChapter(story),chapters=ADVENTURE_CHAPTERS[length];
+ if(planned<=chapters)return '';
+ return `This world has ${planned} places. ${chapters===1?'They meet in one chapter':`They fold into ${chapters} chapters`}, and every planned foe still appears.`;
+}
 const Arrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M2 1l6 6-6 6"/></svg>;
 const BackArrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M7 1L1 7l6 6"/></svg>;
-const fresh=():Saved=>({v:2,step:0,gameMasterName:'',personality:DEFAULT_GAME_MASTER_PERSONALITY,world:null,brief:'',hero:'corin',ownHero:OWN_HERO_DEFAULT,length:'standard',rules:'simple',seed:'quest-'+crypto.randomUUID().slice(0,8),companions:DEFAULT_OPTIONS.companions});
+const fresh=():Saved=>({v:2,step:0,gameMasterName:'',personality:DEFAULT_GAME_MASTER_PERSONALITY,world:null,brief:'',hero:'corin',ownHero:OWN_HERO_DEFAULT,length:'standard',rules:'simple',difficulty:'adventurer',seed:'quest-'+crypto.randomUUID().slice(0,8),companions:DEFAULT_OPTIONS.companions});
 
 function restoreDraft(raw: unknown, defaults: Saved): Saved {
  if(!raw||typeof raw!=='object')return defaults;
@@ -41,7 +48,8 @@ function restoreDraft(raw: unknown, defaults: Saved): Saved {
  const step=record.v===2&&validStep?Math.min(record.step as number,world?3:1):0;
  const length=LENGTHS.find(([value])=>value===record.length)?.[0]??defaults.length;
  const rules=RULES.find(([value])=>value===record.rules)?.[0]??defaults.rules;
- return {...defaults,step,world,length,rules,
+ const difficulty=DIFFICULTY_CHOICES.find(([value])=>value===record.difficulty)?.[0]??defaults.difficulty;
+ return {...defaults,step,world,length,rules,difficulty,
   gameMasterName:normalizeGameMasterName(record.gameMasterName)??'',
   personality:isGameMasterPersonality(record.personality)?record.personality:defaults.personality,
   brief:typeof record.brief==='string'?record.brief.slice(0,WORLD_PROMPT_LIMIT):'',
@@ -77,17 +85,18 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  // The approved world's scene (a checked painting, or curated art); the thumbnail is the same picture when painted.
  const sceneView=useWorldScene(story,story.biome,'preview'),curated=SCENE_FOR_BIOME[CURATED_SCENES[curatedSceneOf(story,story.biome)].biome];
  const art={scene:sceneView.src,thumb:sceneView.painted?sceneView.src:curated.thumb};
- const lengthChoices=LENGTHS.filter(([duration])=>ADVENTURE_CHAPTERS[duration]>=lastPlannedChapter(story));
- const length=lengthChoices.some(([duration])=>duration===s.length)?s.length:lengthChoices[0][0];
+ // Every length is offered: a shorter adventure folds the world's places and fights into fewer chapters (game/creation.ts).
+ const lengthChoices=LENGTHS;
+ const length=s.length;
  const nameValid=!s.gameMasterName.trim()||!!normalizeGameMasterName(s.gameMasterName);
  const go=(step:number)=>{setSheet(false);update({step});};
 
  function begin(){
   if(busy||!s.world||!heroReady)return;
   const narrator=gameMasterProfile(s.personality,s.gameMasterName);
-  const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,seed:s.seed.trim()||fresh().seed,duration:length,companions:s.companions,aiEnabled:savedAI,
+  const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,difficulty:s.difficulty,seed:s.seed.trim()||fresh().seed,duration:length,companions:s.companions,aiEnabled:savedAI,
    narrator:narratorTone(narrator),biome:story.biome,narratorPrompt:GAME_MASTER_PERSONALITIES[s.personality].direction,characterPrompt:hero.profile.background,
-   creation:{narrator,story,hero:hero.profile}};
+   creation:{narrator,story:fitStoryToLength(story,ADVENTURE_CHAPTERS[length]),hero:hero.profile}};
   playSound('ui-confirm');
   void onStart(hero.profile.name,hero.profile.heroClass,options,'',hero.id==='own'?undefined:hero.id);
  }
@@ -202,6 +211,8 @@ function SetOutStep({s,length,lengths,hero,story,art,thumb,update,advanced,setAd
    </div>
    <RequestedStructures structures={story.structures}/>
    {seg('Length',length,lengths,v=>update({length:v}))}
+   {folded(story,length)?<p className="qs-note qs-fold">{folded(story,length)}</p>:null}
+   {seg('Difficulty',s.difficulty,DIFFICULTY_CHOICES,v=>update({difficulty:v}))}
    {seg('Rules',s.rules,RULES,v=>update({rules:v}))}
    <button type="button" className="qs-link" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced options</button>
    {advanced?<div className="qs-advanced">

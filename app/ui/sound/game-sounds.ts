@@ -116,6 +116,13 @@ export function soundsForChange(prev:GameState|undefined,next:GameState,options:
   else if(/raises a shield wall/.test(text)){add('shield',t);t+=.5}
   else if(/song inspires/.test(text)){add('song',t);t+=.6}
   else if(/^Roots burst/.test(text)){add('roots',t);t+=.6}
+  else if(/ wraps .* in sanctuary| mends /.test(text)){add('heal',t);t+=.6}
+  else if(/ taunts /.test(text)){add('shield',t);t+=.5}
+  else if(/ rallies /.test(text)){add('song',t);t+=.6}
+  else if(/^Brambles burst/.test(text)){add('roots',t);t+=.6}
+  else if(/ shoves .* back| knocks .* back a square| repels /.test(text)){add('clash',t,{gain:.7});t+=.3}
+  else if(/pinning shot hits/.test(text)){add('hit',t,{gain:.8});add('roots',t+.15,{gain:.6});t+=.5}
+  else if(/ calls a helper/.test(text)){add('relight',t,{variation:1,gain:.7});t+=.4}
   else if(/ guards until their next turn/.test(text)){add('guard',t);t+=.4}
   else if(/ drinks a potion/.test(text)){add('uncork',t);add('drink',t+.35);t+=.8}
   else if(/ steps in front of /.test(text)){add('clash',t,{gain:.6});t+=.2}
