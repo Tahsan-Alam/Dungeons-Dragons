@@ -62,14 +62,14 @@ Games created from the tactics edition (game/tactics.ts) choose a difficulty whe
 |---|---|---|---|
 | Heroes' streamlined attacks | Hit unless the d20 shows 1 | d20 + bonus against Armor Class | d20 + bonus against Armor Class |
 | Enemy Armor Class (streamlined / classic) | 10 / 12 | 10 / 12 | 11 / 12 |
-| Enemy attack (streamlined / classic) | +3, 1d4 + 1 | +5, 1d6 + 1 | +6 / +5, 1d6 + 2 |
+| Enemy attack (streamlined / classic) | +3, 1d4 + 1 | +5, 1d6 + 2 | +6 / +5, 1d6 + 3 |
 | Guardians per hero | 0.75 | 1 | 1.1 (each a little tougher) |
 | Turn order | The party acts first | Enemies take their turns among the heroes by initiative; a hero always opens the fight | As Adventurer |
-| Lantern light (revivals at the end of a fight) | Unlimited | 3 for the adventure | 2 for the adventure |
+| Lantern light (revivals at the end of a fight) | Unlimited | 2 to start (goals and gifts add more) | 1 to start |
 | Health restored on reaching a new chapter | 35% of maximum | 25% | 20% |
 | Potions on reaching a new chapter | Topped up | Not refilled: the chest's potion is the supply | Not refilled |
 
-The Game Master's personality still shifts these: Compassionate adds recovery and Severe takes it away; Severe's guardians are faster and hit harder. Every difficulty sizes a fight to the party: a lone hero meets fewer, slighter guardians, and five or more meet tougher ones.
+The Game Master's personality still shifts these: Compassionate adds recovery and Severe takes it away; Severe's guardians are faster and hit harder. Every difficulty sizes a fight to the party: a lone hero meets fewer, slighter guardians whose blows are 2 softer (1 softer for two heroes), and five or more meet tougher ones. Above Story, later chapters' guardians answer the party's gifts with +1 to hit from the second chapter and +2 from the fourth.
 
 **Lantern light.** When a fight is won, each fallen hero is revived at half health for one light. With no light left, a fallen hero gets back up with 1 health. The table shows the light that remains beside the shards.
 
@@ -105,6 +105,20 @@ These rules belong to the tactics edition too, at every difficulty.
 | Druid | **Bramble burst**: every foe within 2 squares cannot move on its next turn. |
 
 Companions use their techniques when they clearly help: a guardian taunts foes marking others, a cleric shelters a wounded, marked ally, and so on.
+
+## Chapter goals
+
+In the tactics edition every middle chapter (not the first, and not the last, which belongs to its Keeper) has a goal, chosen by seed and marked on the ground. The objective bar shows how it stands.
+
+- **Seal the rifts.** Two violet rifts each spill a frail Rift-spawn into the fight at the start of every round (while fewer than eight foes stand). A hero beside a rift seals it with **Seal rift**, which uses the action. Sealing both adds a lantern light.
+- **Hold the lantern stone.** Each round that starts with a hero standing on the golden stone counts. After three, the stone blazes and every guardian takes 6 damage.
+- **Free the captive.** A hero beside the captive frees them with **Free captive** (uses the action) before the end of round 5: every hero gets a potion (up to three) and the lantern gains a light. Otherwise the captive is dragged away.
+
+Once every guardian is defeated the goal ends, done or not, and the chapter carries on as usual: open the chest, then the gateway. Companions go for the goal: the nearest companion seals, frees or holds.
+
+## Gifts
+
+From the second chapter on, each hero is offered three gifts on reaching a new chapter and chooses one; it is free and lasts the adventure. Companions choose at once. **Vigor** (+4 maximum health), **True aim** (+1 to attack rolls), **Bulwark** (+1 Armor Class), **Long stride** (+1 movement), **Tonic** (a potion now; potions heal 3 more), **Focus** (one more class-power use now and each later chapter) and **Kindled light** (one more lantern light; not offered on Story, where light is unlimited).
 
 ## Streamlined mode
 

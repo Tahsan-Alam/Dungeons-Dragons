@@ -17,6 +17,7 @@ import {ActorSprite,spriteTop} from './ActorArt';
 import {keeperYields} from './actor-art';
 import {KeeperMarks} from './KeeperMarks';
 import {IntentMarks,markedBy} from './IntentMarks';
+import {GoalMarks} from './GoalMarks';
 import {TacticalChest,TacticalGateway,TacticalTerrain,TacticalToken} from './TacticalArt';
 import {nightLighting,nightRim} from './night-light';
 import {healthLevel} from './readability';
@@ -221,6 +222,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  <g className={`board-camera ${smoothCamera&&!dragging&&!reducedMotion?'camera-smooth':''}`} style={{transitionDuration:`${cameraDuration}ms`,transform:`translate(${w/2+pan.x}px, ${h/2+pan.y}px) scale(${zoom}) translate(${-w/2}px, ${-h/2}px)`}}>
  <BoardTerrain game={game} grid={grid} projection={projection}/>
  <g className="board-ground-overlay" transform={projection.groundTransform||undefined}>
+ <GoalMarks game={game}/>
  <KeeperMarks game={game}/>
  <IntentMarks game={game} selectedId={selectedId}/>
  {reachable.map(t=><rect key={`reach${t.x},${t.y}`} x={t.x*50+3} y={t.y*50+3} width="44" height="44" rx="9" fill={P.reachable} fillOpacity={viewMode==='2d'?.12:.15} stroke={P.reachable} strokeOpacity={viewMode==='2d'?.32:.4} strokeDasharray={viewMode==='2d'?'2 5':'3 4'} strokeLinecap="round"/>)}

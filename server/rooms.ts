@@ -1,9 +1,9 @@
-import {DIFFICULTIES} from '../game/tactics.ts';
+import {BOON_IDS,DIFFICULTIES} from '../game/tactics.ts';
 import {NARRATION_LIMIT} from '../game/campaign.ts';
 import { ADVENTURE_CHAPTERS, DEFAULT_OPTIONS, HERO_COLORS } from '../game/types.ts';
 import {gameMasterStoryProfile} from '../game/game-master.ts';
 import {lastPlannedChapter,parseBlueprint} from '../game/creation.ts';
-import type { GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session } from '../game/types.ts';
+import type { BoonId, GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session } from '../game/types.ts';
 import { HERO_CLASSES } from '../game/types.ts';
 import { HEROES } from '../game/presets.ts';
 import type { RoomPreview } from '../game/types.ts';
@@ -90,6 +90,10 @@ function validateAction(input: unknown): GameAction {
   if (a.type === 'attack' || a.type === 'ability') {
     if (typeof a.targetId !== 'string' || a.targetId.length > 100) return reject('Choose a valid target.');
     return {type:a.type,targetId:a.targetId};
+  }
+  if (a.type === 'boon') {
+    if (typeof a.boon !== 'string' || !(BOON_IDS as readonly string[]).includes(a.boon)) return reject('Choose one of the gifts on offer.');
+    return {type:'boon',boon:a.boon as BoonId};
   }
   if (a.type === 'technique') {
     if (a.targetId === undefined) return {type:'technique'};

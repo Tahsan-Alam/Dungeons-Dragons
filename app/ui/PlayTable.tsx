@@ -3,7 +3,12 @@ import {useEffect,useEffectEvent,useMemo,useRef,useState} from 'react';
 import type {Actor,GameAction,GameState,RoomView,Session} from '../../game/types';
 import {CLASS_INFO,NO_ROLL_ABILITY,SUPPORT_ABILITY} from '../../game/types';
 import {CLASS,canUsePassage,canUseTechnique,encounterCleared,getReachable,getQuestAction,getValidTargets,techniqueTargets} from '../../game/engine';
-import {FOE_ROLE,TECHNIQUE,profileOf} from '../../game/tactics';
+import {BOON,FOE_ROLE,TECHNIQUE,profileOf} from '../../game/tactics';
+import {goalStatus} from './GoalMarks';
+import type {BoonId} from '../../game/types';
+/** A player unseen for 45 seconds may be skipped by the host. (Read at render: the table re-renders on every poll.) */
+const awayLong=(lastSeen:number)=>Date.now()-lastSeen>45000;
+const BOON_ICON:Record<BoonId,string>={vigor:'heart',aim:'sword',bulwark:'shield',stride:'move',tonic:'potion',focus:'spark',light:'lantern'};
 import {intentWords} from './IntentMarks';
 import {actorBoardName,allActors,playerBoard} from '../../game/travel';
 import {boardKey,boardName,currentRoom,passagesFor,PREVIOUS_CHAPTER} from '../../game/structure-board';
@@ -104,6 +109,9 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
  const technique=game.tactics&&mine?TECHNIQUE[mine.heroClass]:null,techniqueReady=!!technique&&myTurn&&!locked&&!!actor&&canUseTechnique(game,actor);
  const techniqueTip=technique?`${technique.name}: ${technique.text} Once per chapter; it does not use your action.${mine?.techniqueUsed?' Used for this chapter.':!myTurn?' Wait for your turn.':actor&&!canUseTechnique(game,actor)?' Only during a fight.':''}`:'';
  function startTechnique(){if(!technique||!techniqueReady)return;if(technique.target==='none'){setTool('move');act({type:'technique'})}else setTool(tool==='technique'?'move':'technique')}
+ // Gifts between chapters (tactics edition): offered on the hero's first turn of a chapter; free to take.
+ const offer=myTurn&&!watching?mine?.boonOffer:undefined,[giftLater,setGiftLater]=useState<number|null>(null);
+ const showGift=!!offer?.length&&giftLater!==game.scene&&!sceneOpen;   // after the chapter's opening scene, not beneath it
  const shortcut=(action:ControlAction)=>bindingLabel(preferences.bindings[action][0]||preferences.bindings[action][1]);
  function actionTip(action:'move'|'attack'|'ability'|'guard'|'potion'|'end'){
   const descriptions={move:'Choose a reachable tile, or use your movement keys.',attack:'Choose an enemy within range, then attack from its card.',ability:mine?`${CLASS_INFO[mine.heroClass].ability}. ${mine.abilityUses} uses left.`:'Use your class power.',guard:'Defend yourself until your next turn.',potion:'Drink a potion to restore health.',end:'Finish your turn and let the next character act.'};
@@ -147,7 +155,7 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
  const caption=currentNarration(game),host=!room||room.hostId===session?.playerId;
  const turnRole=(a:Actor)=>a.enemy?'Enemy':a.id===mine?.id?'You':a.bot?'Companion':'Player';
  const turnWhen=(index:number)=>index===0?'acting now':index===1?'up next':`in ${index} turns`;
- const currentPlayer=room?.players.find(p=>p.id===actor?.playerId);const canSkip=!!room&&room.hostId===session?.playerId&&!!currentPlayer&&!currentPlayer.bot&&Date.now()-currentPlayer.lastSeen>45000;
+ const currentPlayer=room?.players.find(p=>p.id===actor?.playerId);const canSkip=!!room&&room.hostId===session?.playerId&&!!currentPlayer&&!currentPlayer.bot&&awayLong(currentPlayer.lastSeen);
  const hint=busy?'Saving your action…':moving?'Moving…':turnGuidance(game,actor,myTurn,tool);
  const goal=storyGoal(game),fresh=journal===null&&(entries.find(e=>e.narration||e.event?.kind==='story')?.at??0)>seen;
  const ownResult=ownRoll?findAttackRollResult(game,ownRoll.request):undefined;
@@ -165,7 +173,7 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
 
   <header className="ph-top ph-ui">
    <div className="ph-title"><span className="realm-eyebrow">Chapter {ROMAN[game.scene]??game.scene+1} of {ROMAN[goal-1]??goal} · Round {game.round} · {game.options.rules==='simple'?'Streamlined':'Classic'}</span><h1>{boardName(game)}</h1></div>
-   <p className="ph-objective"><Icon name="flag" size={15}/><span><strong>Objective</strong> · {game.objective}</span>{route?<button type="button" className="ph-shards" aria-haspopup="dialog" aria-label={`The road: ${game.relics} of ${goal} lantern shards`} data-tooltip={`${game.relics} of ${goal} lantern shards · see the road`} onClick={openRoad}>{Array.from({length:goal},(_,i)=><i key={i} className={i<game.relics?'on':''}/>)}</button>:<span className="ph-shards" aria-label={`${game.relics} of ${goal} lantern shards`}>{Array.from({length:goal},(_,i)=><i key={i} className={i<game.relics?'on':''}/>)}</span>}{light!==null?<span className={`ph-light${light===0?' out':''}`} role="img" aria-label={`Lantern light: ${light} ${light===1?'revival':'revivals'} left`} data-tooltip={light?`Lantern light: ${light} left. Each revives a fallen hero when a fight is won.`:'The lantern is out of light: a fallen hero gets back up with 1 health.'}><Icon name="lantern" size={15}/>{light}</span>:null}</p>
+   <p className="ph-objective"><Icon name="flag" size={15}/><span><strong>Objective</strong> · {game.objective}</span>{route?<button type="button" className="ph-shards" aria-haspopup="dialog" aria-label={`The road: ${game.relics} of ${goal} lantern shards`} data-tooltip={`${game.relics} of ${goal} lantern shards · see the road`} onClick={openRoad}>{Array.from({length:goal},(_,i)=><i key={i} className={i<game.relics?'on':''}/>)}</button>:<span className="ph-shards" aria-label={`${game.relics} of ${goal} lantern shards`}>{Array.from({length:goal},(_,i)=><i key={i} className={i<game.relics?'on':''}/>)}</span>}{goalStatus(game)?<span className={`ph-goal ${game.goal?.kind??''}${game.goal?.done?' done':game.goal?.failed?' lost':''}`}>{goalStatus(game)}</span>:null}{light!==null?<span className={`ph-light${light===0?' out':''}`} role="img" aria-label={`Lantern light: ${light} ${light===1?'revival':'revivals'} left`} data-tooltip={light?`Lantern light: ${light} left. Each revives a fallen hero when a fight is won.`:'The lantern is out of light: a fallen hero gets back up with 1 health.'}><Icon name="lantern" size={15}/>{light}</span>:null}</p>
    <div className="ph-tools" role="group" aria-label="The road, journal, sound, guide, settings and leave">
     <button type="button" className="ph-tool phone-only" aria-label="Party and foes" data-tooltip="Party and foes" aria-expanded={sideOpen} onClick={()=>setSideOpen(!sideOpen)}><Icon name="people" size={17}/></button>
     {route?<button type="button" className="ph-tool wide ph-road" aria-haspopup="dialog" data-tooltip="The road so far, on the map of the Lantern Marches" onClick={openRoad}><Icon name="road" size={16}/>The road</button>:null}
@@ -218,7 +226,8 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
     {technique?<button type="button" className={`ph-action technique ${tool==='technique'?'chosen':''}`} disabled={!techniqueReady} onClick={startTechnique} aria-pressed={technique.target==='none'?undefined:tool==='technique'} data-tooltip={techniqueTip}><kbd>{shortcut('technique')}</kbd><small>{mine?.techniqueUsed?'used':'free'}</small><Icon name="technique"/><span>{technique.name}</span></button>:null}
     <button type="button" className="ph-action" disabled={!myTurn||locked||actor?.actionUsed} data-tooltip={actionTip('guard')} onClick={()=>act({type:'guard'})}><kbd>{shortcut('guard')}</kbd><Icon name="shield"/><span>Guard</span></button>
     <button type="button" className="ph-action" disabled={!myTurn||locked||actor?.actionUsed||!actor?.potions||actor.hp>=actor.maxHp} data-tooltip={actionTip('potion')} onClick={()=>act({type:'potion'})}><kbd>{shortcut('potion')}</kbd><small>×{mine?.potions??0}</small><Icon name="potion"/><span>Potion</span></button>
-    {quest?<button type="button" className="ph-action quest" disabled={!myTurn||locked||!quest.available} aria-describedby="turn-guidance" onClick={()=>act({type:quest.type})}><Icon name={game.chest.opened?'flag':'chest'}/><span>{quest.label}</span></button>:null}
+    {offer?.length&&!showGift?<button type="button" className="ph-action quest gift" onClick={()=>setGiftLater(null)} data-tooltip="Choose your gift for this chapter"><Icon name="lantern"/><span>Choose gift</span></button>:null}
+    {quest?<button type="button" className="ph-action quest" disabled={!myTurn||locked||!quest.available} aria-describedby="turn-guidance" onClick={()=>act({type:quest.type})}><Icon name={quest.label==='Seal rift'||quest.label==='Free captive'?'spark':game.chest.opened?'flag':'chest'}/><span>{quest.label}</span></button>:null}
    </div>
    <button type="button" className="ph-end" disabled={!myTurn||locked} onClick={endTurn} data-tooltip={actionTip('end')}><span>{busy?'Saving…':'End turn'}</span><kbd>{shortcut('end')}</kbd></button>
   </footer>
@@ -228,6 +237,7 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
   <div className={`game-connection ${connection==='reconnecting'?'connection-warning':''}`} aria-live="polite">{connection==='reconnecting'?'Reconnecting… Your game is saved.':null}</div>
 
   {paused?<PauseMenu title={boardName(game)||game.options.creation?.story.title||'The adventure'} onResume={()=>setPaused(false)} onSettings={onSettings} onHelp={onHelp} onAdventures={onMenu} onTitle={onTitle??onMenu}/>:null}
+  {showGift?<Modal title="A gift from the lantern" onClose={()=>setGiftLater(game.scene)}><div className="gift-choice"><p>The road behind you glows. Choose one gift to carry into {game.sceneName}. It is free and lasts the whole adventure.</p><div className="gift-options">{offer!.map(id=><button key={id} type="button" className="gift-option" onClick={()=>{setGiftLater(null);act({type:'boon',boon:id})}}><Icon name={BOON_ICON[id]} size={26}/><strong>{BOON[id].name}</strong><span>{BOON[id].text}</span></button>)}</div></div></Modal>:null}
   {confirmEnd?<Modal title="End this turn?" onClose={()=>setConfirmEnd(false)}><div className="confirm-turn"><p>You still have an action available.</p><div><button className="button paper" onClick={()=>setConfirmEnd(false)}>Keep playing</button><button className="button primary" onClick={()=>{setConfirmEnd(false);act({type:'end'})}}>End turn</button></div></div></Modal>:null}
   {noteShown&&note?<SealedNote game={game} heroName={note.hero.name} gmId={note.gm.id} gmName={note.gm.title} gmRealName={note.gm.realName} gmArt={note.gm.art} secret={note.secret} opened={noteOpened} onClose={closeNote}/>:null}
   {detail?<Modal title={detail.name} onClose={()=>setDetailId(null)} wide>{(()=>{const drawing=detail.enemy?undefined:heroDrawing(detail),preset=drawing?.preset,named=!!preset;const info=CLASS_INFO[detail.heroClass];
