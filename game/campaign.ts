@@ -17,15 +17,16 @@ export const cleanPrompt=(value:unknown,limit=400)=>typeof value==='string'?valu
 const pick=(seed:string,values:readonly string[])=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return values[(h>>>0)%values.length];};
 export function campaignFixture(options:GameOptions,players:PlayerSpec[]):Campaign {
  const motif=pick(options.seed,['a wandering lantern keeper','a missing courier','a patient mapmaker','a stranded musician']);
- const count=options.duration==='short'?1:options.duration==='long'?5:3,shards=count===3?'three':String(count);
+ const count=options.duration==='short'?1:options.duration==='long'?5:3,shards=count===1?'one lantern shard':`${count===3?'three':count===5?'five':count} lantern shards`;
  const created=options.creation;
  const narrator=gameMasterStoryProfile(created?.narrator);
  return {title:created?.story.title??pick(options.seed+'title',['The Lantern Promise','Letters by Moonlight','The Last Beacon']),
-  premise:created?.story.synopsis??`In the ${options.biome}, ${motif} needs the ${shards} lantern shards restored. ${cleanPrompt(options.storyPrompt)}`.trim(),
-  ...(created&&narrator?{resolution:loreResolution(created.story,created.hero.name,narrator.name)??`The recovered shards light the gateway of ${created.story.world}. ${created.hero.name} and the party have brought the lantern home. ${narrator.name} closes this chapter, leaving its next unwritten page to you.`.slice(0,400)}:{}),
-  facts:[`The party cooperates to recover ${shards} lantern shards.`,'Each chapter has one chest and one gateway.','Only committed game events establish outcomes.',...(created&&narrator?[...(builtInTale(created.story)?[`Setting: ${SETTING}, the roads joined at Threeway Crossing where the Waylantern stood. The waymarks carry its light along the roads.`]:[]),`World: ${created.story.world}. Timeline: ${created.story.timeline}.`,`Key locations: ${created.story.locations.join(', ')}.`,`Narrator: ${narrator.name}, ${narrator.persona}`]:[])],
+  premise:created?.story.synopsis??`In the ${options.biome}, ${motif} needs ${count===1?'its lantern shard':`the ${shards}`} restored. ${cleanPrompt(options.storyPrompt)}`.trim(),
+  ...(created&&narrator?{resolution:loreResolution(created.story,created.hero.name,narrator.name)??`${count===1?'The recovered shard lights':'The recovered shards light'} the gateway of ${created.story.world}. ${created.hero.name} and the party have brought the lantern home. ${narrator.name} closes this chapter, leaving its next unwritten page to you.`.slice(0,400)}:{}),
+  facts:[`The party cooperates to recover ${shards}.`,'Each chapter has one chest and one gateway.','Only committed game events establish outcomes.',...(created&&narrator?[...(builtInTale(created.story)?[`Setting: ${SETTING}, the roads joined at Threeway Crossing where the Waylantern stood. The waymarks carry its light along the roads.`]:[]),`World: ${created.story.world}. Timeline: ${created.story.timeline}.`,`Key locations: ${created.story.locations.join(', ')}.`,`Narrator: ${narrator.name}, ${narrator.persona}`]:[])],
   chapters:Array.from({length:count},(_,i)=>i===count-1?'Restore the lantern with the final shard.':i===0?'Find the first shard.':i===1?'Recover the second shard.':`Recover shard ${i+1}.`),
-  characters:players.map(p=>({id:p.id,name:p.bot?pick(options.seed+p.id,['Rowan','Fern','Wren','Clover','Bramble'])+' '+(players.indexOf(p)+1):p.name,heroClass:p.heroClass,color:p.color,
+  // Companions keep the names they were given at the table (a roster hero such as Talen, or a companion name).
+  characters:players.map(p=>({id:p.id,name:p.name.trim().slice(0,28)||pick(options.seed+p.id,['Rowan','Fern','Wren','Clover','Bramble'])+' '+(players.indexOf(p)+1),heroClass:p.heroClass,color:p.color,
    personality:!p.bot&&created?`${created.hero.personality.join(', ')}. ${created.hero.background}`.slice(0,160):cleanPrompt(options.characterPrompt)||pick(options.seed+p.id+'trait',['Curious and careful','Loyal and wry','Quietly courageous'])})),source:'fixture'};
 }
 

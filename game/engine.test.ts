@@ -268,3 +268,24 @@ test('scripted companions can complete adventures without deadlock across both r
   }
   assert.ok(wins >= 8, `Expected forgiving playable tuning; won ${wins}/10 runs.`);
 });
+
+test('a hero knocked out of the fight is revived on a free square when the encounter ends', () => {
+  const game = runBots(createGame([player, { ...player, id: 'p2', name: 'Rowan' }], { ...options, rules: 'classic' }));
+  const me = game.actors.find(a => a.playerId === game.actors.find(b => b.id === game.activeActorId)!.playerId)!;
+  const other = game.actors.find(a => !a.enemy && a.id !== me.id)!;
+  // The other hero failed three death saves; someone has since stepped onto their square.
+  other.hp = 0; other.defeated = true; other.deathFailures = 3; other.x = me.x; other.y = me.y;
+  clearEnemies(game);
+  const next = applyAction(game, me.playerId!, { type: 'guard' });
+  const revived = next.actors.find(a => a.id === other.id)!, standing = next.actors.find(a => a.id === me.id)!;
+  assert.ok(revived.hp > 0 && !revived.defeated);
+  assert.notDeepEqual([revived.x, revived.y], [standing.x, standing.y]);
+  const tile = next.tiles[revived.y * next.width + revived.x];
+  assert.ok(tile.kind === 'grass' || tile.kind === 'path');
+});
+
+test('companions keep the names they were given at the table', () => {
+  const game = createGame([player, { id: 'c1', name: 'Talen', heroClass: 'ranger', color: '#a3bbf0', bot: true }], options);
+  assert.equal(game.actors.find(a => a.playerId === 'c1')!.name, 'Talen');
+  assert.equal(game.story!.campaign.characters.find(c => c.id === 'c1')!.name, 'Talen');
+});

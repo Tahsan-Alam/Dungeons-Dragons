@@ -50,7 +50,8 @@ export function parseRealmChapters(value: unknown): RealmChapter[] | null {
 }
 
 const objectSchema = (properties: Record<string, unknown>) => ({type: 'object', properties, required: Object.keys(properties), additionalProperties: false});
-const text = (maxLength: number) => ({type: 'string', minLength: 1, maxLength});
+// The same bound the validator checks, as a pattern: the model is held to it, so one long name cannot discard a whole draft.
+const text = (maxLength: number) => ({type: 'string', minLength: 1, maxLength, pattern: `^[^<>\\u0000-\\u001f\\u007f]{1,${maxLength}}$`});
 export const realmChaptersSchema = {
   type: 'array', maxItems: 5, items: objectSchema({
     chapter: {type: 'integer', enum: [1, 2, 3, 4, 5]},
