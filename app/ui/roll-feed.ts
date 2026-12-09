@@ -38,7 +38,8 @@ export function collectSharedRolls(feed:RollFeed,gameId:string|null,game:GameSta
   const action=event.attack?.action==='ability'&&actor?CLASS_INFO[actor.heroClass].ability:event.attack?'Attack':'d20 roll';
   queue.push({event,actorName:actor?.name??'Character',targetName:event.attack?actors[event.attack.targetId]?.name:undefined,description:action,foe:!!actor?.enemy});
  }
- return {gameId,seen:game.eventSequence,actors,queue};
+ // Once the adventure is over, rolls still waiting from earlier turns would only hold back the ending; a roll that decided it still shows.
+ return {gameId,seen:game.eventSequence,actors,queue:game.status==='playing'?queue:queue.filter(roll=>roll.event.id>feed.seen).slice(-1)};
 }
 
 export function dismissSharedRoll(feed:RollFeed,eventId:number):RollFeed {

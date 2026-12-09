@@ -133,3 +133,21 @@ test('a delayed batch dismissal from a different table cannot erase its rolls',(
  feed=collectSharedRolls(feed,'game-b',game,'you');
  assert.equal(dismissSharedRollsThrough(feed,'game-a',event.id),feed);
 });
+
+test('when the adventure ends, only the deciding roll is still replayed before the ending',()=>{
+ const game=fixture();let feed=startRollFeed('game-a',game);
+ for(let i=0;i<5;i++)addRoll(game,game.actors[3].id,game.actors[2].id);
+ feed=collectSharedRolls(feed,'game-a',game,'you');
+ assert.equal(feed.queue.length,5);
+ const last=addRoll(game,game.actors[2].id,game.actors[3].id);game.status='victory';
+ feed=collectSharedRolls(feed,'game-a',game,'you');
+ assert.deepEqual(feed.queue.map(r=>r.event.id),[last.id]);
+});
+
+test('an adventure finished without a roll goes straight to its ending',()=>{
+ const game=fixture();let feed=startRollFeed('game-a',game);
+ for(let i=0;i<3;i++)addRoll(game,game.actors[3].id,game.actors[2].id);
+ feed=collectSharedRolls(feed,'game-a',game,'you');
+ game.events.push({id:++game.eventSequence,kind:'story',text:'The lantern is whole.'});game.status='victory';
+ assert.equal(collectSharedRolls(feed,'game-a',game,'you').queue.length,0);
+});

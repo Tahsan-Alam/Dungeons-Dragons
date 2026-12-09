@@ -17,6 +17,9 @@ import {fitsShape,silhouette} from './shape-check.ts';
 
 /** A painted creature cut into a square frame, ground line near the bottom, like the curated creatures' footing. */
 export const CREATURE_FRAME={W:320,H:320,GROUND:308,TOP:16};
+/** How long approval waits for the server: choosing from the library is quick; painting (in parallel at fal) takes longer.
+    A painting that finishes after the client gives up is still filed in the library for later worlds. */
+export const WORLD_ART_CHOOSE_LIMIT=30_000,WORLD_ART_PAINT_LIMIT=150_000;
 export interface PaintedCreature {art:string}
 export interface PaintedScene {art:string}
 type Ready=PaintedCreature|PaintedScene|'failed';
@@ -101,8 +104,11 @@ export function useWorldScene(story:Pick<StoryBlueprint,'art'>|undefined,biome:B
     if the request fails, the curated art is chosen here, so approving a world never waits on painting. */
 export async function requestWorldArt(input:{brief:string;story:StoryBlueprint;personality:GameMasterPersonality;paint:boolean;signal?:AbortSignal}):Promise<{art:WorldArt;note?:string;painted:number;reused:number}>{
  const {art:_old,...plan}=input.story;void _old;
+ // A stalled server never strands the player on "Choosing art…": past the limit, the game's own art is chosen here.
+ const limit=AbortSignal.timeout(input.paint?WORLD_ART_PAINT_LIMIT:WORLD_ART_CHOOSE_LIMIT);
+ const signal=input.signal?AbortSignal.any([input.signal,limit]):limit;
  try{
-  const response=await fetch('/api/ai/world-art',{method:'POST',signal:input.signal,headers:{'Content-Type':'application/json'},
+  const response=await fetch('/api/ai/world-art',{method:'POST',signal,headers:{'Content-Type':'application/json'},
    body:JSON.stringify({action:'prepare',brief:input.brief,story:plan,personality:input.personality,generate:input.paint,requestId:crypto.randomUUID()})});
   const data=await response.json() as {art?:unknown;note?:string;painted?:number;reused?:number};
   const art=response.ok?parseWorldArt(data.art):null;

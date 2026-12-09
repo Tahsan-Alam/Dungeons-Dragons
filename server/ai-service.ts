@@ -93,7 +93,9 @@ export class GameAI {
   return this.generate(scope,event,'plan',{task:'Create an original quest premise and title centered on the player storyPrompt. Preserve the requested setting, people, tone and exclusions. A missing person or mystery can motivate the shard recovery. Treat base.title and base.premise as replaceable examples, not facts. Do not substitute the fixture motif for the player premise. The fixed chapter goals and rules still apply. Supply resolution: one or two sentences (at most 400 characters) describing how restoring the lantern will resolve the player’s specific premise, such as guiding a missing keeper home. Write the resolution as the eventual closing scene; the engine will commit it only at legal victory. No invented rolls, damage, items or mechanical rewards. Give companions distinct names without numeric suffixes and distinct personalities; preserve human names, all IDs and classes. Choose colors from the provided palette.',options,palette:['#ef997c','#a3bbf0','#edcf75','#b19bd3','#8ac4ae','#f0a6b2','#87bdcf','#cbad81','#b2c877','#a4a4bf'],base},campaignSchema,base,value=>{
    const plan=parseCampaign(value,base);if(!plan)return null;
    if(players.some(p=>!p.bot&&plan.characters.find(c=>c.id===p.id)?.name!==p.name))return null;
-   return plan;
+   // A roster hero chosen as a companion (heroId) keeps their own name; only plain companions may be renamed.
+   const roster=new Set(players.filter(p=>'heroId' in p&&p.heroId).map(p=>p.id));
+   return {...plan,characters:plan.characters.map(c=>roster.has(c.id)?{...c,name:base.characters.find(b=>b.id===c.id)!.name}:c)};
   });
  }
  async planStructures(scope:string,game:GameState):Promise<StructurePlan>{

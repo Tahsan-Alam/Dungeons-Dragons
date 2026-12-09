@@ -89,6 +89,12 @@ test('planner validation rejects renamed human recipes while allowing generated 
  const accepted=await ai.plan('rename-companion',DEFAULT_OPTIONS,party);assert.equal(accepted.source,'openai');assert.equal(accepted.characters[0].name,'Ada');assert.equal(accepted.characters[1].name,'Clover');assert.equal(calls,2);
 });
 
+test('a roster hero chosen as a companion keeps their name when the plan renames companions',async()=>{
+ const party=[...players,{id:'talen',name:'Talen',heroClass:'ranger' as const,color:HERO_COLORS[1],bot:true,heroId:'talen'}],base=campaignFixture(DEFAULT_OPTIONS,party);
+ const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async()=>reply({title:'The Beacon',premise:'Friends recover the lantern shards.',characters:base.characters.map(c=>({...c,name:c.id==='talen'?'Briar':c.name}))}));
+ const plan=await ai.plan('roster-companion',DEFAULT_OPTIONS,party);assert.equal(plan.source,'openai');assert.equal(plan.characters.find(c=>c.id==='talen')!.name,'Talen');
+});
+
 test('accepted generated plan is cached, retains fixed facts, and oversized inputs never call',async()=>{
  const base=campaignFixture(DEFAULT_OPTIONS,players);let calls=0;
  const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async()=>{calls++;return reply({title:'The Courier',premise:'A courier seeks the lantern shards.',characters:base.characters.map(c=>({...c,personality:'Thoughtful and loyal'}))});});
@@ -252,4 +258,10 @@ test('default shared concurrency admits eight independent reservations and denie
  const results=await Promise.all(Array.from({length:9},(_,i)=>ledger.reserve('parallel-'+i,'scope',1)));
  assert.equal(results.filter(value=>value==='reserved').length,8);assert.equal(results[8],'blocked');
  await ledger.finish('parallel-0',{});assert.equal(await ledger.reserve('replacement','scope',1),'reserved');
+});
+
+test('a one-chapter adventure speaks of a single lantern shard',()=>{
+ const one=campaignFixture({...DEFAULT_OPTIONS,duration:'short'},players),three=campaignFixture(DEFAULT_OPTIONS,players);
+ assert.match(one.facts[0],/recover one lantern shard\.$/);assert.doesNotMatch(one.premise,/\b1 lantern shards\b/);
+ assert.match(three.facts[0],/recover three lantern shards\.$/);
 });

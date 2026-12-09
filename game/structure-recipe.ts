@@ -55,7 +55,8 @@ export function parseStructureRecipe(value: unknown): StructureRecipe | null {
 const objectSchema = (properties: Record<string, unknown>) => ({
   type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
 });
-const plainText = (maxLength: number) => ({type: 'string', minLength: 1, maxLength});
+// The same bound the validator checks, as a pattern: the model is held to it, so one long name cannot discard a whole draft.
+const plainText = (maxLength: number) => ({type: 'string', minLength: 1, maxLength, pattern: `^[^<>\\u0000-\\u001f\\u007f]{1,${maxLength}}$`});
 export const structureRecipeSchema = objectSchema({
   name: plainText(48),
   rooms: {type: 'array', minItems: 1, maxItems: MAX_STRUCTURE_ROOMS, items: objectSchema({

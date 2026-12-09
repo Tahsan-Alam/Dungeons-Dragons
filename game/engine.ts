@@ -12,7 +12,7 @@ import type {KeeperPlan} from './types.ts';
 import {hash, random} from './seed.ts';
 import {boardKey, boardName, CHAPTER_ENTRY, PREVIOUS_CHAPTER, chapterStructureRecipe, currentRoom, installChapterStructure, passagesFor, prepareRoom, structureArrival, visitPassage, type Passage} from './structure-board.ts';
 import {allActors, localActors, locationOf, moveToBoard, placeTravelers, snapshotBoard, switchBoard, viewBoard} from './travel.ts';
-import {cellKey as key, distance as manhattan, generateTerrain, neighbors, sealPockets, walkable} from './board-map.ts';
+import {cellKey as key, connectedCells, distance as manhattan, generateTerrain, neighbors, sealPockets, walkable} from './board-map.ts';
 
 // This module deliberately has no network, clock, browser, or model dependencies.
 // A saved state contains its random generator, so the same action is reproducible.
@@ -286,6 +286,11 @@ function evaluate(game: GameState) {
       game.objective = game.chest.opened ? 'Bring the lantern shard to the glowing gateway.' : 'The guardians are gone. Open the chest to collect a lantern shard.';
     }
     for (const ally of localActors(game).filter(a => !a.enemy && a.hp <= 0)) {
+      // A hero who was out of the fight no longer held a square; another may stand there now.
+      if (ally.defeated && occupied(game, ally.x, ally.y, ally.id)) {
+        const free = connectedCells(game, ally).find(c => !occupied(game, c.x, c.y, ally.id));
+        if (free) { ally.x = free.x; ally.y = free.y; }
+      }
       ally.hp = Math.ceil(ally.maxHp / 2); ally.defeated = false; ally.deathFailures = 0; ally.deathSuccesses = 0;
       event(game, 'system', `The lantern revives ${ally.name} as the encounter ends.`);
     }
