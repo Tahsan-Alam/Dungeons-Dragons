@@ -1,7 +1,8 @@
 'use client';
 import {useCallback,useEffect,useEffectEvent,useRef,useState} from 'react';
 import type {GameOptions,HeroClass,ReplayArchive} from '../../game/types';
-import {gameMasterName} from '../../game/game-master';
+import {gameMasterDisposition,gameMasterName} from '../../game/game-master';
+import {deviceVoices,narratorUtterances} from './narrator-voice';
 import {useSession} from './useSession';
 import {useAudio} from './useAudio';
 import {Menu,Setup,Lobby} from './Menu';
@@ -57,7 +58,7 @@ export default function GameApp(){
  useEffect(()=>{recoverInvite()},[state.libraryReady]);
  const openChapter=useEffectEvent(()=>{if(screen==='play'&&game&&game.status==='playing'){const id=state.activeId,front=lastChapter.current;const key=`${id}-${game.scene}`;if(!front.startsWith(`${id}-`)||game.scene>Number(front.slice(front.lastIndexOf('-')+1))){lastChapter.current=key;setChapterStep('map');setChapter(preferences.showChapterScenes&&!currentRoom(game))}}});
  useEffect(()=>{openChapter()},[screen,game?.scene,state.activeId,game?.status,preferences.showChapterScenes]);
- const narrateNext=useEffectEvent(()=>{if(!game||screen!=='play')return;const cue=nextNarrationCue(game,state.activeId,lastNarration.current);if(cue){lastNarration.current=cue.key;audio.speak(cue.caption)}});
+ const narrateNext=useEffectEvent(()=>{if(!game||screen!=='play')return;const cue=nextNarrationCue(game,state.activeId,lastNarration.current);if(cue){lastNarration.current=cue.key;audio.speak(cue.caption,gameMasterDisposition(game.options.creation?.narrator)??null)}});
  useEffect(()=>{narrateNext()},[game?.eventSequence,game?.story?.narrations.length,audio.voice,screen,state.activeId]);
  async function start(name:string,cls:HeroClass,options:GameOptions,joinCode:string,heroId?:string){const epoch=++navigationEpoch.current;const ok=screen==='solo'?await state.startSolo(name,cls,options):screen==='online'?await state.createRoom(name,cls,options,heroId):await state.joinRoom(joinCode,name,cls,heroId);if(epoch!==navigationEpoch.current){if(ok)state.backToLibrary();return}if(!ok)return false;if(ok){if((screen==='solo'||screen==='online')&&!quick){try{localStorage.removeItem('painted-realms-creator-v2-'+screen);localStorage.removeItem('painted-realms-setup-v1-'+screen);localStorage.removeItem('painted-realms-setup-v2-'+screen);}catch{}}setIncludeOpeningRolls(screen!=='join');lastChapter.current='';lastNarration.current='';setScreen('play')}}
  function silence(){if('speechSynthesis'in window)speechSynthesis.cancel()}
@@ -77,7 +78,7 @@ export default function GameApp(){
  const route=game?routeView(game):null;
  useGeneratedSounds({game:screen==='play'?game??null:null,adventureId:state.activeId??null,room:state.room,session:state.session,enabled:audio.preferences.generatedSfx&&audio.effects});
  useSoundDirector({screen,game:game??null,adventureId:state.activeId??null,playerId:state.session?.playerId??'you',road:!!(chapter&&chapterStep==='map'&&route&&game?.status==='playing')});
- const listen=(line:string)=>{if(audio.voice){audio.speak(line);return}if(typeof window!=='undefined'&&'speechSynthesis' in window){window.speechSynthesis.cancel();window.speechSynthesis.speak(new SpeechSynthesisUtterance(line))}};
+ const listen=(line:string)=>{const personality=gameMasterDisposition(game?.options.creation?.narrator)??null;if(audio.voice){audio.speak(line,personality);return}if(typeof window!=='undefined'&&'speechSynthesis' in window){window.speechSynthesis.cancel();for(const piece of narratorUtterances(line,{personality,voices:deviceVoices(),chosen:audio.preferences.narratorVoice,rate:audio.preferences.speechRate,volume:audio.preferences.voiceVolume}))window.speechSynthesis.speak(piece)}};
  const thread=conversation.game===state.activeId?conversation.thread:[];
  const recordExchange=(question:string,answer:string,local:boolean)=>{const id=state.activeId;setConversation(current=>({game:id,thread:addExchange(current.game===id?current.thread:[],question,answer,local)}))};
  const recap=screen==='play'&&game&&game.status!=='playing'?adventureRecap(game):null;

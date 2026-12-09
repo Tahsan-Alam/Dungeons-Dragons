@@ -3,6 +3,7 @@ import {useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react'
 import {AUDIO_PREFERENCES_KEY,DEFAULT_AUDIO_PREFERENCES,normalizeAudioPreferences,type AudioPreferences} from './audio-preferences';
 import {useInterfaceAudio} from './useInterfaceAudio';
 import {sound} from './sound/engine';
+import {deviceVoices,narratorUtterances,subscribeVoices} from './narrator-voice';
 
 const AUDIO_CHANGE='painted-realms-audio-change';
 /** The sound levels every reader shares: read from browser storage once, then kept in step with changes here and in other tabs. */
@@ -23,7 +24,8 @@ export function useAudio(){
  const[voice,setVoice]=useState(false),[speaking,setSpeaking]=useState(false);
  const preferences=useSyncExternalStore(subscribeLevels,levelsSnapshot,()=>DEFAULT_AUDIO_PREFERENCES),available=useSyncExternalStore(never,speechAvailable,()=>false);
  const interfaceAudio=useInterfaceAudio(preferences.hoverSounds);
- const voiceEnabled=useRef(false),lastCaption=useRef(''),currentLine=useRef<SpeechSynthesisUtterance|null>(null),mounted=useRef(true);
+ const voices=useSyncExternalStore(subscribeVoices,deviceVoices,()=>[] as SpeechSynthesisVoice[]);
+ const voiceEnabled=useRef(false),lastCaption=useRef(''),lastPersonality=useRef<string|null>(null),currentLine=useRef<SpeechSynthesisUtterance|null>(null),mounted=useRef(true);
  const stopSpeech=useCallback(()=>{
   const line=currentLine.current;currentLine.current=null;
   if(line){line.onstart=null;line.onend=null;line.onerror=null;if('speechSynthesis'in window)window.speechSynthesis.cancel();}
@@ -42,19 +44,22 @@ export function useAudio(){
  useEffect(()=>{if(preferences.voiceVolume===0&&currentLine.current&&'speechSynthesis'in window)window.speechSynthesis.cancel()},[preferences.voiceVolume]);
  // The music steps back while a voice reads the story.
  useEffect(()=>{sound.duck(speaking)},[speaking]);
- const readCaption=useCallback((text:string)=>{
+ const readCaption=useCallback((text:string,personality:string|null=lastPersonality.current)=>{
   stopSpeech();
   if(!text||levelsSnapshot().voiceVolume===0||!('speechSynthesis'in window)||typeof window.SpeechSynthesisUtterance!=='function')return;
   try{
-   window.speechSynthesis.cancel();const line=new SpeechSynthesisUtterance(text);currentLine.current=line;
-   line.rate=levelsSnapshot().speechRate;line.pitch=.92;line.volume=levelsSnapshot().voiceVolume;
-   line.onstart=()=>{if(currentLine.current===line&&mounted.current)setSpeaking(true)};
+   window.speechSynthesis.cancel();
+   // Sentence-sized pieces in the personality's delivery; the last one's end means the line is finished.
+   const levels=levelsSnapshot(),lines=narratorUtterances(text,{personality,voices:deviceVoices(),chosen:levels.narratorVoice,rate:levels.speechRate,volume:levels.voiceVolume});
+   const line=lines.at(-1);if(!line)return;currentLine.current=line;
+   lines[0].onstart=()=>{if(currentLine.current===line&&mounted.current)setSpeaking(true)};
+   for(const piece of lines.slice(0,-1))piece.onerror=event=>{if(currentLine.current===line&&event.error!=='canceled'&&event.error!=='interrupted'){currentLine.current=null;window.speechSynthesis.cancel();if(mounted.current)setSpeaking(false)}};
    line.onend=()=>{if(currentLine.current!==line)return;currentLine.current=null;if(mounted.current)setSpeaking(false)};
    line.onerror=event=>{if(currentLine.current!==line)return;currentLine.current=null;if(mounted.current)setSpeaking(false);if(event.error==='canceled'||event.error==='interrupted')return;voiceEnabled.current=false;if(mounted.current)setVoice(false)};
-   window.speechSynthesis.speak(line);
+   for(const piece of lines)window.speechSynthesis.speak(piece);
   }catch{stopSpeech();voiceEnabled.current=false;if(mounted.current)setVoice(false)}
  },[stopSpeech]);
- const speak=useCallback((text:string)=>{lastCaption.current=text;if(voiceEnabled.current)readCaption(text)},[readCaption]);
+ const speak=useCallback((text:string,personality:string|null=null)=>{lastCaption.current=text;lastPersonality.current=personality;if(voiceEnabled.current)readCaption(text,personality)},[readCaption]);
  const toggleVoice=useCallback(()=>{
   if(!('speechSynthesis'in window)||typeof window.SpeechSynthesisUtterance!=='function')return;
   const enabled=!voiceEnabled.current;voiceEnabled.current=enabled;setVoice(enabled);
@@ -69,8 +74,9 @@ export function useAudio(){
  const toggleInterfaceSounds=useCallback(()=>updatePreferences({interfaceOn:!levelsSnapshot().interfaceOn}),[updatePreferences]);
  const setVoiceVolume=useCallback((value:number)=>updatePreferences({voiceVolume:value}),[updatePreferences]);
  const setSpeechRate=useCallback((value:number)=>updatePreferences({speechRate:value}),[updatePreferences]);
+ const setNarratorVoice=useCallback((value:string)=>updatePreferences({narratorVoice:value}),[updatePreferences]);
  const setMusicVolume=useCallback((value:number)=>updatePreferences({musicVolume:value}),[updatePreferences]);
  const setInterfaceVolume=useCallback((value:number)=>updatePreferences({interfaceVolume:value}),[updatePreferences]);
  const setHoverSounds=useCallback((value:boolean)=>updatePreferences({hoverSounds:value}),[updatePreferences]);
- return{voice,speaking,music:preferences.musicOn,effects:preferences.effectsOn,interfaceSounds:preferences.interfaceOn,available,speak,toggleVoice,toggleMusic,toggleEffects,setGeneratedSfx,toggleInterfaceSounds,preferences,setVoiceVolume,setSpeechRate,setMusicVolume,setAmbienceVolume,setEffectsVolume,previewVoice,...interfaceAudio,setInterfaceVolume,setHoverSounds};
+ return{voice,speaking,music:preferences.musicOn,effects:preferences.effectsOn,interfaceSounds:preferences.interfaceOn,available,speak,toggleVoice,toggleMusic,toggleEffects,setGeneratedSfx,toggleInterfaceSounds,preferences,setVoiceVolume,setSpeechRate,setNarratorVoice,voices,setMusicVolume,setAmbienceVolume,setEffectsVolume,previewVoice,...interfaceAudio,setInterfaceVolume,setHoverSounds};
 }

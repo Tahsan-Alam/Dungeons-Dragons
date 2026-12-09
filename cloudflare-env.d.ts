@@ -9,6 +9,8 @@ declare namespace Cloudflare {
     AI_MODE?:string;
     AI_ENABLE_PAID?:string;
     AI_ENABLE_AUDIO?:string;
+    /** 'personality' gives each Game Master personality its own read-aloud voice (paid speech only). */
+    AI_SPEECH_VOICES?:string;
     AI_PLANNER_MODEL?:string;
     AI_CREATE_MAX_OUTPUT_TOKENS?:string;
     AI_PLAN_MAX_OUTPUT_TOKENS?:string;

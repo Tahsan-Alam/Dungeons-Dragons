@@ -21,6 +21,18 @@ The engine owns maps, dice, combat, damage, turns and legal actions. Fixed three
 
 See [AI-SETUP.md](AI-SETUP.md) for local setup, secure provisioning, explicit opt-in, cost estimates, persistence and limits, and [AI-VALIDATION.md](AI-VALIDATION.md) for tests.
 
+## Narrator voice
+
+**Free (default): device speech.** The narrator reads with the most natural English voice the device offers (neural and online voices such as Edge's “Natural” voices are preferred over older system voices). Each Game Master personality has its own pace and pitch, leaning to a lower voice for Steady and Severe and a higher one for Compassionate and Mischievous. Lines are read in sentence-sized pieces with dice notation and abbreviations turned into words. **Settings › Sound › Narrator voice** lets the player choose any English voice on the device. None of this costs anything.
+
+**Paid speech, prepared but off.** Paid read-aloud (AI_ENABLE_AUDIO, above) uses one voice, marin, for every line. Setting `AI_SPEECH_VOICES=personality` gives each personality its own Realtime voice: Steady cedar, Compassionate marin, Severe ash, Mischievous verse. It changes no price or spending cap: the same tokens are charged, and cached lines are reused per voice. Clips stay 8 kHz G.711 so they fit the reusable cache. That is telephone quality, and the main limit on paid speech quality; a 24 kHz format would need a larger cache row.
+
+**Listening test (not yet run).** Before switching personality voices on for players, a host should:
+1. Confirm on the current [voice list](https://developers.openai.com/api/docs/guides/realtime-conversations) that cedar, ash and verse are offered for gpt-realtime-2.1-mini. An unsupported voice fails the session setup and the game falls back to device speech.
+2. Set `AI_ENABLE_AUDIO=I_ACCEPT_PAID_AUDIO` and `AI_SPEECH_VOICES=personality` on a development deployment with low caps.
+3. Play the opening of one chapter with each of the four personalities and press **Listen** once per line, about eight lines in all. At $20 per million audio output tokens, a ten-second line costs roughly half a cent; the whole test should stay well under ten cents, and repeat listens come from the cache.
+4. Compare with device speech, and keep whichever the table prefers.
+
 ## Painted heroes (images)
 
 The player can draw their hero locally or choose **Paint them with AI** where painting is configured. The appearance brief is up to 200 characters, and the hero’s class determines their gear. The server applies the existing style framing, moderation, allowance and image checks. Usable paintings are stored by id in D1 and the client cuts them into the roster frame. The Ever-Speaking One uses the bundled tower illustration.
