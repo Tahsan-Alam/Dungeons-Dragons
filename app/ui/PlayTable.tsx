@@ -19,12 +19,11 @@ import {KEEPER_PROFILE,armorOf} from '../../game/keepers';
 import Board,{type Tool,type BoardControls} from './Board';
 import {Icon} from './Art';
 import {ActorPortrait} from './ActorArt';
-import {heroDrawing} from './actor-art';
+import HeroDetails from './HeroDetails';
 import Modal from './Modal';
 import PauseMenu from './PauseMenu';
 import {gameMasterName} from '../../game/game-master';
 import {GameMasterPortrait} from './GameMasterArt';
-import {usePaintedTick} from './painted-portrait';
 import ChapterMap from './ChapterMap';
 import {routeView} from './route-map';
 import JournalDrawer,{type JournalEntry,type JournalTab} from './JournalDrawer';
@@ -169,7 +168,6 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
  }
  const party=game.actors.filter(a=>!a.enemy),foes=game.actors.filter(a=>a.enemy&&!a.defeated&&a.hp>0);const turns=useMemo(()=>upcomingTurns(table),[table]);
  const entries=useMemo(()=>{const list:JournalEntry[]=[...game.events.slice(-45).map(event=>({key:`event-${event.id}`,at:event.id,event})),...(game.story?.narrations.slice(-10)??[]).map(narration=>({key:`narration-${narration.eventId}`,at:narration.eventId,narration}))];return list.sort((a,b)=>b.at-a.at||Number(!!b.narration)-Number(!!a.narration))},[game.events,game.story?.narrations]);
- usePaintedTick(); // the hero sheet reads painted pictures directly
  const narrator=game.options.creation?.narrator,narratorName=gameMasterName(narrator)??'Storyteller';
  const caption=currentNarration(game),host=!room||room.hostId===session?.playerId;
  const turnRole=(a:Actor)=>a.enemy?'Enemy':a.id===mine?.id?'You':a.bot?'Companion':'Player';
@@ -277,23 +275,13 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
   {confirmEnd?<Modal title="End this turn?" onClose={()=>setConfirmEnd(false)}><div className="confirm-turn"><p>You still have an action available.</p><div><button className="button paper" onClick={()=>setConfirmEnd(false)}>Keep playing</button><button className="button primary" onClick={()=>{setConfirmEnd(false);act({type:'end'})}}>End turn</button></div></div></Modal>:null}
   {noteShown&&note?<SealedNote game={game} heroName={note.hero.name} gmId={note.gm.id} gmName={note.gm.title} gmRealName={note.gm.realName} gmArt={note.gm.art} secret={note.secret} opened={noteOpened} onClose={closeNote}/>:null}
   {detail?.enemy&&mine?<AttackDetails game={game} hero={mine} target={detail} onClose={()=>setDetailId(null)}/>
-   :detail?<Modal title={detail.name} onClose={()=>setDetailId(null)} wide>{(()=>{const drawing=detail.enemy?undefined:heroDrawing(detail),preset=drawing?.preset,named=!!preset;const info=CLASS_INFO[detail.heroClass];
-   return <div className="hs">
-    <div className="hs-art">{drawing?<img src={drawing.art} alt=""/>:<ActorPortrait actor={detail} biome={game.options.biome}/>}</div>
-    <div className="hs-info">
-     <span className="realm-eyebrow">{named?`${preset!.className} · ${preset!.subclass}`:info.name}{detail.bot?' · companion':detail.id===mine?.id?' · you':''}</span>
-     {named?<p className="hs-epithet">{preset!.epithet}</p>:<p className="hs-epithet">{info.description}</p>}
-     <div className="hs-hp"><span>Health</span><span className={`ph-bar health-${healthLevel(detail.hp,detail.maxHp)}`}><span style={{width:`${Math.max(0,detail.hp/detail.maxHp)*100}%`}}/></span><b>{detail.hp}/{detail.maxHp}</b></div>
-     <dl className="hs-stats"><div><dt>Armour</dt><dd>{detail.ac}</dd></div><div><dt>Speed</dt><dd>{detail.speed} tiles</dd></div><div><dt>Initiative</dt><dd>{detail.initiative}</dd></div><div><dt>Potions</dt><dd>{detail.potions}</dd></div><div><dt>Power uses</dt><dd>{detail.abilityUses}</dd></div><div><dt>Reach</dt><dd>{info.range} {info.range===1?'tile':'tiles'}</dd></div></dl>
-     <p className="hs-ability"><strong>{info.ability}</strong> · {detail.abilityUses} {detail.abilityUses===1?'use':'uses'} left this encounter.</p>
-     {named?<p className="hs-intro">{preset!.intro}</p>:null}
+   :detail?<HeroDetails game={game} hero={detail} mine={detail.id===mine?.id} onClose={()=>setDetailId(null)}>
      {note&&detail.id===mine?.id?<div className={`hs-sealed ${noteOpened?'open':''}`}>
       <span className="hs-sealed-seal" aria-hidden="true"><SealSigil gm={note.gm.id}/></span>
       <div><p className="hs-sealed-kicker">Sealed note · only you see this</p>
        {noteOpened?<p className="hs-sealed-text"><strong>{note.gm.title} knows.</strong> {note.secret}</p>
        :<button type="button" className="hs-sealed-open" onClick={()=>{setDetailId(null);setNoteShown(true)}}>Break the seal</button>}</div>
      </div>:null}
-    </div>
-   </div>})()}</Modal>:null}
+   </HeroDetails>:null}
  </div>;
 }

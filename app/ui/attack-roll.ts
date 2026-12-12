@@ -1,7 +1,18 @@
-import type {Actor,GameAction,GameState} from '../../game/types';
+import type {Actor,GameAction,GameState,HeroClass} from '../../game/types';
 import {attackCheck,attackMode,attackPower,CLASS,getValidTargets,strikeSetup} from '../../game/engine.ts';
 import {gameMasterDisposition} from '../../game/game-master.ts';
 import {CLASS_INFO,NO_ROLL_ABILITY} from '../../game/types.ts';
+
+export const powerText:Record<HeroClass,string>={
+ knight:'Strike an adjacent foe for 5 extra damage on a hit.',
+ ranger:'Attack with advantage from up to 7 tiles away for 4 extra damage on a hit.',
+ mage:'Burst for 4 extra damage on a hit.',
+ rogue:'Deal 2 extra damage on a hit, or 7 if an ally is beside the target.',
+ cleric:'Restore 1d8 + 7 HP to yourself or an injured ally within 4 tiles.',
+ guardian:'Take blows for an adjacent ally until your next turn while you stay beside them.',
+ bard:'Give an ally within 4 tiles advantage on their next attack.',
+ druid:'Hold a foe within 4 tiles in place on its next turn.',
+};
 
 export type AttackAction=Extract<GameAction,{targetId:string}>;
 export interface AttackRollRequest {

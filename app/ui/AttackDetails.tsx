@@ -4,7 +4,7 @@ import {CLASS_INFO,NO_ROLL_ABILITY} from '../../game/types';
 import {CLASS,getValidTargets,hasLineOfSight} from '../../game/engine';
 import {FOE_ROLE,TECHNIQUE} from '../../game/tactics';
 import {KEEPER_PROFILE} from '../../game/keepers';
-import {attackForecast} from './attack-roll';
+import {attackForecast,powerText} from './attack-roll';
 import {ActorPortrait} from './ActorArt';
 import {intentWords} from './IntentMarks';
 import Modal from './Modal';
@@ -55,7 +55,7 @@ export default function AttackDetails({game,hero,target,onClose}:Props){
     {forecast(false)}
     {!NO_ROLL_ABILITY[kind]?forecast(true):<section className="od-option">
      <h3>{power}</h3>
-     <p>{kind==='druid'?'Hold a foe in place for one round.':kind==='guardian'?'Take blows for an adjacent ally until your next turn while you stay beside them.':kind==='bard'?'Give an ally advantage on their next attack.':'Restore 1d8 + 7 HP to an injured ally.'}</p>
+     <p>{powerText[kind]}</p>
      <p>No attack roll · {hero.abilityUses} {hero.abilityUses===1?'use':'uses'} left.</p>
     </section>}
    </div>

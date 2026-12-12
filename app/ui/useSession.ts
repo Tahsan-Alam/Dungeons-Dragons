@@ -3,6 +3,7 @@ import {NARRATION_LIMIT} from '../../game/campaign';
 import {useEffect,useEffectEvent,useRef,useState} from 'react';
 import type { GameState, GameOptions, HeroClass, RoomView, RoomPlayer, Session, GameAction, PlayerSpec } from '../../game/types';
 import { HERO_COLORS } from '../../game/types';
+import {companion} from '../../game/party';
 import { createGame, applyAction, runBots } from '../../game/engine';
 import {AdventureStore,soloRecord,roomRecord,updateSoloRecord,sortedLibrary} from '../../game/library';
 import type {AdventureRecord,SavedAdventure} from '../../game/library';
@@ -219,17 +220,17 @@ export function useSession(){
   });
  }
  async function resumeRoom(){const entry=[...records.current.values()].find(r=>r.session?.token===savedSession?.token);return entry?openSaved(entry.meta.id):false;}
- async function startSolo(name:string,heroClass:HeroClass,options:GameOptions){
+ async function startSolo(name:string,heroClass:HeroClass,options:GameOptions,heroId?:string){
   if(options.aiEnabled){
-   const created=await createRoom(name,heroClass,options);if(!created)return false;
+   const created=await createRoom(name,heroClass,options,heroId);if(!created)return false;
    // A failed start keeps a recoverable lobby instead of creating another quest.
    await command({type:'start'});return true;
   }
   try{
    if(!libraryReady)throw new Error('Saved games are still loading. Try again in a moment.');
    const players:PlayerSpec[]=[{id:'you',name,heroClass,color:options.creation?.hero.color??HERO_COLORS[0],bot:false}];
-   const classes:HeroClass[]=['cleric','ranger','mage','knight'],names=['Juniper','Pip','Orla','Wren','Clover','Bramble','Moss','Cricket','Rue'];
-   for(let i=0;i<Math.min(9,Math.max(0,options.companions));i++)players.push({id:`companion-${i}`,name:names[i],heroClass:classes[i%classes.length],color:HERO_COLORS[i+1],bot:true});
+   const classes:HeroClass[]=['cleric','ranger','mage','knight'];
+   for(let i=0;i<Math.min(9,Math.max(0,options.companions));i++)players.push(companion(players,classes[i%classes.length],`companion-${i}`));
    const initial=createGame(players,options),game=runBots(initial),record=soloRecord(game,newReplay(initial),crypto.randomUUID());
    void saveRecord(record).catch(()=>{});setSolo(game);closeRoom(false);select(record.meta.id);setError('');return true;
   }catch(e){setError(e instanceof Error?e.message:'This adventure could not be started.');return false;}

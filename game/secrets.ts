@@ -67,7 +67,7 @@ export function sealedNote(heroId:string|undefined,gameMasterId:string|undefined
 /** One player's sealed note: their built-in hero's secret with this game's built-in Game Master. Never for companions. */
 export function sealedNoteFor(game:GameState,playerId:string|undefined){
  const actor=game.actors.find(a=>a.playerId===playerId&&!a.bot&&!a.enemy);
- const hero=actor&&HEROES.find(h=>h.name.toLowerCase()===actor.name.trim().toLowerCase());
+ const hero=actor&&HEROES.find(h=>h.profile.heroClass===actor.heroClass&&h.name.toLowerCase()===actor.name.trim().toLowerCase());
  const gm=GAME_MASTERS.find(g=>g.profile.name===game.options.creation?.narrator.name);
  const secret=sealedNote(hero?.id,gm?.id);
  return hero&&gm&&secret?{hero,gm,secret}:undefined;

@@ -178,7 +178,11 @@ html[data-color-mode][data-theme] .ph .ph-board .board-tools i{width:1px;height:
 .hs-art{height:286px;display:flex;align-items:flex-end;justify-content:center;border:1px solid #2a3340;border-radius:3px;background:radial-gradient(circle at 50% 35%,#2c3440,#11161e 75%);overflow:hidden}
 .hs-art img{height:96%;width:auto;object-fit:contain;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}
 .hs-art svg{width:70%;height:auto}
-.hs-info{display:flex;flex-direction:column;gap:12px;min-width:0}
+.hs-info{display:flex;flex-direction:column;gap:12px;min-width:0;overflow-wrap:anywhere}
+.hs-art img{max-width:100%}
+.hs-traits,.hs-effects{margin:0;color:#a8caeb;font:600 13px/1.5 Inter,system-ui,sans-serif}
+.hs-traits{color:#e2c68d;padding-top:12px;border-top:1px solid #354352}
+.hs-traits+.hs-intro{margin-top:-6px;font-size:17px}
 .hs-info .realm-eyebrow{text-align:left}
 .hs-epithet{margin:0;font:italic 400 18px/1.35 'EB Garamond',Georgia,serif;color:#e6dfd2}
 .hs-hp{display:flex;align-items:center;gap:10px;font:600 12.5px Inter,system-ui,sans-serif;color:#d2cbbf}.hs-hp b{color:#F1E5CF}
@@ -188,7 +192,10 @@ html[data-color-mode][data-theme] .ph .ph-board .board-tools i{width:1px;height:
 .hs-stats dd{margin:2px 0 0;font:600 17px Cinzel,'EB Garamond',Georgia,serif;color:#F1E5CF}
 .hs-ability{margin:0;font:500 13.5px/1.45 Inter,system-ui,sans-serif;color:#d2cbbf}.hs-ability strong{color:#F1E5CF}
 .hs-intro{margin:0;font:400 15.5px/1.45 'EB Garamond',Georgia,serif;color:#c9c3b8}
-@media (max-width:640px){.hs{grid-template-columns:1fr;padding:16px}.hs-art{height:200px}}
+@media (max-width:640px){.hs{grid-template-columns:minmax(0,1fr);padding:16px;gap:16px}.hs-art{height:clamp(126px,22dvh,194px)}}
+@media (max-width:420px){.hs-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.hs-stats div{padding:8px 5px}.hs-stats dt{letter-spacing:0}.hs-stats dd{font-size:15px}}
+@media (max-width:355px){.hs-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (orientation:landscape) and (max-height:480px){.hs{grid-template-columns:112px minmax(0,1fr);gap:14px;padding:14px}.hs-art{height:156px}}
 .ph .ph-target dd.ph-threat{color:#f3946a;font-weight:600}
 
 /* The sealed note in your hero sheet. */
