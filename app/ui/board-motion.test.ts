@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,applyAction,getReachable} from '../../game/engine.ts';
 import {DEFAULT_OPTIONS} from '../../game/types.ts';
+import {movePreview} from './move-preview.ts';
 import {findBoardPath,planActorMotions,sampleBoardPath,isBoardDiscontinuity,boardPathKeyframes,initialBoardFrame,followBoardTarget,anchoredBoardPan} from './board-motion.ts';
 
 function fixture(){
@@ -16,11 +17,42 @@ test('movement paths follow cardinal squares around walls rather than crossing t
  assert.deepEqual(path,[{x:0,y:1},{x:0,y:2},{x:1,y:2},{x:2,y:2},{x:2,y:1}]);
  assert.equal(findBoardPath(game,game.actors[0],{x:2,y:1},3),null);
 });
-test('water and living or downed actors block routes, defeated actors do not',()=>{
+test('movement preview forecasts the same legal attacks as a committed move and leaves the game untouched',()=>{
+ const game=fixture(), [hero,foe]=game.actors;
+ Object.assign(foe,{x:4,y:3});
+ const before=structuredClone(game);
+ const route=findBoardPath(game,hero,{x:2,y:3})!;
+ const preview=movePreview(game,hero,route);
+ assert.deepEqual(preview.targets,[foe]);
+ assert.ok(preview.text.includes('20 ft'));
+ assert.deepEqual(game,before);
+ const moved=applyAction(game,'you',{type:'move',x:2,y:3});
+ assert.doesNotThrow(()=>applyAction(moved,'you',{type:'attack',targetId:foe.id}));
+ game.tiles[18].kind='wall';
+ assert.equal(movePreview(game,hero,route).targets.length,0);
+ game.tiles[18].kind='grass';
+ hero.actionUsed=true;
+ assert.equal(movePreview(game,hero,route).targets.length,0);
+});
+test('water and occupied enemy tiles block routes, defeated actors do not',()=>{
  const game=fixture();game.tiles[6].kind='water';Object.assign(game.actors[1],{x:0,y:2,hp:0,defeated:false});
  const path=findBoardPath(game,game.actors[0],{x:2,y:1})!;
  assert.ok(!path.some(p=>p.x===1&&p.y===1));assert.ok(!path.some(p=>p.x===0&&p.y===2));assert.deepEqual(path[1],{x:0,y:0});
  game.actors[1].defeated=true;assert.deepEqual(findBoardPath(game,game.actors[0],{x:2,y:1})![1],{x:0,y:2});
+});
+test('heroes can cross fallen allies but never end on them, and old replays keep the old path',()=>{
+ const game=fixture(),hero=game.actors[0];
+ game.actors.push({...hero,id:'helper',playerId:'helper',x:1,y:1,hp:0});
+ const target={x:2,y:1};
+ assert.equal(findBoardPath(game,hero,target)?.length,3);
+ assert.equal(findBoardPath(game,hero,{x:1,y:1}),null);
+ assert.throws(()=>applyAction(game,'you',{type:'move',x:1,y:1}),/blocked/);
+ const moved=applyAction(game,'you',{type:'move',...target});
+ assert.equal(moved.actors[0].movement,4);
+ assert.equal(planActorMotions(game,moved)[0].path.length,3);
+ game.tactics=1;
+ assert.equal(findBoardPath(game,hero,target)?.length,5);
+ assert.equal(applyAction(game,'you',{type:'move',...target}).actors[0].movement,2);
 });
 test('preview routes match the engine movement budget and reject invalid or blocked destinations',()=>{
  const game=fixture(),actor=game.actors[0];game.tiles[6].kind='wall';actor.movement=3;

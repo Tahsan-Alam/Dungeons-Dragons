@@ -56,7 +56,11 @@ export interface Actor { id: string; playerId?: string; name: string; heroClass:
   /** A painting (a server id): the player's own hero's chosen portrait, or a world's painted creature. Presentation only; no rule reads it. */ portrait?: string; }
 /** `bonus` and `ac` describe the roll for display (roll + bonus against AC); events recorded before they existed lack them. */
 export interface AttackResult { targetId: string; action: 'attack' | 'ability'; hit: boolean; critical: boolean; damage: number; bonus?: number; ac?: number; }
-export interface GameEvent { id: number; kind: 'story' | 'action' | 'roll' | 'system'; text: string; actorId?: string; roll?: number; attack?: AttackResult; }
+export interface GameEvent {
+  id: number; kind: 'story' | 'action' | 'roll' | 'system'; text: string; actorId?: string; roll?: number; attack?: AttackResult;
+  /** Tactics 2. Steps count the path taken, including detours. */
+  round?: number; steps?: number; outcome?: 'down' | 'defeated';
+}
 export interface GameState { travel?:TravelState; /** Last chapter whose authored event has fired (0-based). */ realmEventScene?:number; structure?:StructureBoard; story?:StoryState; schemaVersion: 1; /** Narration edition (game/lore.ts); absent on saves made before it. */ lore?: number; /** Rules edition (game/tactics.ts); absent on saves made before it, which keep the earlier rules. */ tactics?: number; /** Lantern light left for revivals (tactics edition). */ lantern?: number; /** This board's chapter goal (tactics edition). */ goal?: ChapterGoal; options: GameOptions; rng: number; status: 'playing' | 'victory' | 'defeat'; width: number; height: number; tiles: Tile[]; actors: Actor[]; activeActorId: string; turnOrder: string[]; round: number; scene: number; sceneName: string; objective: string; relics: number; exit: {x:number;y:number}; chest: {x:number;y:number;opened:boolean}; events: GameEvent[]; eventSequence: number; }
 export type GameAction = { type: 'passage'; passageId: number } | { type: 'move'; x: number; y: number } | { type: 'attack' | 'ability'; targetId: string } | { type: 'technique'; targetId?: string } | { type: 'boon'; boon: BoonId } | { type: 'guard' | 'potion' | 'end' | 'interact' | 'advance' };
 /** `heroId` names the roster hero (game/presets.ts) the player chose, when they chose one. */

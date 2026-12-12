@@ -2,7 +2,7 @@
    `tactics` and plays by these rules; saves and replays made before it keep the earlier rules exactly. */
 import type {BoonId, Difficulty, FoeRole, GameState, GoalKind, HeroClass} from './types.ts';
 
-export const TACTICS_EDITION = 1;
+export const TACTICS_EDITION = 2;
 export const DIFFICULTIES: readonly Difficulty[] = ['story', 'adventurer', 'heroic'];
 
 export interface DifficultyProfile {
@@ -31,7 +31,7 @@ export const DIFFICULTY: Record<Difficulty, DifficultyProfile> = {
 };
 
 /** True for games created under the tactics edition. */
-export const tactical = (game: Pick<GameState, 'tactics'>) => (game.tactics ?? 0) >= TACTICS_EDITION;
+export const tactical = (game: Pick<GameState, 'tactics'>) => (game.tactics ?? 0) >= 1;
 export const difficultyOf = (game: Pick<GameState, 'tactics' | 'options'>): Difficulty => tactical(game) ? game.options.difficulty ?? 'adventurer' : 'story';
 export const profileOf = (game: Pick<GameState, 'tactics' | 'options'>) => DIFFICULTY[difficultyOf(game)];
 
