@@ -14,16 +14,10 @@ export default function ChapterOpening({game,caption,talking=false,onReplay,onCl
  const narrator=gameMasterLabel(game.options.creation?.narrator)??'The storyteller',goal=storyGoal(game);
  const chapter=`Chapter ${ROMAN[game.scene]??game.scene+1}${goal>1?` of ${ROMAN[goal-1]??goal}`:''}`;
  const setting=game.options.creation?settingLine(game.options.creation.story):undefined;
- return <GameMasterScene game={game} label={`${chapter}: ${game.sceneName}`} eyebrow={chapter} title={game.sceneName} talking={talking} onClose={onClose} className="gm-opening">
+ return <GameMasterScene game={game} label={`${chapter}: ${game.sceneName}`} eyebrow={chapter} title={game.sceneName} talking={talking} onClose={onClose} className="gm-opening" action={game.sceneName.length<=24?`Enter ${lower(game.sceneName)}`:'Enter chapter'}>
   <span className="gm-speaker">{narrator}{setting?<span> · {setting}</span>:null}</span>
   <p className="gm-line">“{caption}”</p>
-  <div className="gm-rule" aria-hidden="true"/>
-  <div className="gm-foot">
-   <p className="gm-objective"><Icon name="flag" size={15}/><span><strong>Objective</strong> · {game.objective}</span></p>
-   <div className="gm-actions">
-    {onReplay?<button type="button" className="gm-secondary" onClick={()=>onReplay(caption)}><Icon name="sound" size={16}/>Replay narration</button>:null}
-    <button type="button" className="gm-primary" data-autofocus onClick={onClose}>Enter {lower(game.sceneName)}<span aria-hidden="true">›</span></button>
-   </div>
-  </div>
+  {onReplay?<button type="button" className="gm-link" onClick={()=>onReplay(caption)}><Icon name="sound" size={16}/>Replay narration</button>:null}
+  <p className="gm-objective"><Icon name="flag" size={16}/><span><strong>Objective</strong> · {game.objective}</span></p>
  </GameMasterScene>;
 }
