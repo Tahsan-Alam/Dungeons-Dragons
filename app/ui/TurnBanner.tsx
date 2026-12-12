@@ -26,7 +26,7 @@ export default function TurnBanner({game, spotlight, skip, hidden}: Props) {
     return () => clearTimeout(timer);
   }, [hidden, visible]);
 
-  return <div role="status" aria-live="polite" aria-atomic="true">
+  return <div className="ph-announcement" role="status" aria-live="polite" aria-atomic="true">
     {actor && !hidden ? <div className={`ph-spotlight ph-glass ph-ui${actor.enemy ? ' foe' : ''} ${visible?.outcome ?? ''}`}>
       <span className="ph-face" aria-hidden="true"><ActorPortrait actor={actor} biome={game.options.biome}/></span>
       <span className="ph-spotlight-text">

@@ -3,7 +3,7 @@ import test from 'node:test';
 import {applyAction,createGame,runBots} from '../../game/engine.ts';
 import {DEFAULT_OPTIONS} from '../../game/types.ts';
 import type {GameEvent,GameState} from '../../game/types';
-import {collectSharedRolls,dismissSharedRoll,dismissSharedRollsThrough,startRollFeed} from './roll-feed.ts';
+import {collectSharedRolls,dismissSharedRoll,dismissSharedRollsThrough,skipRollPlayback,startRollFeed} from './roll-feed.ts';
 
 function fixture(){
  const game=createGame([
@@ -20,6 +20,23 @@ function addRoll(game:GameState,actorId:string,targetId:string):GameEvent {
  game.events.push(event);return event;
 }
 
+test('skipping a turn also skips its unseen dice, but a later roll and another table survive a stale click',()=>{
+ const game=fixture(),feed=startRollFeed('party',game);
+ addRoll(game,game.actors[1].id,game.actors[3].id);
+ const intermediate=collectSharedRolls(feed,'party',game,'you');
+ addRoll(game,game.actors[2].id,game.actors[3].id);
+ const final=structuredClone(game),untouched=structuredClone(game);
+ const skipped=skipRollPlayback(intermediate,'party',final);
+ assert.equal(skipped.queue.length,0);assert.equal(skipped.seen,game.eventSequence);
+ assert.equal(collectSharedRolls(skipped,'party',game,'you'),skipped);
+ assert.deepEqual(final,untouched);
+ const incoming=addRoll(game,game.actors[3].id,game.actors[0].id);
+ const received=collectSharedRolls(skipped,'party',game,'you');
+ assert.equal(skipRollPlayback(received,'party',final),received);
+ assert.deepEqual(received.queue.map(roll=>roll.event.id),[incoming.id]);
+ assert.equal(skipRollPlayback(received,'different',game),received);
+ assert.equal(skipRollPlayback(received,'party',game).queue.length,0);
+});
 test('opening or resuming a table does not replay historical rolls',()=>{
  const game=fixture();addRoll(game,game.actors[1].id,game.actors[3].id);
  const feed=startRollFeed('game-a',game);

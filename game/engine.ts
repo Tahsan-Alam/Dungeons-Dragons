@@ -427,22 +427,41 @@ export function attackCheck(game: GameState, actor: Actor, target: Actor) {
   return {bonus, ac, sure, minimum: sure ? 2 : Math.max(2, Math.min(20, ac - bonus))};
 }
 
+/** Inspiration is logged before the luck check. Count its event even when previewing
+    the next roll, without changing the log or consuming a random number. */
+export function strikeSetup(game: GameState, actor: Actor) {
+  const inspired = !!actor.inspired;
+  const lucky = !actor.enemy && gameMasterDisposition(game.options.creation?.narrator) === 'mischievous'
+    && hash(`${game.options.seed}|luck|${actor.id}|${game.eventSequence + Number(inspired)}`) % 6 === 0;
+  return {inspired, lucky};
+}
+
+/** Two sources of advantage still roll two dice. Guard cancels advantage. */
+export function attackMode(actor: Actor, target: Actor, ability: boolean, bonus = false) {
+  const advantage = (ability && actor.heroClass === 'ranger') || !!actor.inspired || bonus;
+  if (advantage === target.guarding) return 'normal';
+  return advantage ? 'advantage' : 'disadvantage';
+}
+
+export function attackPower(game: GameState, actor: Actor, target: Actor, ability: boolean) {
+  const sneak = ability && actor.heroClass === 'rogue' && flanked(game, actor, target);
+  const extra = !ability ? 0 : actor.heroClass === 'knight' ? 5 : actor.heroClass === 'rogue' ? (sneak ? 7 : 2) : 4;
+  return {sneak, extra};
+}
+
 /** Returns the actor actually struck (a shield wall can redirect the blow), or undefined on a miss. */
 function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, extra: StrikeExtra = {}): Actor | undefined {
   const stats = CLASS[actor.heroClass];
   // Shield wall: an enemy blow aimed at a guarded ally lands on the guardian while they stand beside them.
   const guardian = actor.enemy && target.guardedBy ? localActors(game).find(a => a.id === target.guardedBy && !a.defeated && a.hp > 0 && manhattan(a, target) <= 1) : undefined;
   if (guardian) { event(game, 'action', `${guardian.name} steps in front of ${target.name} and takes the blow.`, guardian.id); target = guardian; }
-  const inspired = !!actor.inspired;
+  const {inspired, lucky} = strikeSetup(game, actor);
+  const mode = attackMode(actor, target, ability, !!extra.advantage || lucky);
   if (inspired) { actor.inspired = false; event(game, 'action', `${actor.name} attacks with inspiration (advantage).`, actor.id); }
-  const lucky = !actor.enemy && gameMasterDisposition(game.options.creation?.narrator) === 'mischievous'
-    && hash(`${game.options.seed}|luck|${actor.id}|${game.eventSequence}`) % 6 === 0;
   if (lucky) event(game, 'action', `A lucky break gives ${actor.name} advantage on this strike.`, actor.id);
   const first = die(game, 20);
-  const advantage = (ability && actor.heroClass === 'ranger') || inspired || !!extra.advantage || lucky;
-  const disadvantage = target.guarding;
-  const second = advantage !== disadvantage ? die(game, 20) : first;
-  const roll = advantage && !disadvantage ? Math.max(first, second) : disadvantage && !advantage ? Math.min(first, second) : first;
+  const second = mode === 'normal' ? first : die(game, 20);
+  const roll = mode === 'advantage' ? Math.max(first, second) : mode === 'disadvantage' ? Math.min(first, second) : first;
   const profile = tactical(game) ? profileOf(game) : undefined;
   const {bonus, ac, sure, minimum} = attackCheck(game, actor, target);
   const hit = roll >= minimum;
@@ -459,8 +478,9 @@ function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, 
   if (actor.enemy && profile) damage = Math.max(1, damage - fightScale(allActors(game).filter(a => !a.enemy).length).softer);
   if (roll === 20) damage += die(game, damageDie);
   if (extra.extraDie) damage += die(game, damageDie);
-  const sneak = ability && actor.heroClass === 'rogue' && flanked(game, actor, target);
-  if (ability) damage += actor.heroClass === 'knight' ? 5 : actor.heroClass === 'rogue' ? (sneak ? 7 : 2) : 4;
+  const power = attackPower(game, actor, target, ability);
+  const sneak = power.sneak;
+  damage += power.extra;
   if (game.options.rules === 'simple' && target.guarding) damage = Math.max(1, Math.floor(damage / 2));
   target.hp = Math.max(0, target.hp - damage);
   event(game, 'roll', `${actor.name} ${extra.verb ?? (sneak ? 'strikes from the flank at' : ability ? 'uses a special attack on' : 'hits')} ${target.name} for ${damage} damage${roll === 20 ? ' — critical hit!' : '.'} (d20: ${roll})`, actor.id, roll, {targetId:target.id,action:ability?'ability':'attack',hit:true,critical:roll===20,damage,bonus,ac});

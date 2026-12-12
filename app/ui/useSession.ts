@@ -285,10 +285,11 @@ export function useSession(){
    return true;
   });
  }
- function action(value:GameAction){
-  if(latest.current.room)return command({type:'action',action:value});
+ async function action(value:GameAction):Promise<boolean>{
+  if(latest.current.room)return !!await command({type:'action',action:value});
   const record=active.current?records.current.get(active.current):undefined;
-  if(record?.game&&record.replay){try{const frames:GameState[]=[],acted=applyAction(record.game,'you',value);frames.push(acted);const game=runBots(acted,g=>frames.push(g)),replay=appendReplay(record.replay,{type:'action',playerId:'you',action:value});setSoloSteps({game,frames});setSolo(game);void saveRecord(updateSoloRecord(record,game,replay)).catch(()=>{});setError('');}catch(e){setError(e instanceof Error?e.message:'That action is unavailable.');}}
+  if(record?.game&&record.replay){try{const frames:GameState[]=[],acted=applyAction(record.game,'you',value);frames.push(acted);const game=runBots(acted,g=>frames.push(g)),replay=appendReplay(record.replay,{type:'action',playerId:'you',action:value});setSoloSteps({game,frames});setSolo(game);void saveRecord(updateSoloRecord(record,game,replay)).catch(()=>{});setError('');return true;}catch(e){setError(e instanceof Error?e.message:'That action is unavailable.');}}
+  return false;
  }
  async function narrate(){
   if(latest.current.room)return command({type:'narrate'});
