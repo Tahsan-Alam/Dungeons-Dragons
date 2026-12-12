@@ -1,6 +1,8 @@
 .world-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(12px,2vw,26px);align-items:start}
 .world-conversation{padding:clamp(14px,2.8vw,28px)}
-.world-review{overflow:hidden}
+.world-review{overflow:hidden;scroll-margin-top:6px}
+.world-review:focus-visible{outline:2px solid #9cc9ea;outline-offset:3px}
+.world-creation .world-actions .qs-link{min-height:40px}
 .world-speaker{display:flex;align-items:center;gap:12px}
 .world-speaker img{width:56px;height:56px;object-fit:cover;object-position:center 25%;border:1px solid #aa8e60}
 .world-speaker>div{min-width:0;overflow-wrap:anywhere}

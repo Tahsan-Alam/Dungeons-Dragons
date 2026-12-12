@@ -1,12 +1,13 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
-import {ADVENTURE_CHAPTERS,DEFAULT_OPTIONS} from '../../game/types';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {DEFAULT_OPTIONS} from '../../game/types';
 import type {Difficulty,GameOptions,HeroClass} from '../../game/types';
 import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME,TALES,type HeroPreset,type Role} from '../../game/presets';
 import {settingLine} from '../../game/lore';
-import {fitStoryToLength,lastPlannedChapter,narratorTone,parseStory,WORLD_PROMPT_LIMIT,type HeroProfile,type StoryBlueprint} from '../../game/creation';
+import {questPlan} from '../../game/quest-plan';
+import {narratorTone,parseStory,WORLD_PROMPT_LIMIT,type HeroProfile,type StoryBlueprint} from '../../game/creation';
 import {DEFAULT_GAME_MASTER_PERSONALITY,isGameMasterPersonality,GAME_MASTER_PERSONALITIES,gameMasterProfile,normalizeGameMasterName,type GameMasterPersonality} from '../../game/game-master';
-import {useAIPreference} from './ai-preferences';
+import {useAIAvailability,useAIPreference} from './ai-preferences';
 import {RealmButton,RealmTools,QuestSteps,Portrait,Diamond,CheckBadge} from './RealmKit';
 import WorldCreation from './WorldCreation';
 import {curatedSceneOf,useWorldScene} from './world-art-view';
@@ -30,12 +31,6 @@ const ROLES:('All'|Role)[]=['All','Tank','Damage','Support','Control'];
 const LENGTHS=[['short','Short','1 chapter · about 30 minutes'],['standard','Standard','3 chapters · about 90 minutes'],['long','Long','5 chapters · an evening or two']] as const;
 const RULES=[['simple','Streamlined','Fewer rules: a downed hero waits for help, and guarding halves damage.'],['classic','Classic','Adds tougher armour and death saves for downed heroes.']] as const;
 const DIFFICULTY_CHOICES=[['story','Story','Gentle fights. Your blows land, and the lantern always revives the fallen.'],['adventurer','Adventurer','Foes hit back and outnumber you. Lantern light is limited.'],['heroic','Heroic','Tougher, more numerous foes and little light to spare.']] as const;
-/** When the chosen length is shorter than the world, say how its places fold together. */
-function folded(story:StoryBlueprint,length:Saved['length']){
- const planned=lastPlannedChapter(story),chapters=ADVENTURE_CHAPTERS[length];
- if(planned<=chapters)return '';
- return `This world has ${planned} places. ${chapters===1?'They meet in one chapter':`They fold into ${chapters} chapters`}, and every planned foe still appears.`;
-}
 const Arrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M2 1l6 6-6 6"/></svg>;
 const BackArrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M7 1L1 7l6 6"/></svg>;
 const fresh=():Saved=>({v:2,step:0,gameMasterName:'',personality:DEFAULT_GAME_MASTER_PERSONALITY,world:null,brief:'',hero:'corin',ownHero:OWN_HERO_DEFAULT,length:'standard',rules:'simple',difficulty:'adventurer',seed:'quest-'+crypto.randomUUID().slice(0,8),companions:DEFAULT_OPTIONS.companions});
@@ -71,6 +66,11 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  const [bench,setBench]=useState<Bench|null>(null);
  const [showIdeas,setShowIdeas]=useState(false),[ideas,setIdeas]=useState<HeroProfile[]|null>(null);
  const [savedAI]=useAIPreference();
+ const [useBuiltIn,setUseBuiltIn]=useState(false);
+ const access=useAIAvailability(savedAI&&s.step===3);
+ const aiEnabled=savedAI&&!useBuiltIn;
+ const aiBlocked=aiEnabled&&(!access?.configured?.adventures||!access.unlocked);
+ const storyteller=useRef<HTMLDivElement>(null);
  // Keep one creator spending scope across world edits and repeated visits to the hero picker.
  const [creationScope]=useState(()=>crypto.randomUUID());
  const heading=useRef<HTMLHeadingElement>(null);
@@ -78,7 +78,7 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
 
  useEffect(()=>{
   let next=fresh();
-  if(quick)next={...next,step:3,world:TALES[0].story};
+  if(quick)next={...next,step:3,length:'short',world:TALES[0].story};
   else try{next=restoreDraft(JSON.parse(localStorage.getItem(key)??localStorage.getItem('painted-realms-setup-v1-'+mode)??'null'),next);}catch{/* Setup works without storage. */}
   // eslint-disable-next-line react-hooks/set-state-in-effect
   setS(next);setReady(true);
@@ -104,18 +104,17 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  // The approved world's scene (a checked painting, or curated art); the thumbnail is the same picture when painted.
  const sceneView=useWorldScene(story,story.biome,'preview'),curated=SCENE_FOR_BIOME[CURATED_SCENES[curatedSceneOf(story,story.biome)].biome];
  const art={scene:sceneView.src,thumb:sceneView.painted?sceneView.src:curated.thumb};
- // Every length is offered: a shorter adventure folds the world's places and fights into fewer chapters (game/creation.ts).
- const lengthChoices=LENGTHS;
- const length=s.length;
+ const length=s.length,plan=questPlan(story,length);
  const nameValid=!s.gameMasterName.trim()||!!normalizeGameMasterName(s.gameMasterName);
  const go=(step:number)=>{setSheet(false);update({step});};
 
  function begin(){
   if(busy||!s.world||!heroReady)return;
+  if(aiBlocked){storyteller.current?.focus({preventScroll:true});storyteller.current?.scrollIntoView({block:'center'});return;}
   const narrator=gameMasterProfile(s.personality,s.gameMasterName);
-  const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,difficulty:s.difficulty,seed:s.seed.trim()||fresh().seed,duration:length,companions:s.companions,aiEnabled:savedAI,
+  const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,difficulty:s.difficulty,seed:s.seed.trim()||fresh().seed,duration:length,companions:s.companions,aiEnabled,
    narrator:narratorTone(narrator),biome:story.biome,narratorPrompt:GAME_MASTER_PERSONALITIES[s.personality].direction,characterPrompt:hero.profile.background,
-   creation:{narrator,story:fitStoryToLength(story,ADVENTURE_CHAPTERS[length]),hero:hero.profile}};
+   creation:{narrator,story:plan.story,hero:hero.profile}};
   playSound('ui-confirm');
   void onStart(hero.profile.name,hero.profile.heroClass,options,'',hero.id==='own'||hero.id==='story'?undefined:hero.id);
  }
@@ -133,10 +132,22 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  };
  const back=()=>{if(bench)setBench(null);else if(sheet)setSheet(false);else if(s.step===0)onBack();else go(s.step-1);};
  const wait=ownHeroProfile?'Pick a painting':draft.name.trim()?'Choose another name':'Name them first';
+ const storyOptions=<div className="qs-storyteller" ref={storyteller} tabIndex={-1}>
+  <div role="status">
+   <strong>{!aiEnabled?'Built-in storyteller':aiBlocked?'AI connection unconfirmed':'AI adventures on'}</strong>
+   <span className="qs-note">{!aiEnabled?mode==='solo'?'Saves on this device. No AI needed to play.':'Shared party room. No AI needed to play.':
+    aiBlocked?'Check AI Features or play with the built-in storyteller. Your world and hero stay the same.':
+    'Uses a server room and the shared AI budget for narration and advice.'}</span>
+  </div>
+  <div className="qs-story-actions">
+   {savedAI?<button type="button" className="qs-link" onClick={()=>setUseBuiltIn(!useBuiltIn)}>{useBuiltIn?'Use AI for this quest':'Use built-in for this quest'}</button>:null}
+   {onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI Features</button>:null}
+  </div>
+ </div>;
  const forward=bench?<RealmButton variant="primary" minWidth={190} disabled={!heroDone} onClick={saveHero}>{heroDone?(editingStory?'Save story hero':'Done'):wait}<Arrow/></RealmButton>
   :s.step===0?<RealmButton variant="primary" minWidth={190} disabled={!ready||!nameValid} onClick={()=>go(1)}>Continue to world<Arrow/></RealmButton>
   :s.step===2?<RealmButton variant="primary" minWidth={220} disabled={!heroReady} onClick={()=>go(3)}>{heroReady?<>Play as {hero.short}</>:wait}<Arrow/></RealmButton>
-  :<RealmButton variant="primary" minWidth={240} disabled={busy||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':mode==='online'?'Gather the Party':'Begin Adventure'}<Arrow/></RealmButton>;
+  :<RealmButton variant="primary" minWidth={240} disabled={busy||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':aiBlocked?'Review storyteller':<>{mode==='online'?'Gather the Party':'Begin Adventure'}{aiEnabled?' · AI':''}</>}<Arrow/></RealmButton>;
 
  return <main className="realm qs" aria-labelledby="qs-title">
   <div className="qs-scroll">
@@ -147,7 +158,7 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
     :s.step===2?<HeroStep hero={hero} role={role} setRole={setRole} pick={id=>update({hero:id})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
      own={{saved:handmade?ownHeroPreset(s.ownHero,handmade,handmadeArt):null,open:openBench,story:savedIdea,
       editStory:()=>{if(s.storyHero)editIdea(s.storyHero)},ideas:()=>setShowIdeas(true)}}/>
-    :<SetOutStep s={s} length={length} lengths={lengthChoices} hero={hero} story={story} art={art.scene} thumb={art.thumb} update={update} advanced={advanced} setAdvanced={setAdvanced} mode={mode}/>}
+    :<SetOutStep s={s} plan={plan} storyOptions={storyOptions} hero={hero} art={art.scene} thumb={art.thumb} update={update} advanced={advanced} setAdvanced={setAdvanced} mode={mode}/>}
   </div>
   <footer className="qs-footer"><RealmButton onClick={back}><BackArrow/><span>Back<span className="qs-back-detail">{bench?' to the list':sheet?' to heroes':''}</span></span></RealmButton>{forward}</footer>
   {showIdeas?<HeroIdeas scope={creationScope} story={story} narrator={gameMasterProfile(s.personality,s.gameMasterName)} generated={ideas} onGenerate={setIdeas} onEdit={editIdea} onClose={()=>setShowIdeas(false)}/>:null}
@@ -228,8 +239,9 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
  </div>;
 }
 
-type SetOutProps={s:Saved;length:Saved['length'];lengths:ReadonlyArray<(typeof LENGTHS)[number]>;hero:HeroPreset;story:StoryBlueprint;art:string;thumb:string;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
-function SetOutStep({s,length,lengths,hero,story,art,thumb,update,advanced,setAdvanced,mode}:SetOutProps){
+type SetOutProps={s:Saved;plan:ReturnType<typeof questPlan>;storyOptions:ReactNode;hero:HeroPreset;art:string;thumb:string;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
+function SetOutStep({s,plan,storyOptions,hero,art,thumb,update,advanced,setAdvanced,mode}:SetOutProps){
+ const {story,summary}=plan;
  const personality=GAME_MASTER_PERSONALITIES[s.personality];
  const label=gameMasterLabel(gameMasterProfile(s.personality,s.gameMasterName));
  const seg=<T extends string>(label:string,value:T,items:readonly (readonly [T,string,string])[],set:(v:T)=>void)=><div className="qs-field">
@@ -243,17 +255,23 @@ function SetOutStep({s,length,lengths,hero,story,art,thumb,update,advanced,setAd
     <span className="qs-setout-shadow" style={{left:'68%'}} aria-hidden="true"/>
     <img className="qs-setout-hero" src={hero.art} alt=""/>
    </section>
-   <div className="qs-line realm-panel"><GameMasterPortrait/><p><span className="realm-eyebrow">{label}</span>“{personality.opening}”</p></div>
+   <div className="qs-line realm-panel"><GameMasterPortrait/><p><span className="realm-eyebrow">Game Master · {personality.label}</span><strong>{label}</strong>“{personality.opening}”</p></div>
+   {storyOptions}
   </div>
   <section className="qs-summary realm-panel" aria-label="Your quest">
    <div className="qs-summary-rows">
-    <div className="qs-summary-row"><GameMasterPortrait/><div><span className="realm-eyebrow">Game Master</span><strong>{label}</strong><span>{personality.label}</span></div></div>
     <div className="qs-summary-row"><img src={thumb} alt="" className="qs-summary-thumb"/><div><span className="realm-eyebrow">World</span><strong>{story.title}</strong><span>{settingLine(story)}</span></div></div>
     <div className="qs-summary-row"><Portrait art={hero.art} face={hero.face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/><div><span className="realm-eyebrow">Hero</span><strong>{hero.name}</strong><span>{hero.className} · {hero.subclass}</span></div></div>
    </div>
+   {seg('Length',s.length,LENGTHS,v=>update({length:v}))}
+   {summary?<p role="status" className="qs-note qs-fold">{summary}</p>:null}
    <RequestedStructures structures={story.structures}/>
-   {seg('Length',length,lengths,v=>update({length:v}))}
-   {folded(story,length)?<p className="qs-note qs-fold">{folded(story,length)}</p>:null}
+   {summary?<details className="qs-plan"><summary>Review the shorter route</summary>
+    <ol>{plan.route.map(({place,chapter},i)=><li key={i}><strong>{place}</strong>
+      {chapter?.enemies.length?<p>{chapter.enemies.map(enemy=>enemy.name).join(' · ')}</p>:null}
+      {chapter?.event?<p>{chapter.event.name}</p>:null}
+    </li>)}</ol>
+   </details>:null}
    {seg('Difficulty',s.difficulty,DIFFICULTY_CHOICES,v=>update({difficulty:v}))}
    {seg('Rules',s.rules,RULES,v=>update({rules:v}))}
    <button type="button" className="qs-link" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced options</button>

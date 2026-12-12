@@ -25,7 +25,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
    {id:'settings',label:'Table settings',tip:'Appearance, sound, key bindings and play preferences.',icon:'gear',run:onSettings},
   ],
   quest:[
-   {id:'quick',label:'Quick start',detail:'A ready-made story and hero. Review them, then begin.',icon:'spark',run:onQuick,locked:disabled},
+   {id:'quick',label:'Quick start',detail:'One chapter with a ready-made hero and two companions. Review, then play.',icon:'spark',run:onQuick,locked:disabled},
    {id:'create',label:'Create your own',detail:'Name your Game Master, choose a personality, and describe your world.',icon:'dice',run:()=>onNew('solo'),locked:disabled},
    back,
   ],
