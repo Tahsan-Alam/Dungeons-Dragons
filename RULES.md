@@ -4,11 +4,11 @@ Painted Realms is a cooperative, three-encounter adventure. One to ten heroes re
 
 ## On your turn
 
-1. Click a reachable square to move. Each square is five feet; movement follows horizontal and vertical paths. Walls, water, and occupied squares block movement.
+1. Click a reachable square to move. Each square is five feet and movement follows horizontal and vertical paths. Walls, water and standing characters block movement. In new adventures, heroes can cross a downed ally’s square but cannot stop there. Older saves and replays keep the original blocking rule. Hover or focus a destination to preview the path, potential attacks, nearby objectives and marked Keeper attacks.
 2. Take one action: attack, use your class power, guard, or drink a potion. To attack, select an enemy, then press **Roll d20** to start the animated die. The result shows the confirmed d20, hit/miss or critical hit, and damage; press **Continue** to return to the board. Offensive class powers use the same roll prompt; canceling before rolling spends nothing. Reduced motion skips the tumble. You can move before or after your action, within your remaining movement.
 3. End your turn. Other heroes and enemies then take their turns.
 
-Other characters' turns play out on the table step by step: a banner names whose turn it is, the camera follows them as they move, and each roll waits on screen before the next step. **Settings › Controls › Other turns** chooses Watch, Fast (the default) or Skip; **Skip** on the banner jumps to the result. This is presentation only: the rules and the result are the same at every speed.
+The turn banner summarizes movement, attacks and falls. Open **Journal → Log** for individual events. During other turns, the camera follows the acting character and each roll waits on screen before the next step. **Settings › Controls › Other turns** chooses Watch, Fast (the default) or Skip. **Skip** on the banner jumps to the result. The rules and results are the same at every speed.
 
 Other players', companions' and enemies' rolls appear on your screen automatically, one at a time, with their names and confirmed results. Use **Next roll** or **Continue** to move on sooner, or let the display advance automatically. Watching a roll does not spend an action or roll the dice again. Automatic death saves appear too; reduced motion skips the tumble.
 

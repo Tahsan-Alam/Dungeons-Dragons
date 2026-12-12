@@ -1,12 +1,13 @@
 'use client';
 import type {GameState} from '../../game/types';
+import {encounterCleared} from '../../game/engine';
 
 /* A middle chapter's goal on the ground, in board units (50 per tile), like the Keepers' and foes' marks: violet rifts
    (dim once sealed), the golden lantern stone with a pip for each round held, and the bound captive. Presentation only. */
 const T=50;
 
 export function GoalMarks({game}:{game:GameState}){
- const goal=game.goal;if(!goal)return null;
+ const goal=game.goal;if(!goal||encounterCleared(game))return null;
  return <g className={`goal-marks ${goal.kind}`} aria-hidden="true">
   {goal.at.map((c,i)=>{const x=c.x*T+T/2,y=c.y*T+T/2,closed=goal.kind==='rifts'?!!goal.sealed?.[i]:goal.done||goal.failed;
    if(goal.kind==='rifts')return <g key={i} className={`goal-rift${closed?' sealed':''}`} transform={`translate(${x} ${y})`} opacity={closed?.35:1}>
@@ -28,7 +29,7 @@ export function GoalMarks({game}:{game:GameState}){
 
 /** A short line for the objective bar: how the goal stands. */
 export function goalStatus(game:GameState):string|null{
- const goal=game.goal;if(!goal||!game.tactics)return null;
+ const goal=game.goal;if(!goal||!game.tactics||encounterCleared(game))return null;
  if(goal.kind==='rifts')return goal.done?'Rifts sealed':`Rifts sealed ${goal.progress} of ${goal.need}`;
  if(goal.kind==='hold')return goal.done?'The stone blazed':`Stone held ${goal.progress} of ${goal.need}`;
  if(goal.done)return 'Captive freed';
