@@ -209,7 +209,6 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
   <div className="ph-board">
    <Board controlsRef={board} focusId={watching?table.activeActorId:mine?.id} game={game} actor={myTurn?actor:undefined} tool={tool} onTile={(x,y)=>{if(myTurn&&tool==='move')act({type:'move',x,y})}} onActor={clickActor} onPassage={id=>act({type:'passage',passageId:id})} selectedId={selectedId} myTurn={myTurn&&!locked} onMotionChange={setMoving} autoFrame holdFeedback={(!!ownRoll&&!rollShown)||rollsPending}/>
   </div>
-  <div className="ph-shade top" aria-hidden="true"/><div className="ph-shade bottom" aria-hidden="true"/>
 
    <TurnBanner game={game} spotlight={spotlight} skip={playback?.skip} hidden={!!ownRoll||rollsPending||!!sceneOpen||tableDialogOpen||!!journal||paused}/>
   <header className="ph-top ph-ui">
