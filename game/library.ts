@@ -14,6 +14,8 @@ export interface SavedAdventure {
 }
 export interface AdventureRecord {
  meta:SavedAdventure;game:GameState|null;room:RoomView|null;session:Session|null;replay:ReplayArchive|null;revision:number;
+ /** Distinguish a restored seat from old tabs that remember the same revision. */
+ seatGeneration?:string;
 }
 export const LIBRARY_DB='painted-realms.library.v1';
 export const LEGACY_SOLO='painted-realms.solo.v1';
@@ -46,7 +48,7 @@ export function roomRecord(room:RoomView|null,session:Session,previous?:Adventur
  const board=game?playerBoard(game,session.playerId):null;
  const me=room?.players.find(p=>p.id===session.playerId);
  const replay=room?.replay??previous?.replay??(game?newReplay(game,false):null);
- return {meta:{id:`room-${session.code}-${session.playerId}`,title:previous?.meta.title??`${me?.name??'Online game'} · ${session.code}`,kind:'online',status:room?(game?.status??'lobby'):(previous?.meta.status??'lobby'),createdAt:previous?.meta.createdAt??room?.createdAt??now,updatedAt:now,pinned:previous?.meta.pinned??false,archived:previous?.meta.archived??false,heroName:me?.name??previous?.meta.heroName??'Adventurer',heroClass:me?.heroClass??previous?.meta.heroClass??'ranger',sceneName:board?boardName(board):'Lobby',scene:board?.scene??0,round:game?.round??0,roomCode:session.code,yourTurn:game?.status==='playing'&&game.actors.find(a=>a.id===game.activeActorId)?.playerId===session.playerId,recordedActions:replay?.commands.length??0,...journal(room?.options??game?.options,game,session.playerId)},game,room:room??previous?.room??null,session,replay,revision:(previous?.revision??0)+1};
+ return {seatGeneration:previous?.seatGeneration,meta:{id:`room-${session.code}-${session.playerId}`,title:previous?.meta.title??`${me?.name??'Online game'} · ${session.code}`,kind:'online',status:room?(game?.status??'lobby'):(previous?.meta.status??'lobby'),createdAt:previous?.meta.createdAt??room?.createdAt??now,updatedAt:now,pinned:previous?.meta.pinned??false,archived:previous?.meta.archived??false,heroName:me?.name??previous?.meta.heroName??'Adventurer',heroClass:me?.heroClass??previous?.meta.heroClass??'ranger',sceneName:board?boardName(board):'Lobby',scene:board?.scene??0,round:game?.round??0,roomCode:session.code,yourTurn:game?.status==='playing'&&game.actors.find(a=>a.id===game.activeActorId)?.playerId===session.playerId,recordedActions:replay?.commands.length??0,...journal(room?.options??game?.options,game,session.playerId)},game,room:room??previous?.room??null,session,replay,revision:(previous?.revision??0)+1};
 }
 export function updateSoloRecord(previous:AdventureRecord,game:GameState,replay:ReplayArchive,now=Date.now()):AdventureRecord {
  return {...previous,game,replay,revision:previous.revision+1,meta:{...previous.meta,status:game.status,updatedAt:now,scene:game.scene,sceneName:boardName(game),round:game.round,yourTurn:game.status==='playing',recordedActions:replay.commands.length,...journal(game.options,game)}};
@@ -77,14 +79,26 @@ export class AdventureStore {
  async all():Promise<AdventureRecord[]>{
   const db=await this.open();return new Promise((resolve,reject)=>{const tx=db.transaction('adventures','readonly'),request=tx.objectStore('adventures').getAll();request.onsuccess=()=>resolve(request.result as AdventureRecord[]);request.onerror=()=>reject(request.error);});
  }
- async put(record:AdventureRecord,expectedRevision?:number):Promise<void>{
+ async put(record:AdventureRecord,expectedRevision?:number,restoreSeat=false):Promise<void>{
   const db=await this.open();return new Promise((resolve,reject)=>{
    const tx=db.transaction(['adventures','settings'],'readwrite'),store=tx.objectStore('adventures');let conflict=false,deleted=false;
    const tombstone=tx.objectStore('settings').get(`deleted-${record.meta.id}`);
    tombstone.onsuccess=()=>{
-    if(tombstone.result){deleted=true;tx.abort();return;}
+    if(tombstone.result){
+     // Only an explicit device move can bring back a previously deleted seat.
+     if(!restoreSeat||!record.session||expectedRevision!==0){deleted=true;tx.abort();return;}
+     record.seatGeneration=crypto.randomUUID();
+     tx.objectStore('settings').delete(`deleted-${record.meta.id}`);
+    }
     const request=store.get(record.meta.id);
-    request.onsuccess=()=>{const previous=request.result as AdventureRecord|undefined;if(expectedRevision!==undefined&&(previous?.revision??0)!==expectedRevision){conflict=true;tx.abort();return;}try{store.put(record);}catch{tx.abort();}};
+    request.onsuccess=()=>{
+     const previous=request.result as AdventureRecord|undefined;
+     if((previous&&previous.seatGeneration!==record.seatGeneration)||
+        (expectedRevision!==undefined&&(previous?.revision??0)!==expectedRevision)){
+      conflict=true;tx.abort();return;
+     }
+     try{store.put(record);}catch{tx.abort();}
+    };
    };
    tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??new Error('Could not save this adventure.'));tx.onabort=()=>reject(new Error(deleted?'This saved game was deleted in another tab. Return to Games.':conflict?'This game changed in another tab. Return to Games and reopen it before playing.':'Your browser could not save this game. Keep this tab open and free some storage.'));
   });

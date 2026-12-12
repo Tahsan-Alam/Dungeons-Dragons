@@ -20,6 +20,7 @@ export const ROOM_CAPACITY = 10;
 export const ROOM_LIFETIME = 30 * 24 * 60 * 60 * 1000;
 export const OFFLINE_AFTER = 45_000;
 const HOST_TRANSFER_AFTER = 90_000;
+const TRANSFER_LIFETIME = 3 * 60_000;
 const CLASSES: readonly HeroClass[] = HERO_CLASSES;
 const BOT_NAMES = ['Pip', 'Clover', 'Wren', 'Moss', 'Bramble', 'Fern', 'Otto', 'Cricket', 'Rue'];
 export type RoomCommand =
@@ -195,6 +196,70 @@ export class RoomService {
       started:!!room.game,capacity:ROOM_CAPACITY,players:room.players.map(p=>({name:p.name,heroClass:p.heroClass,bot:p.bot,ready:p.ready,...(p.heroId?{heroId:p.heroId}:{})}))};
   }
 
+  // The receiving device keeps its random request ID private. Only the display
+  // code crosses devices. Approving it requires the current seat's bearer token.
+  async transfer(codeInput:unknown, input:Record<string,unknown>, token?:string) {
+    const code=this.code(codeInput);
+    const {action,pairingCode}=input;
+    if(action!=='begin'&&action!=='collect'&&action!=='approve'&&action!=='cancel')
+      return reject('Choose a device action.');
+    if(action!=='approve'&&!input.requestId)return reject('A new device request is required.');
+    const fromHash=action==='approve'&&token?await hash(token):undefined;
+    const recipientToken=action==='approve'?'':await hash(`seat-transfer:${code}:${requestIdOf(input.requestId)}`);
+    const recipientHash=recipientToken&&await hash(recipientToken);
+    for(let attempt=0;attempt<16;attempt++){
+      const record=await this.load(code), now=this.now();
+      // Waiting requests never clone the board or refresh the room's lifetime.
+      const pending=(record.transfers??[]).filter(t=>t.expiresAt>now);
+      const next={...record,transfers:pending,revision:record.revision+1};
+      if(action==='approve'){
+        if(!fromHash)return reject('Open this hero on the original device.',401,'UNAUTHORIZED');
+        if(typeof pairingCode!=='string'||!/^\d{8}$/.test(pairingCode))return reject('Enter the eight digits on your other device.');
+        this.authenticate(record,fromHash);
+        const match=pending.find(t=>t.pairingCode===pairingCode);
+        if(!match || (match.fromHash && match.fromHash!==fromHash))
+          return reject('Check the code on the new device or request a fresh one.',409,'INVALID_PAIRING');
+        if(match.fromHash===fromHash)return {approved:true};
+        next.transfers=pending.filter(t=>t.fromHash!==fromHash).map(t=>t===match?{...t,fromHash}:t);
+        if(await this.store.compareAndSwap(code,record.revision,next))return {approved:true};
+        continue;
+      }
+
+      // A lost response after committing the move can be recovered by this
+      // recipient alone, even after a restart or a later turn.
+      const current=Object.keys(record.tokenHashes).find(id=>record.tokenHashes[id]===recipientHash);
+      if(current)return {session:{code,playerId:current,token:recipientToken},room:publicView(record)};
+      const request=pending.find(t=>t.recipientHash===recipientHash);
+      if(action==='begin'){
+        if(request)return {pairingCode:request.pairingCode,expiresAt:request.expiresAt};
+        if(pending.length>=20)return reject('Too many devices are waiting. Try again in a few minutes.',429,'RATE_LIMITED');
+        const digits=crypto.getRandomValues(new Uint32Array(1))[0];
+        const pairingCode=String(digits%100_000_000).padStart(8,'0');
+        if(pending.some(t=>t.pairingCode===pairingCode))continue;
+        const expiresAt=now+TRANSFER_LIFETIME;
+        pending.push({pairingCode,recipientHash,expiresAt});
+        if(await this.store.compareAndSwap(code,record.revision,next))return {pairingCode,expiresAt};
+        continue;
+      }
+      if(!request)return reject('This device code expired. Request a new one.',410,'TRANSFER_EXPIRED');
+      if(action==='cancel'){
+        next.transfers=pending.filter(t=>t!==request);
+        if(await this.store.compareAndSwap(code,record.revision,next))return {cancelled:true};
+        continue;
+      }
+      if(!request.fromHash)return {waiting:true,pairingCode:request.pairingCode,expiresAt:request.expiresAt};
+      const playerId=this.authenticate(record,request.fromHash);
+      next.transfers=pending.filter(t=>t!==request);
+      next.movedFrom={...record.movedFrom,[playerId]:request.fromHash};
+      next.tokenHashes={...record.tokenHashes,[playerId]:recipientHash};
+      next.room={...record.room,players:record.room.players.map(p=>p.id===playerId?{...p,lastSeen:now}:p)};
+      next.expiresAt=now+ROOM_LIFETIME;
+      if(await this.store.compareAndSwap(code,record.revision,next))
+        return {session:{code,playerId,token:recipientToken},room:publicView(next)};
+    }
+    return reject('The room is busy. Please try again.',503,'BUSY');
+  }
+
   async get(codeInput: unknown, token: string, knownVersion?: number, passive=false): Promise<{room:RoomView}|{unchanged:true;version:number;players:RoomPlayer[];hostId:string}> {
     const code=this.code(codeInput), tokenHash=await hash(token);
     for(let i=0;i<16;i++) {
@@ -270,7 +335,7 @@ export class RoomService {
           const target=room.players.find(p=>p.id===command.playerId);
           if(!target) return reject('That player is no longer in the room.');
           room.players=room.players.filter(p=>p.id!==command.playerId);
-          delete next.tokenHashes[command.playerId]; break;
+          this.revokeSeat(next,command.playerId); break;
         }
         case 'start':
           requireHost();requireLobby();
@@ -297,7 +362,7 @@ export class RoomService {
           room.game=runBots(applyAction(room.game,owner.id,{type:'end'}));room.replay=appendReplay(room.replay!,{type:'action',playerId:owner.id,action:{type:'end'}});break;
         }
         case 'leave': {
-          room.players=room.players.filter(p=>p.id!==playerId);delete next.tokenHashes[playerId];
+          room.players=room.players.filter(p=>p.id!==playerId);this.revokeSeat(next,playerId);
           if(room.game) {
             const actor=room.game.actors.find(a=>a.playerId===playerId);
             if(actor)actor.bot=true;
@@ -367,8 +432,17 @@ export class RoomService {
     if(!room || room.expiresAt<=this.now())return reject('This room could not be found or has expired.',404,'ROOM_NOT_FOUND');
     return room;
   }
+  private revokeSeat(record:StoredRoom,playerId:string) {
+    const tokenHash=record.tokenHashes[playerId];
+    if(!tokenHash)return;
+    if(record.transfers)record.transfers=record.transfers.filter(t=>t.fromHash!==tokenHash);
+    delete record.movedFrom?.[playerId];
+    delete record.tokenHashes[playerId];
+  }
   private authenticate(record:StoredRoom,tokenHash:string) {
     const playerId=Object.keys(record.tokenHashes).find(id=>record.tokenHashes[id]===tokenHash);
+    if(!playerId&&Object.values(record.movedFrom??{}).includes(tokenHash))
+      return reject('Your hero moved to another device. Continue playing there.',401,'SEAT_MOVED');
     if(!playerId || !record.room.players.some(p=>p.id===playerId&&!p.bot))return reject('Your seat is no longer available. Rejoin the lobby with its room code.',401,'UNAUTHORIZED');
     return playerId;
   }

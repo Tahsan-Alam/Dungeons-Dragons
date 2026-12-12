@@ -4,6 +4,9 @@ export interface StoredRoom {
   revision: number;
   room: RoomView;
   tokenHashes: Record<string, string>;
+  // Private to the server. A pairing code authorizes nothing without the current seat.
+  transfers?: {pairingCode:string; recipientHash:string; expiresAt:number; fromHash?:string}[];
+  movedFrom?: Record<string, string>;
   requests: { id: string; playerId: string }[];
   admissions?: { kind:'create'|'join'; requestHash:string; payloadHash:string; playerId:string }[];
   expiresAt: number;

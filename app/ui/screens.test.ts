@@ -4,7 +4,7 @@ import {createGame} from '../../game/engine.ts';
 import {DEFAULT_OPTIONS} from '../../game/types.ts';
 import {adventureRecap,fallenLine} from './recap.ts';
 import {addExchange,THREAD_LIMIT} from './narrator-thread.ts';
-import {normalizePartyCode,partyCodeComplete,openSeats} from './party.ts';
+import {normalizePartyCode,partyCodeComplete,openSeats,partyInviteUrl} from './party.ts';
 
 const player={id:'you',name:'Mira',heroClass:'ranger' as const,color:'#557766',bot:false};
 const game=()=>createGame([player],{...DEFAULT_OPTIONS,seed:'recap'});
@@ -52,4 +52,9 @@ test('party codes are six letters and seats never go negative',()=>{
  assert.equal(normalizePartyCode('ab-c1 defgh'),'ABCDEF');
  assert.equal(partyCodeComplete('ABCDEF'),true);assert.equal(partyCodeComplete('ABCDE'),false);
  assert.equal(openSeats(3),7);assert.equal(openSeats(10),0);assert.equal(openSeats(12),0);
+});
+
+test('QR and shared invitations only carry the public room code',()=>{
+ assert.equal(partyInviteUrl('https://game.example/old?room=OLDONE&extra=private#games','ABCDEF'),
+  'https://game.example/?room=ABCDEF');
 });

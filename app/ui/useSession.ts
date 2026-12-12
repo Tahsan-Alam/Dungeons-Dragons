@@ -63,7 +63,7 @@ export function useSession(){
  const [soloSteps,setSoloSteps]=useState<{game:GameState;frames:GameState[]}|null>(null);
  const [library,setLibrary]=useState<SavedAdventure[]>([]),[libraryReady,setLibraryReady]=useState(false),[activeId,setActiveId]=useState<string|null>(null),[inLibrary,setInLibrary]=useState(true);
  const records=useRef(new Map<string,AdventureRecord>()),store=useRef<AdventureStore|null>(null),active=useRef<string|null>(null),persisted=useRef(new Map<string,number>()),saving=useRef(Promise.resolve()),deleting=useRef(new Set<string>()),generation=useRef(0),failedWrites=useRef(new Map<string,boolean>());
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[connection,setConnection]=useState<'online'|'reconnecting'|'local'>('local');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[connection,setConnection]=useState<'online'|'reconnecting'|'local'|'moved'>('local');
  const latest=useRef({room,session});latest.current={room,session};
  const lock=useRef(false),mounted=useRef(true),controllers=useRef(new Set<AbortController>());
  const pendingAdmission=useRef<PendingAdmission|null>(null),pendingCommand=useRef<PendingCommand|null>(null);
@@ -86,17 +86,17 @@ export function useSession(){
   const lastRoom=all.filter(r=>r.meta.kind==='online'&&!r.meta.archived&&r.session).sort((a,b)=>b.meta.updatedAt-a.meta.updatedAt)[0];setSavedSession(lastRoom?.session??null);
  }
  function select(id:string|null){active.current=id;setActiveId(id);setInLibrary(id===null);}
- function saveRecord(record:AdventureRecord){
+ function saveRecord(record:AdventureRecord,restoreSeat=false){
   if(deleting.current.has(record.meta.id))return Promise.resolve();
   generation.current++;
   records.current.set(record.meta.id,record);refreshLibrary();
-  const writeJob=saving.current.catch(()=>{}).then(async()=>{if(deleting.current.has(record.meta.id))return;await store.current!.put(record,persisted.current.get(record.meta.id)??0);persisted.current.set(record.meta.id,record.revision);failedWrites.current.delete(record.meta.id);});
+  const writeJob=saving.current.catch(()=>{}).then(async()=>{if(deleting.current.has(record.meta.id))return;await store.current!.put(record,persisted.current.get(record.meta.id)??0,restoreSeat);persisted.current.set(record.meta.id,record.revision);failedWrites.current.delete(record.meta.id);});
   saving.current=writeJob;writeJob.catch(e=>{failedWrites.current.set(record.meta.id,e instanceof Error&&e.message.includes('another tab'));if(mounted.current)setError(e instanceof Error?e.message:'This game could not be saved. Keep this tab open.');});return writeJob;
  }
  function saveRoom(incoming:RoomView,auth:Session){
   const id=`room-${auth.code}-${auth.playerId}`,previous=records.current.get(id);
   if(deleting.current.has(id))return;
-  if(previous?.room&&previous.room.version>=incoming.version)return;
+  if(previous?.room&&previous.room.version>=incoming.version&&previous.session?.token===auth.token)return;
   void saveRecord(roomRecord(incoming,auth,previous)).catch(()=>{});
  }
 
@@ -109,6 +109,13 @@ export function useSession(){
   latest.current.room=next;setRoom(next);
   if(latest.current.session)saveRoom(next,latest.current.session);
  }
+ function forgetPendingCommand({code,playerId}:Session){
+  write(`${COMMAND_KEY}.${code}.${playerId}`,null,sessionStorage);
+  if(pendingCommand.current?.code===code&&pendingCommand.current.playerId===playerId){
+   pendingCommand.current=null;
+   write(COMMAND_KEY,null,sessionStorage);
+  }
+ }
  function closeRoom(forget:boolean){
   const departing=latest.current.session??savedSession;
   latest.current={room:null,session:null};setRoom(null);setSession(null);setConnection('local');
@@ -117,12 +124,18 @@ export function useSession(){
    if(departing){const id=`room-${departing.code}-${departing.playerId}`,record=records.current.get(id);if(record)void saveRecord({...record,session:null,revision:record.revision+1,meta:{...record.meta,status:record.game?.status==='playing'||!record.game?'unavailable':record.game.status,yourTurn:false,updatedAt:Date.now()}}).catch(()=>{});}
    // Another tab may have saved a different room after this tab joined.
    for(const store of [sessionStorage,localStorage]){const value=read(SESSION_KEY,store);if(!departing||(validSession(value)&&value.token===departing.token))write(SESSION_KEY,null,store);}
-   pendingCommand.current=null;write(COMMAND_KEY,null,sessionStorage);
+   if(departing)forgetPendingCommand(departing);
   }
  }
  function handleError(e:unknown){
   if(!mounted.current)return;
-  if(e instanceof ApiError){if(e.room)acceptRoom(e.room);if(e.terminal&&e.roomCode&&(latest.current.session?.code===e.roomCode||savedSession?.code===e.roomCode))closeRoom(true);}
+  if(e instanceof ApiError){
+   if(e.room)acceptRoom(e.room);
+   if(e.terminal&&e.roomCode&&latest.current.session?.code===e.roomCode){
+    closeRoom(true);
+    if(e.code==='SEAT_MOVED'){setConnection('moved');setError('');return;}
+   }
+  }
   setError(e instanceof Error?e.message:'Something went wrong. Please try again.');
  }
  async function api(path:string,body?:unknown,auth?:Session,external?:AbortSignal):Promise<ApiData>{
@@ -170,6 +183,24 @@ export function useSession(){
  }
  async function createRoom(name:string,heroClass:HeroClass,options:GameOptions,heroId?:string){return guarded(()=>admit('/api/rooms',heroId?{name,heroClass,heroId,options}:{name,heroClass,options}));}
  async function joinRoom(code:string,name:string,heroClass:HeroClass,heroId?:string){return guarded(()=>admit('/api/rooms/join',heroId?{code:code.trim().toUpperCase(),name,heroClass,heroId}:{code:code.trim().toUpperCase(),name,heroClass}));}
+ async function receiveSeat(value:unknown){
+  const {session:auth,room:incoming}=parseData(value);
+  if(!auth||!incoming||auth.code!==incoming.code||!incoming.players.some(p=>p.id===auth.playerId&&!p.bot))
+   throw new Error('The server could not confirm your hero.');
+  const id=`room-${auth.code}-${auth.playerId}`;
+  await reloadLibrary(id);
+  const record=roomRecord(incoming,auth,records.current.get(id));
+  record.meta.archived=false;
+  await saveRecord(record,true);
+  forgetPendingCommand(auth);
+  persist(auth);
+  acceptRoom(incoming,true);
+  select(id);
+  setSolo(null);
+  setConnection('online');
+  setError('');
+  return record.meta;
+ }
  async function openSaved(id:string){
   if(deleting.current.has(id))return false;
   await reloadLibrary(id);
@@ -287,19 +318,19 @@ export function useSession(){
     const record=waiting.length?waiting[index++%waiting.length]:null;
     if(record?.session){try{
      const data=await api(`/api/rooms/${record.session.code}?version=${record.room?.version??-1}&background=1`,undefined,record.session);
-     if(!stopped&&data.room&&records.current.has(record.meta.id))savePolledRoom(data.room,record.session);
-    }catch(e){if(!stopped&&e instanceof ApiError&&e.terminal){const current=records.current.get(record.meta.id);if(current)void savePolledRecord({...current,session:null,revision:current.revision+1,meta:{...current.meta,status:current.game?.status==='playing'||!current.game?'unavailable':current.game.status,yourTurn:false}}).catch(()=>{});}}}
+     if(!stopped&&data.room&&records.current.get(record.meta.id)?.session?.token===record.session.token)savePolledRoom(data.room,record.session);
+    }catch(e){if(!stopped&&e instanceof ApiError&&e.terminal){const current=records.current.get(record.meta.id);if(current?.session?.token===record.session.token)void savePolledRecord({...current,session:null,revision:current.revision+1,meta:{...current.meta,status:current.game?.status==='playing'||!current.game?'unavailable':current.game.status,yourTurn:false}}).catch(()=>{});}}}
    }
    if(!stopped)timer=setTimeout(poll,2500);
   };void poll();return()=>{stopped=true;if(timer)clearTimeout(timer);};
  },[inLibrary,libraryReady]);
- const acceptPolledRoom=useEffectEvent((room:RoomView)=>acceptRoom(room)),closePolledRoom=useEffectEvent((forget:boolean)=>closeRoom(forget)),handlePollError=useEffectEvent((e:unknown)=>handleError(e));
+ const acceptPolledRoom=useEffectEvent((room:RoomView)=>acceptRoom(room)),handlePollError=useEffectEvent((e:unknown)=>handleError(e));
  useEffect(()=>{
   if(!session)return;
-  let stopped=false,timer:ReturnType<typeof setTimeout>|undefined,controller:AbortController|undefined,failures=0;
+  let stopped=false,timer:ReturnType<typeof setTimeout>|undefined,controller:AbortController|undefined,failures=0,retryAt=0;
   const poll=async()=>{
-   if(stopped)return;
-   if(document.hidden){timer=setTimeout(poll,4000);return;}
+   if(stopped||controller||document.hidden)return;
+   if(retryAt>Date.now()){timer=setTimeout(poll,retryAt-Date.now());return;}
    const current=latest.current.room;let delay=1200;
    try{
     controller=new AbortController();
@@ -315,12 +346,19 @@ export function useSession(){
     if(stopped||latest.current.session?.token!==session.token)return;
     if(e instanceof ApiError&&e.terminal){stopped=true;handlePollError(e);return;}
     failures++;
-    if(failures>=6){stopped=true;closePolledRoom(false);setError('The connection is still unavailable. Your seat is saved; return to the menu and reconnect when you’re ready.');return;}
+    if(e instanceof ApiError&&e.retryAfter)retryAt=Date.now()+e.retryAfter*1000;
     setConnection('reconnecting');delay=e instanceof ApiError&&e.retryAfter?e.retryAfter*1000:Math.min(15_000,1200*2**failures);
-   }finally{if(!stopped&&latest.current.session?.token===session.token)timer=setTimeout(poll,delay);}
+   }finally{controller=undefined;if(!stopped&&latest.current.session?.token===session.token)timer=setTimeout(poll,delay);}
   };
+  const resume=()=>{
+   if(document.hidden||controller||stopped)return;
+   clearTimeout(timer);
+   void poll();
+  };
+  document.addEventListener('visibilitychange',resume);
+  window.addEventListener('online',resume);
   timer=setTimeout(poll,1000);
-  return()=>{stopped=true;if(timer)clearTimeout(timer);controller?.abort();};
+  return()=>{stopped=true;clearTimeout(timer);controller?.abort();document.removeEventListener('visibilitychange',resume);window.removeEventListener('online',resume);};
  },[session]);
-  return {game:room?.game||solo,soloSteps:room?null:soloSteps,archive:room?.replay??null,room,session,saved,savedSession,busy,error,setError,connection,startSolo,resumeSolo,createRoom,joinRoom,resumeRoom,command,action,narrate,steer,library,libraryReady,activeId,openSaved,backToLibrary,updateSaved,deleteSaved,replayFor};
+  return {game:room?.game||solo,soloSteps:room?null:soloSteps,archive:room?.replay??null,room,session,saved,savedSession,busy,error,setError,connection,startSolo,resumeSolo,createRoom,joinRoom,receiveSeat,resumeRoom,command,action,narrate,steer,library,libraryReady,activeId,openSaved,backToLibrary,updateSaved,deleteSaved,replayFor};
 }

@@ -5,7 +5,8 @@ import type {CSSProperties} from 'react';
 import type {RoomPlayer,RoomView,Session} from '../../game/types';
 import {CLASS_INFO} from '../../game/types';
 import {HEROES,HERO_ART_RATIO} from '../../game/presets';
-import {openSeats} from './party';
+import {openSeats,partyInviteUrl} from './party';
+import {InviteDialog,MoveHero} from './PartyDevices';
 import {Icon} from './Art';
 import {RealmButton,Portrait,Check} from './RealmKit';
 import {GameMasterPortrait,gameMasterArt,gameMasterLabel} from './GameMasterArt';
@@ -30,8 +31,9 @@ export function CampFigure({player,slot}:{player:RoomPlayer;slot:[number,number,
  </>;
 }
 
-export default function PartyCamp({room,session,busy,command,onMenu}:{room:RoomView;session:Session;busy:boolean;command:(c:unknown)=>unknown;onMenu:()=>void}){
+export default function PartyCamp({room,session,busy,command,onMenu,reconnecting}:{room:RoomView;session:Session;busy:boolean;command:(c:unknown)=>unknown;onMenu:()=>void;reconnecting:boolean}){
  const host=room.hostId===session.playerId,me=room.players.find(p=>p.id===session.playerId);
+ const [dialog,setDialog]=useState<'invite'|'move'|null>(null);
  const [copied,setCopied]=useState(false),[copyFailed,setCopyFailed]=useState(false),[confirmLeave,setConfirmLeave]=useState(false),[canShare,setCanShare]=useState(false);
  const copyTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  useEffect(()=>()=>{if(copyTimer.current)clearTimeout(copyTimer.current)},[]);
@@ -40,7 +42,7 @@ export default function PartyCamp({room,session,busy,command,onMenu}:{room:RoomV
  useEffect(()=>{setCanShare(typeof navigator.share==='function')},[]);
  const story=room.options.creation?.story,title=story?.title||'The lost lantern',seats=openSeats(room.players.length);
  const narrator=room.options.creation?.narrator,gm=gameMasterArt(narrator).legacy,policy=gameMasterPolicy(narrator);
- const inviteUrl=()=>{const url=new URL(location.href);url.searchParams.set('room',room.code);return url.href};
+ const inviteUrl=()=>partyInviteUrl(location.origin,room.code);
  async function copy(){try{await navigator.clipboard.writeText(inviteUrl());setCopied(true);setCopyFailed(false);if(copyTimer.current)clearTimeout(copyTimer.current);copyTimer.current=setTimeout(()=>setCopied(false),2500)}catch{setCopyFailed(true)}}
  async function share(){try{await navigator.share({title:'Painted Realms',text:`Join my party for “${title}”. Party code: ${room.code}`,url:inviteUrl()})}catch(error){/* Closing the share sheet is not a failure. */if((error as Error)?.name!=='AbortError')void copy()}}
  useChangeCue(room.players.length,'ui-join');useChangeCue(room.players.filter(p=>p.ready).length,'ui-latch');
@@ -67,13 +69,20 @@ export default function PartyCamp({room,session,busy,command,onMenu}:{room:RoomV
     <p className="realm-eyebrow">Party camp</p>
     <h1 id="camp-title">{title}</h1>
     <p className="camp-meta">{narrator?`Told by ${gameMasterName(narrator)}`:'Your narrator'} · {room.options.rules==='simple'?'Streamlined rules':'Classic rules'}</p>
-    <div className="camp-leave-row"><RealmButton small disabled={busy} aria-expanded={confirmLeave} onClick={()=>setConfirmLeave(v=>!v)}>Leave party</RealmButton></div>
+    <div className="camp-leave-row">
+     <RealmButton small disabled={busy} onClick={()=>setDialog('move')}>Move my hero</RealmButton>
+     <RealmButton small disabled={busy} aria-expanded={confirmLeave} onClick={()=>setConfirmLeave(v=>!v)}>Leave party</RealmButton>
+    </div>
     {confirmLeave?<div className="camp-confirm realm-panel" role="group" aria-label="Confirm leaving party"><span>Leave this party and give up your seat?</span>
      <RealmButton small onClick={()=>setConfirmLeave(false)}>Stay</RealmButton><RealmButton small variant="primary" disabled={busy} onClick={async()=>{if(await command({type:'leave'}))onMenu()}}>Leave party</RealmButton></div>:null}
    </header>
    <section className="camp-invite realm-panel" aria-label="Invite">
     <p className="realm-eyebrow">Party code</p><strong className="camp-code">{room.code}</strong>
-    <div className="camp-invite-actions"><RealmButton small onClick={copy}>{copied?'Copied':'Copy invite'}</RealmButton>{canShare?<RealmButton small onClick={()=>void share()}>Share Invite</RealmButton>:null}</div>
+    <div className="camp-invite-actions">
+     <RealmButton small onClick={()=>setDialog('invite')}>Show QR</RealmButton>
+     <RealmButton small onClick={copy}>{copied?'Copied':'Copy invite'}</RealmButton>
+     {canShare?<RealmButton small onClick={()=>void share()}>Share invite</RealmButton>:null}
+    </div>
     {copyFailed?<p className="camp-note" role="status">Copy is unavailable. Share the party code above.</p>:null}
    </section>
    <section className="camp-seats realm-panel" aria-label="Seats">
@@ -88,7 +97,7 @@ export default function PartyCamp({room,session,busy,command,onMenu}:{room:RoomV
     <p><span className="realm-eyebrow">{gameMasterLabel(narrator)??'Your narrator'}</span>“{policy?.opening??gm?.lines.setOut??story?.synopsis??'Gather round the fire. When everyone is ready, the road begins.'}”</p>
    </section>
    <div className="camp-action">
-    <p role="status"><strong>{ready.length} of {room.players.length} ready</strong><span>{waitingText}</span></p>
+    <p role="status"><strong>{ready.length} of {room.players.length} ready</strong><span>{reconnecting?'Reconnecting…':waitingText}</span></p>
     {host?<RealmButton variant="primary" minWidth={190} disabled={busy||!canStart} onClick={()=>command({type:'start'})}>Start Quest</RealmButton>
      :<RealmButton variant={me?.ready?'secondary':'primary'} minWidth={160} disabled={busy} aria-pressed={!!me?.ready} onClick={()=>command({type:'ready',ready:!me?.ready})}>{me?.ready?'Not ready yet':'Ready'}</RealmButton>}
    </div>
@@ -101,5 +110,7 @@ export default function PartyCamp({room,session,busy,command,onMenu}:{room:RoomV
     <span><strong>{p.name}{p.id===session.playerId?' (you)':''}</strong><span>{CLASS_INFO[p.heroClass].name}{p.bot?' · Companion':p.id===room.hostId?' · Host':''}</span></span>{status(p)}{remove(p)}
    </li>})}
   </ul>
+ {dialog==='invite'?<InviteDialog code={room.code} onClose={()=>setDialog(null)}/>:null}
+ {dialog==='move'?<MoveHero session={session} name={me?.name} onClose={()=>setDialog(null)}/>:null}
  </main></div>;
 }
