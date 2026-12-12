@@ -136,7 +136,7 @@ export default function WorldCreation({scope,name,personality,initialBrief,appro
       {proposal?<><div className="world-actions"><RealmButton variant="primary" disabled={creation.pending||artWork!=='idle'} onClick={()=>void approve()}>{artWork==='painting'?'Painting your world…':artWork==='choosing'?'Choosing art…':'Approve world'}</RealmButton>
        <RealmButton disabled={creation.pending||artWork!=='idle'} onClick={revise}>Revise</RealmButton>
        <button type="button" className="qs-link" disabled={creation.pending||artWork!=='idle'} onClick={()=>{version.current++;setBrief(initialBrief);setProposal(null);setArtNote('');revise();}}>Discard proposal</button></div>
-       <p className="world-art-hint">{paintArt?'Approving can use the shared allowance to paint new scenes and creatures.':'Approving picks the closest art already made for the game.'}</p></>:null}
+       <p className="world-art-hint">{paintArt?'Approving can use the shared allowance to paint new scenes and creatures.':'On approval, the server matches your brief and world to existing art for free.'}</p></>:null}
      </div></>:<div className="world-preview-body">
       <h2>World preview</h2><p>Your world appears here for review. The Game Master uses the closest available boards and creatures.</p>
       <label className="world-starter">Starter worlds<select value={starter} onChange={event=>setStarter(event.target.value as typeof starter)}>{TALES.map(tale=><option key={tale.id} value={tale.id}>{tale.title}</option>)}</select></label>
