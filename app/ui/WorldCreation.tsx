@@ -14,10 +14,10 @@ import {RealmButton,RealmTools,QuestSteps} from './RealmKit';
 import './world-creation.css';
 
 type Line={role:'player'|'narrator';text:string};
-type Props={name:string;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
+type Props={scope:string;name:string;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
 
-export default function WorldCreation({name,personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
- const [savedAI,setSavedAI]=useAIPreference(),[scope]=useState(()=>crypto.randomUUID());
+export default function WorldCreation({scope,name,personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
+ const [savedAI,setSavedAI]=useAIPreference();
  const access=useAIAvailability(savedAI);
  const creation=useCreation(scope), profile=gameMasterProfile(personality,name);
  const speaker=gameMasterName(profile)??GAME_MASTER_TITLE;
@@ -28,7 +28,21 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
  // Approving chooses (or, with World art on, paints) the world's pictures before it is handed to setup.
  const [artWork,setArtWork]=useState<'idle'|'choosing'|'painting'>('idle'),[artNote,setArtNote]=useState('');
  const version=useRef(0), requestRef=useRef<(text:string)=>Promise<{reply:string}|null>>(async()=>null);
- const heading=useRef<HTMLHeadingElement>(null);
+ const heading=useRef<HTMLHeadingElement>(null),review=useRef<HTMLElement>(null),prompt=useRef<HTMLTextAreaElement>(null);
+ const showPreview=useRef(false);
+ function reviewWorld(){
+  review.current?.focus({preventScroll:true});
+  review.current?.scrollIntoView({block:'start'});
+ }
+ function revise(){
+  prompt.current?.focus({preventScroll:true});
+  prompt.current?.scrollIntoView({block:'center'});
+ }
+ useEffect(()=>{
+  if(!proposal||!showPreview.current)return;
+  showPreview.current=false;
+  reviewWorld();
+ },[proposal]);
  useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
  useEffect(()=>{if(access)adoptLegacyAIUnlock(access.unlocked);},[access]);
 
@@ -57,7 +71,11 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
   if(!current)setBrief(said);
   setLines(previous=>[...previous,{role:'player' as const,text:said},{role:'narrator' as const,text:result.reply}].slice(-12));
   const draft=result.story??result.guide?.proposal?.story;
-  if(draft){setProposalKind(result.source==='openai'?'AI proposal':'Built-in proposal');setProposal(parseStory(draft));}
+  if(draft){
+   // A conversation can reply while the player is already typing the next message.
+   showPreview.current=!fromVoice&&prompt.current?.value===text&&!document.querySelector('dialog[open]');
+   setProposalKind(result.source==='openai'?'AI proposal':'Built-in proposal');setProposal(parseStory(draft));
+  }
   if(!fromVoice&&!live.speakerMuted)void live.speak(result.reply);
   return {reply:result.reply};
  }
@@ -65,7 +83,7 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
  async function send(){const sent=message;if(await converse(sent))setMessage(current=>current===sent?'':current);}
  function previewStarter(){
   const tale=TALES.find(candidate=>candidate.id===starter);
-  if(tale){version.current++;creation.setError('');setProposalKind('Starter world');setProposal(tale.story);setBrief('');}
+  if(tale){version.current++;showPreview.current=true;creation.setError('');setProposalKind('Starter world');setProposal(tale.story);setBrief('');}
  }
  async function approve(){
   if(!proposal||artWork!=='idle')return;
@@ -89,7 +107,7 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
     <p className="world-reply" role="status">{creation.pending?`${speaker} is shaping your world…`:lastReply}</p>
     <form className="world-form" onSubmit={event=>{event.preventDefault();void send();}}>
      <label htmlFor="world-message">{shown?'What would you change?':'Describe the world you want to play in'}</label>
-     <textarea id="world-message" maxLength={WORLD_PROMPT_LIMIT} value={message} rows={5} onChange={e=>setMessage(e.target.value)}
+     <textarea ref={prompt} id="world-message" maxLength={WORLD_PROMPT_LIMIT} value={message} rows={5} onChange={e=>setMessage(e.target.value)}
       placeholder={shown?'Ask a question or describe a change to the draft.':'A coastal city named Veyra. Chapter 1 has a tower called the Bellhouse. Monsters: glass wolves. Event: a sudden storm.'}
       onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();void send();}}}/>
      {aiBlocked?<p role="status">AI adventures are unavailable here. Use the built-in storyteller or check AI Features. Your message stays here.</p>
@@ -109,7 +127,7 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
     </div>:null}
     {lines.length>1?<details className="world-history"><summary>Conversation</summary><ol>{lines.map((entry,index)=><li key={index}><strong>{entry.role==='player'?'You':speaker}</strong><p>{entry.text}</p></li>)}</ol></details>:null}
    </section>
-   <section className="realm-panel world-review" aria-label="World preview">
+   <section ref={review} tabIndex={-1} className="realm-panel world-review" aria-label={shown?`World preview, ${shown.title}`:'World preview'}>
     {shown?<><img className={`world-preview-art${preview.painted?' painted':''}`} src={preview.src} alt=""/>
      <div className="world-preview-body">
       <p className="realm-eyebrow">{proposal?proposalKind:'Approved world'} · {shown.biome}</p>
@@ -123,7 +141,8 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
       {!proposal&&shown.art?<p className="world-art-source">{worldArtSummary(shown.art)}</p>:null}
       {artNote&&!proposal?<p className="world-art-note" role="status">{artNote}</p>:null}
       {proposal?<><div className="world-actions"><RealmButton variant="primary" disabled={creation.pending||artWork!=='idle'} onClick={()=>void approve()}>{artWork==='painting'?'Painting your world…':artWork==='choosing'?'Choosing art…':'Approve world'}</RealmButton>
-       <RealmButton disabled={creation.pending||artWork!=='idle'} onClick={()=>{version.current++;setProposal(null);}}>Discard proposal</RealmButton></div>
+       <RealmButton disabled={creation.pending||artWork!=='idle'} onClick={revise}>Revise</RealmButton>
+       <button type="button" className="qs-link" disabled={creation.pending||artWork!=='idle'} onClick={()=>{version.current++;setBrief(initialBrief);setProposal(null);setArtNote('');revise();}}>Discard proposal</button></div>
        <p className="world-art-hint">{paintArt?'Approving can use the shared allowance to paint new scenes and creatures.':'Approving picks the closest art already made for the game.'}</p></>:null}
      </div></>:<div className="world-preview-body">
       <h2>World preview</h2><p>Your world appears here for review. The Game Master uses the closest available boards and creatures.</p>
@@ -135,6 +154,7 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
   {liveActive||live.transcriptStarted?<LiveTranscript lines={live.transcript} active={liveActive} onClear={live.clearTranscript}/>:null}
   </div>
   <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}><span>Back<span className="qs-back-detail"> to personality</span></span></RealmButton>
-   <RealmButton variant="primary" disabled={!approved||!!proposal||creation.pending||artWork!=='idle'} onClick={()=>leave(onContinue)}>Continue to hero</RealmButton></footer>
+   {proposal?<RealmButton onClick={reviewWorld}>Review world</RealmButton>
+    :<RealmButton variant="primary" disabled={!approved||creation.pending||artWork!=='idle'} onClick={()=>leave(onContinue)}>Continue to hero</RealmButton>}</footer>
  </main>;
 }

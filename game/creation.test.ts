@@ -22,6 +22,15 @@ test('generated setup yields distinct hero choices and a validated playable blue
  assert.equal(parseBlueprint({...created,hero:{...created.hero,heroClass:'invincible',hp:999}}),null);
  assert.equal(parseBlueprint({...created,narrator:{...created.narrator,color:'url(evil)'}}),null);
 });
+test('story hero proposals need three distinct valid profiles without attached paintings',()=>{
+ const input={...request,action:'heroes' as const,story:blueprint().story};
+ const {reply,heroes}=creationFixture(input);assert.ok(heroes);
+ const [a,b,c]=heroes;
+ assert.deepEqual(parseCreationResult({reply,heroes},input)?.heroes,heroes);
+ for(const invalid of [[a,b],[a,b,{...c,name:a.name.toUpperCase()}],[a,b,{...c,hp:20}],[a,b,{...c,portrait:'a'.repeat(32)}],[a,{},c]]){
+  assert.equal(parseCreationResult({reply,heroes:invalid},input),null);
+ }
+});
 test('custom category validation rejects misplaced values and suggests a fitting replacement',()=>{
  for(const [category,value] of [['personality','Cheeseburger'],['speakingStyle','2020'],['background','Sarcastic']]){
   const result=creationFixture({...request,action:'trait',category:category as 'personality',value});assert.equal(result.trait!.accepted,false);assert.ok(result.trait!.suggestion);
