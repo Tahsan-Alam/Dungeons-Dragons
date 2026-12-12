@@ -1,12 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {applyAction, createGame, runBots, techniqueTargets} from './engine.ts';
+import {applyAction, areaTechniqueFoes, attackCheck, createGame, runBots, techniqueTargets} from './engine.ts';
 import {FOE_ROLE, TECHNIQUE} from './tactics.ts';
 import type {Actor, FoeRole, GameOptions, GameState, HeroClass, PlayerSpec} from './types.ts';
 
 const options: GameOptions = {rules: 'simple', seed: 'foe-roles', narrator: 'warm', biome: 'woodland', companions: 0, difficulty: 'adventurer'};
 const spec = (id: string, heroClass: HeroClass): PlayerSpec => ({id, name: id, heroClass, color: '#ef997c', bot: false});
 const texts = (game: GameState) => game.events.map(e => e.text);
+
+test('empty area techniques save their use, while old commands still replay',()=>{
+  for(const heroClass of ['mage','druid'] as const) {
+    const game=createGame([spec('a',heroClass)],options), hero=game.actors[0];
+    assert.equal(areaTechniqueFoes(game,hero)?.length,0);
+    assert.throws(()=>applyAction(game,'a',{type:'technique'}),/within 2 tiles/);
+    assert.ok(!hero.techniqueUsed);
+    assert.ok(applyAction({...game,tactics:1},'a',{type:'technique'}).actors[0].techniqueUsed);
+  }
+});
+
+test('the preview includes True aim and agrees with the resolved attack without consuming a die',()=>{
+  const game=createGame([spec('a','ranger')],options), [hero,target]=game.actors;
+  arena(game,[[hero,3,3],[target,4,3]],hero);
+  target.ac=15;
+  hero.boons=['aim'];
+  const before=structuredClone(game);
+  const check=attackCheck(game,hero,target);
+  assert.deepEqual(game,before);
+  assert.equal(check.minimum,9);
+  const result=applyAction(game,'a',{type:'attack',targetId:target.id}).events.find(e=>e.attack)!;
+  assert.equal(result.attack?.bonus,check.bonus);
+  assert.equal(result.attack?.hit,result.roll!>=check.minimum);
+  game.options.difficulty='story';
+  assert.equal(attackCheck(game,hero,target).minimum,2);
+});
 
 /** Open ground, the named actors placed where given, every other foe removed, and `turn` active. */
 function arena(game: GameState, places: [Actor, number, number][], turn: Actor) {

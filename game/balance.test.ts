@@ -1,6 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {simulate} from './balance.ts';
+import {simulate,simulatedParty} from './balance.ts';
+import {createGame,runBots} from './engine.ts';
+import {DEFAULT_OPTIONS} from './types.ts';
+
+test('companions break the six-hero guard loop even from the original blocked position',()=>{
+ const initial=createGame(simulatedParty(6,10),{...DEFAULT_OPTIONS,seed:'balance-simple-10',duration:'standard',difficulty:'adventurer',companions:5});
+ const blocked=runBots(runBots({...initial,tactics:1}));
+ assert.equal(blocked.status,'playing');
+ assert.equal(blocked.scene,2);
+ assert.equal(blocked.actors.filter(a=>!a.enemy&&a.hp>0).length,1);
+ assert.notEqual(runBots({...blocked,tactics:initial.tactics}).status,'playing');
+ assert.notEqual(runBots(runBots(initial)).status,'playing');
+});
 
 // Whole adventures played by the scripted companions. People play better than the companions, so these bounds sit below
 // what a player experiences; they exist to catch a change that makes a difficulty trivial or hopeless.

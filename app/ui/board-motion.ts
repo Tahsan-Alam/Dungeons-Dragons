@@ -1,27 +1,11 @@
-import type {Actor,GameState} from '../../game/types.ts';
+import type {GameState} from '../../game/types.ts';
 import {boardKey} from '../../game/structure-board.ts';
 import type {BoardProjection} from './board-projection.ts';
+import {movementPath as findBoardPath} from '../../game/movement.ts';
+export {findBoardPath};
 export type BoardPoint={x:number;y:number};
 export type ActorMotion={id:string;path:BoardPoint[];duration:number};
-const key=(p:BoardPoint)=>`${p.x},${p.y}`;
-const directions=[[1,0],[-1,0],[0,1],[0,-1]] as const;
 
-/** Mirrors the rules engine's cardinal search, including downed occupied tiles. */
-export function findBoardPath(game:GameState,actor:Actor,target:BoardPoint,maxSteps=actor.movement):BoardPoint[]|null {
- if(!Number.isInteger(target.x)||!Number.isInteger(target.y)||target.x<0||target.y<0||target.x>=game.width||target.y>=game.height)return null;
- const start={x:actor.x,y:actor.y},queue=[start],parents=new Map<string,BoardPoint|null>([[key(start),null]]),depth=new Map([[key(start),0]]);
- const blocked=new Set(game.actors.filter(a=>a.id!==actor.id&&!a.defeated).map(key));
- for(let i=0;i<queue.length;i++){
-  const p=queue[i],distance=depth.get(key(p))!;
-  if(p.x===target.x&&p.y===target.y){const path:BoardPoint[]=[];let current:BoardPoint|null=p;while(current){path.push(current);current=parents.get(key(current))??null;}return path.reverse();}
-  if(distance>=maxSteps)continue;
-  for(const[dx,dy]of directions){const n={x:p.x+dx,y:p.y+dy},k=key(n),tile=game.tiles[n.y*game.width+n.x];
-   if(n.x<0||n.y<0||n.x>=game.width||n.y>=game.height||!tile||tile.kind==='wall'||tile.kind==='water'||blocked.has(k)||parents.has(k))continue;
-   parents.set(k,p);depth.set(k,distance+1);queue.push(n);
-  }
- }
- return null;
-}
 /** A different adventure, map, or backwards timeline should never glide between positions. */
 export function isBoardDiscontinuity(before:GameState,after:GameState):boolean {
  return before.options.seed!==after.options.seed||before.options.biome!==after.options.biome||before.options.rules!==after.options.rules||boardKey(before)!==boardKey(after)||before.width!==after.width||before.height!==after.height||after.eventSequence<before.eventSequence||after.round<before.round||before.tiles.some((t,i)=>t.kind!==after.tiles[i]?.kind)||before.actors.filter(a=>!a.enemy).some(a=>{const next=after.actors.find(b=>b.id===a.id);return !next||next.name!==a.name||next.heroClass!==a.heroClass;});
@@ -34,8 +18,8 @@ export function planActorMotions(before:GameState,after:GameState,options:{enabl
  const motions:ActorMotion[]=[];
  for(const next of after.actors){
   const previous=before.actors.find(a=>a.id===next.id);if(!previous||previous.defeated||options.interruptedIds?.has(next.id)||(previous.x===next.x&&previous.y===next.y))continue;
-  const moves=events.filter(e=>e.actorId===next.id&&/ moves \d+ feet\.$/.test(e.text));if(moves.length!==1)continue;
-  const feet=Number(moves[0].text.match(/ moves (\d+) feet\.$/)?.[1]),distance=feet/5;
+  const moves=events.filter(e=>e.actorId===next.id&&(e.steps!==undefined||/ moves \d+ feet\.$/.test(e.text)));if(moves.length!==1)continue;
+  const distance=moves[0].steps??Number(moves[0].text.match(/ moves (\d+) feet\.$/)?.[1])/5;
   if(!Number.isInteger(distance)||distance<1||distance>Math.max(previous.speed,previous.movement))continue;
   const path=findBoardPath(before,previous,next,distance);
   if(!path||path.length-1!==distance)continue;

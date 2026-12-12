@@ -3,6 +3,7 @@ import {memo,type ReactNode,type Ref,useCallback,useEffect,useEffectEvent,useId,
 import type {Actor,GameState} from '../../game/types';
 import {localActors} from '../../game/travel';
 import {canUsePassage,getReachable,getValidTargets,techniqueTargets} from '../../game/engine';
+import {movePreview} from './move-preview';
 import {Icon} from './Art';
 import PassageArt from './PassageArt';
 import {boardKey,boardName,currentRoom,passagesFor,type Passage} from '../../game/structure-board';
@@ -105,6 +106,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  // In Move, selecting an enemy already in reach attacks it; the board marks those enemies.
  const quickTargets=useMemo(()=>new Set(actor&&myTurn&&!motion.moving&&tool==='move'?getValidTargets(game,actor).filter(a=>a.enemy).map(a=>a.id):[]),[game,actor,myTurn,tool,motion.moving]);
  const route=useMemo(()=>previewTile&&actor&&!dragging&&reachableKeys.has(`${previewTile.x},${previewTile.y}`)?findBoardPath(game,actor,previewTile):null,[previewTile,actor,dragging,reachableKeys,game]);
+ const preview=useMemo(()=>route&&actor?movePreview(game,actor,route):null,[route,game,actor]);
  // A new event, tool or movement clears the route preview (adjusted during render).
  const previewKey=`${game.eventSequence}|${tool}|${motion.moving}`,[previewFor,setPreviewFor]=useState(previewKey);
  if(previewFor!==previewKey){setPreviewFor(previewKey);setPreviewTile(null);}
@@ -181,7 +183,8 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
   const rim=nightRim(lights,a.x,a.y),point=projection.tileCenter(a.x,a.y),targeted=targets.has(a.id),attackable=quickTargets.has(a.id),dimmed=targets.size>0&&!targeted&&!a.defeated&&a.id!==actor?.id,hit=struck.get(a.id),depth=viewMode==='2.5d',top=depth?spriteTop(a,game.options.biome):-20;return <g key={a.id} data-x={a.x} data-y={a.y} ref={node=>{if(node)motion.nodes.current.set(a.id,node);else motion.nodes.current.delete(a.id)}} className={`board-actor ${a.hp<=0?'downed':''} ${a.defeated?keeperYields(a.keeper)?'defeated yielded':'defeated':''} ${targeted?'targeted':''} ${attackable?'attackable':''} ${dimmed?'out-of-range':''} ${rim?`night-${rim.tone}`:''}`} style={{transform:`translate(${point.x}px, ${point.y}px)`,...(rim?{'--night-side':rim.side}:{})}} pointerEvents={a.defeated?'none':undefined} role={a.defeated?undefined:'button'} aria-label={`${a.name}, ${a.hp} of ${a.maxHp} health${a.enemy?', enemy':''}${marked.get(a.id)?`, marked by ${marked.get(a.id)} ${marked.get(a.id)===1?'foe':'foes'}`:''}${attackable?', select to attack':targeted?', valid target':''}`} tabIndex={a.defeated?undefined:0} onClick={e=>{e.stopPropagation();if(!motion.isMoving()&&Date.now()>suppressClick.current)onActor(a)}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!motion.isMoving())onActor(a)}}}>
  {attackable?<title>{`Attack ${a.name}`}</title>:null}
  {!a.defeated?<ellipse className="actor-floor-marker" cy={depth?5:0} rx={depth?22:24} ry={depth?11:24} fill={targets.has(a.id)?P.target:a.id===game.activeActorId?P.active:a.color} stroke={a.id===selectedId?P.marker:a.enemy?P.enemyHealth:P.health} strokeWidth={a.id===selectedId?2.6:1.2} fillOpacity=".65"/>:null}
- {!a.defeated&&(targeted||attackable)?<ellipse className={`actor-target-ring ${targeted?'pulse':''}`} cy={depth?5:0} rx={depth?27:28} ry={depth?15:28} stroke={P.target} strokeWidth={targeted?3:2} strokeDasharray={targeted?undefined:'4 4'}/>:null}
+ {preview?.targets.some(t=>t.id===a.id)?<ellipse className="actor-target-ring" cy={depth?5:0} rx={depth?27:28} ry={depth?15:28} stroke={P.route} strokeWidth={3} strokeDasharray="7 3"/>:
+ !preview&&!a.defeated&&(targeted||attackable)?<ellipse className={`actor-target-ring ${targeted?'pulse':''}`} cy={depth?5:0} rx={depth?27:28} ry={depth?15:28} stroke={P.target} strokeWidth={targeted?3:2} strokeDasharray={targeted?undefined:'4 4'}/>:null}
  {!a.defeated&&a.id===game.activeActorId?<path d={`M-4 ${top-8}h8l-4 5Z`} fill={P.marker}/>:null}
  <g className={hit?`actor-body ${hit.kind}`:'actor-body'} style={hit?{animationDelay:`${hit.delay}ms`}:undefined}>{depth?<g opacity={a.defeated&&!keeperYields(a.keeper)?.3:undefined}><ActorSprite actor={a} biome={game.options.biome}/></g>:<g transform={a.defeated?'scale(.8)':undefined}><TacticalToken actor={a} biome={game.options.biome} ring={a.enemy?P.enemyHealth:a.color}/></g>}</g>
  {!a.defeated?<><rect x="-16" y={depth?20:25} width="32" height="4" rx="2" fill={P.healthTrack} opacity=".2"/><rect x="-16" y={depth?20:25} width={32*Math.max(0,a.hp/a.maxHp)} height="4" rx="2" fill={a.enemy?P.enemyHealth:{ok:P.health,low:'var(--warning)',critical:'var(--danger)',down:'var(--danger)'}[healthLevel(a.hp,a.maxHp)]}/></>:null}
@@ -240,7 +243,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  </g></svg>
  <span id={keyboardHelpId} className="sr-only">Arrow keys preview a destination. Enter or Space moves. Tab leaves the tiles.</span>
  <div className="board-keyboard-help" aria-hidden="true">Arrows preview · Enter moves · Tab leaves tiles</div>
- {route&&route.length>1?<div className="board-route-cost">{route.length-1} {route.length===2?'tile':'tiles'} · {(route.length-1)*5} ft</div>:null}
+ {preview?<div className={`board-route-cost${preview.danger?' danger':''}`} role="status">{preview.text}</div>:null}
  <div className="map-compass" title={viewMode==='2.5d'?'North: away from you':'North'}><span>N</span><svg viewBox="0 0 30 40"><path d="m15 5 8 25-8-6-8 6Z" fill={P.stoneDark}/><path d="m15 5 0 19-8 6Z" fill={P.stoneLight}/></svg></div>
  <div className="board-tools"><button title={grid?'Hide grid':'Show grid'} aria-label="Toggle grid" aria-pressed={grid} onClick={()=>setGrid(!grid)}><Icon name="eye" size={16}/></button><i/><button title="Zoom out" aria-label="Zoom out" onClick={()=>zoomBy(-.15)}><Icon name="minus" size={16}/></button><span>{Math.round(zoom*100)}%</span><button title="Zoom in" aria-label="Zoom in" onClick={()=>zoomBy(.15)}><Icon name="plus" size={16}/></button><i/><button title="Center on your hero" aria-label="Center on your hero" onClick={focusActor}><Icon name="people" size={16}/></button><button title="Fit board" aria-label="Fit board" onClick={reset}><Icon name="fit" size={16}/></button><i/><button className="view-toggle" title={viewMode==='2.5d'?'Show the tactical map (from above)':'Show the scene'} aria-label={viewMode==='2.5d'?'Show the tactical map':'Show the scene'} onClick={()=>setViewMode(viewMode==='2.5d'?'2d':'2.5d')}>{viewMode==='2.5d'?'Map':'Scene'}</button></div>
  {children}

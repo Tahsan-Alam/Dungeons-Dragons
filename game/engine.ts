@@ -9,6 +9,7 @@ import {creaturePainting} from './world-art.ts';
 import {gameMasterDisposition,gameMasterPolicy} from './game-master.ts';
 import {armorOf,chapterEnemies,CUSTOM_BOSS_EDITION,KEEPER_AC_BONUS,KEEPER_HP_BONUS,KEEPER_PROFILE,KEEPER_STRIKE,keeperFor,keeperName,onTiles,planBreath,planHunt,planTide,type KeeperBoard} from './keepers.ts';
 import type {KeeperPlan} from './types.ts';
+import {movementSearch as search} from './movement.ts';
 import {hash, random} from './seed.ts';
 import {BOON,BOON_IDS,DIFFICULTIES,FOE_ROLE,GOAL_KINDS,GOAL_TEXT,TACTICS_EDITION,TECHNIQUE,fightScale,profileOf,tactical} from './tactics.ts';
 import {boardKey, boardName, CHAPTER_ENTRY, PREVIOUS_CHAPTER, chapterStructureRecipe, currentRoom, installChapterStructure, passagesFor, prepareRoom, structureArrival, visitPassage, type Passage} from './structure-board.ts';
@@ -52,33 +53,18 @@ function seededPick(seed: string) {
 }
 
 function event(game: GameState, kind: GameEvent['kind'], text: string, actorId?: string, roll?: number, attack?: GameEvent['attack']) {
-  game.events.push({ id: ++game.eventSequence, kind, text, ...(actorId ? { actorId } : {}), ...(roll !== undefined ? { roll } : {}), ...(attack ? {attack} : {}) });
+  const entry: GameEvent = { id: ++game.eventSequence, kind, text, ...(actorId ? { actorId } : {}), ...(roll !== undefined ? { roll } : {}), ...(attack ? {attack} : {}) };
+  if ((game.tactics ?? 0) >= 2 && actorId) entry.round = game.round;
+  game.events.push(entry);
   if (game.events.length > MAX_EVENTS) game.events.splice(0, game.events.length - MAX_EVENTS);
+  return entry;
 }
 
 function occupied(game: GameState, x: number, y: number, ignoreId?: string) {
   return localActors(game).some(a => a.id !== ignoreId && !a.defeated && a.x === x && a.y === y);
 }
 
-function search(game: GameState, actor: Actor, limit = actor.movement) {
-  game = actor.enemy ? game : viewBoard(game, locationOf(actor));
-  const distances = new Map<string, number>([[key(actor.x, actor.y), 0]]);
-  const positions = [{ x: actor.x, y: actor.y }];
-  for (let i = 0; i < positions.length; i++) {
-    const p = positions[i];
-    const distance = distances.get(key(p.x, p.y))!;
-    if (distance >= limit) continue;
-    for (const n of neighbors(p.x, p.y)) {
-      const k = key(n.x, n.y);
-      if (distances.has(k) || !walkable(game, n.x, n.y) || occupied(game, n.x, n.y, actor.id)) continue;
-      distances.set(k, distance + 1);
-      positions.push(n);
-    }
-  }
-  return { positions, distances };
-}
-
-/** Cardinal movement: every square is five feet. Living/downed actors block movement. */
+/** Cardinal movement uses the same routes as the board preview. */
 export function getReachable(game: GameState, actor: Actor): { x: number; y: number }[] {
   if (game.status !== 'playing' || actor.hp <= 0 || actor.defeated) return [];
   return search(game, actor).positions.filter(p => p.x !== actor.x || p.y !== actor.y);
@@ -431,6 +417,16 @@ function flanked(game: GameState, actor: Actor, target: Actor) {
 /** A Keeper's pounce: advantage and an extra damage die on top of its usual strike. */
 interface StrikeExtra { advantage?: boolean; extraDie?: boolean; verb?: string }
 
+/** Shared with the foe card. Reading the target number never rolls the dice. */
+export function attackCheck(game: GameState, actor: Actor, target: Actor) {
+  const profile = tactical(game) ? profileOf(game) : undefined;
+  const enemyBonus = (profile?.enemyBonus[game.options.rules] ?? 3) + (profile ? Math.ceil(game.scene / 2) : 0);
+  const bonus = actor.keeper ? KEEPER_STRIKE.bonus + enemyBonus - 3 : actor.enemy ? enemyBonus : CLASS[actor.heroClass].bonus + (actor.boons?.includes('aim') ? 1 : 0);
+  const ac = armorOf(target);
+  const sure = game.options.rules === 'simple' && (!profile || (profile.sureHits && !actor.enemy));
+  return {bonus, ac, sure, minimum: sure ? 2 : Math.max(2, Math.min(20, ac - bonus))};
+}
+
 /** Returns the actor actually struck (a shield wall can redirect the blow), or undefined on a miss. */
 function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, extra: StrikeExtra = {}): Actor | undefined {
   const stats = CLASS[actor.heroClass];
@@ -448,14 +444,8 @@ function strike(game: GameState, actor: Actor, target: Actor, ability: boolean, 
   const second = advantage !== disadvantage ? die(game, 20) : first;
   const roll = advantage && !disadvantage ? Math.max(first, second) : disadvantage && !advantage ? Math.min(first, second) : first;
   const profile = tactical(game) ? profileOf(game) : undefined;
-  // Later chapters' guardians answer the party's gifts: +1 to hit from the second chapter, +2 from the fourth.
-  const enemyBonus = (profile?.enemyBonus[game.options.rules] ?? 3) + (profile ? Math.ceil(game.scene / 2) : 0);
-  const bonus = actor.keeper ? KEEPER_STRIKE.bonus + enemyBonus - 3 : actor.enemy ? enemyBonus : stats.bonus + (actor.boons?.includes('aim') ? 1 : 0);
-  // A Keeper whose pounce missed is exposed until its next turn.
-  const ac = armorOf(target);
-  // Streamlined is gentle: a hero's blow lands unless the die shows 1 (and, before the tactics edition, every blow did).
-  const sure = game.options.rules === 'simple' && (!profile || (profile.sureHits && !actor.enemy));
-  const hit = sure ? roll !== 1 : roll === 20 || (roll !== 1 && roll + bonus >= ac);
+  const {bonus, ac, sure, minimum} = attackCheck(game, actor, target);
+  const hit = roll >= minimum;
   actor.actionUsed = true;
   if (ability) actor.abilityUses--;
   if (!hit) {
@@ -483,7 +473,8 @@ function fall(game: GameState, target: Actor) {
   target.defeated = target.enemy;
   target.deathSuccesses = 0; target.deathFailures = 0;
   if (target.keeper) { delete target.plan; delete target.exposed; }
-  event(game, 'action', target.keeper ? KEEPER_PROFILE[target.keeper].defeat(target.name) : `${target.name} ${target.enemy ? 'is defeated.' : 'is down! Healing light can get them back up.'}`, target.id);
+  const result = event(game, 'action', target.keeper ? KEEPER_PROFILE[target.keeper].defeat(target.name) : `${target.name} ${target.enemy ? 'is defeated.' : 'is down! Healing light can get them back up.'}`, target.id);
+  if (result.round !== undefined) result.outcome = target.enemy ? 'defeated' : 'down';
 }
 
 /** Companions follow when their area would otherwise be left without a human. */
@@ -600,7 +591,8 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     const distance = search(game, actor).distances.get(key(action.x, action.y));
     if (distance === undefined || distance < 1) throw new Error('That square is blocked or beyond your remaining movement.');
     actor.x = action.x; actor.y = action.y; actor.movement -= distance;
-    event(game, 'action', `${actor.name} moves ${distance * 5} feet.`, actor.id);
+    const move = event(game, 'action', `${actor.name} moves ${distance * 5} feet.`, actor.id);
+    if (move.round !== undefined) move.steps = distance;
   } else if (action.type === 'attack' || action.type === 'ability') {
     if (actor.actionUsed) throw new Error('Your action is used. You can still move or end your turn.');
     if (action.type === 'ability' && actor.abilityUses < 1) throw new Error('No ability uses left in this encounter.');
@@ -626,6 +618,9 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     if (!tactical(game) || actor.enemy) throw new Error('That action is not supported.');
     if (actor.techniqueUsed) throw new Error('Your technique is spent until the next chapter.');
     if (!canUseTechnique(game, actor)) throw new Error('There is no fight to use a technique in.');
+    if ((game.tactics ?? 0) >= 2 && areaTechniqueFoes(game, actor)?.length === 0) {
+      throw new Error(`Move within ${TECHNIQUE[actor.heroClass].range} tiles of a foe first.`);
+    }
     const kind = TECHNIQUE[actor.heroClass].target;
     const target = kind === 'none' ? undefined : techniqueTargets(game, actor).find(a => a.id === action.targetId);
     if (kind !== 'none' && !target) throw new Error(kind === 'ally' ? 'Choose an ally within reach.' : 'Choose a foe within reach.');
@@ -720,10 +715,21 @@ export function applyAction(game: GameState, actorPlayerId: string, action: Game
 type FrameObserver=(game:GameState)=>void;
 function approach(game: GameState, actor: Actor, target: { x: number; y: number }, desiredRange: number, observe?:FrameObserver) {
   const candidates = search(game, actor).positions;
-  const best = candidates.sort((a, b) => {
+  let best = candidates.sort((a, b) => {
     const score = (p: { x: number; y: number }) => Math.max(0, manhattan(p, target) - desiredRange) * 100 + (hasLineOfSight(game, p, target) ? 0 : 20) + manhattan(actor, p);
     return score(a) - score(b);
   })[0];
+  // A wall can make the closest tile a dead end. Follow a legal route to a firing
+  // position, even when that means backing away or engaging a different foe.
+  if ((game.tactics ?? 0) >= 2 && !actor.enemy && actor.bot && actor.movement > 0 &&
+      'enemy' in target && target.enemy && manhattan(best, actor) === 0 && !getValidTargets(game, actor).length) {
+    const routes = search(game, actor, game.width * game.height);
+    let step = routes.positions.find(p => getValidTargets(game, {...actor, ...p}).length);
+    while (step && (routes.distances.get(key(step.x, step.y)) ?? Infinity) > actor.movement) {
+      step = routes.parents.get(key(step.x, step.y));
+    }
+    if (step) best = step;
+  }
   if (best && (best.x !== actor.x || best.y !== actor.y)) {perform(game, actor, { type: 'move', ...best });observe?.(structuredClone(game));}
 }
 
@@ -1082,6 +1088,13 @@ export function canUseTechnique(game: GameState, actor: Actor) {
   return tactical(game) && !actor.enemy && !actor.techniqueUsed && actor.hp > 0 && !isEncounterClear(game);
 }
 
+/** Only these area techniques depend entirely on enemies in the radius.
+ * Taunt also guards the actor and Rally can heal the caster. */
+export function areaTechniqueFoes(game: GameState, actor: Actor) {
+  if (actor.heroClass !== 'mage' && actor.heroClass !== 'druid') return null;
+  return foesOf(game).filter(a => manhattan(actor, a) <= TECHNIQUE[actor.heroClass].range);
+}
+
 function performTechnique(game: GameState, actor: Actor, target?: Actor) {
   const t = TECHNIQUE[actor.heroClass], name = actor.name;
   actor.techniqueUsed = true;
@@ -1095,7 +1108,7 @@ function performTechnique(game: GameState, actor: Actor, target?: Actor) {
     event(game, 'action', `${name}'s pinning shot hits ${target.name} for ${damage} damage and pins it in place.`, actor.id);
     wound(game, target, damage);
   } else if (actor.heroClass === 'mage') {
-    const caught = foesOf(game).filter(a => manhattan(actor, a) <= t.range).sort((a, b) => manhattan(actor, b) - manhattan(actor, a));
+    const caught = areaTechniqueFoes(game, actor)!.sort((a, b) => manhattan(actor, b) - manhattan(actor, a));
     event(game, 'action', caught.length ? `${name} repels ${caught.map(a => a.name).join(', ')}.` : `${name}'s repel finds no one close.`, actor.id);
     for (const foe of caught) { push(game, foe, actor, 2); wound(game, foe, 2); }
   } else if (actor.heroClass === 'cleric' && target) {
@@ -1119,7 +1132,7 @@ function performTechnique(game: GameState, actor: Actor, target?: Actor) {
     for (const ally of party) { const amount = Math.min(ally.maxHp - Math.max(0, ally.hp), die(game, 4) + 1); ally.hp = Math.max(0, ally.hp) + amount; }
     event(game, 'action', `${name} rallies ${party.length > 1 ? 'the party' : 'themself'}: everyone close regains a little health.`, actor.id);
   } else if (actor.heroClass === 'druid') {
-    const caught = foesOf(game).filter(a => manhattan(actor, a) <= t.range);
+    const caught = areaTechniqueFoes(game, actor)!;
     for (const foe of caught) foe.rooted = true;
     event(game, 'action', caught.length ? `Brambles burst around ${name}, rooting ${caught.map(a => a.name).join(', ')}.` : `Brambles burst around ${name}, but no foe is close.`, actor.id);
   }
