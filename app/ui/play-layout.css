@@ -35,7 +35,8 @@
   --edge:clamp(8px,2.5vw,16px);--rail:clamp(184px,30vw,280px)
  }
  .ph-board,.ph-top,.ph-turns,.ph-rail,.ph-dock,.ph-hint,.ph-spotlight{position:relative;inset:auto;transform:none;min-width:0;max-width:none}
- .ph-shade{display:none}
+ .ph-board .board-viewport::after,.ph-board .map-compass{display:none}
+ .ph-board .board-keyboard-help{top:6px;left:6px;max-width:min(232px,calc(100% - 128px))}
  .ph-board{grid-area:board;min-height:0}
  .ph-top{grid-area:header;flex-wrap:wrap;gap:4px 10px;padding:8px var(--edge) 4px}
  .ph-title{flex:1;max-width:none}
