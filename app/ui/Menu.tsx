@@ -15,7 +15,7 @@ export function Brand({onClick}:{onClick?:()=>void}) {
 
 /** The Adventures screen's frame: full screen, no app header, like Camp. */
 export function Menu({children}:{children?:ReactNode}) {
- return <div className="menu-screen realm game-menu journal-page">{children}</div>;
+ return <main className="menu-screen realm game-menu journal-page">{children}</main>;
 }
 
 type SetupProps={mode:'solo'|'online'|'join';onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string)=>unknown;busy:boolean;initialCode?:string;onNavigationBlockChange?:(blocked:boolean)=>void;onAISettings?:()=>void;quick?:boolean};

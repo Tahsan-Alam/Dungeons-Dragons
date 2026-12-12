@@ -47,7 +47,7 @@ export default function AISettings({generatedEffects,onGeneratedEffects}:{genera
    <label htmlFor={`${id}-password`}>Team password</label><div className="ai-unlock-fields"><input id={`${id}-password`} name="team-password" type="password" autoComplete="current-password" minLength={12} maxLength={128} required disabled={busy} value={password} onChange={event=>setPassword(event.target.value)} aria-describedby={`${id}-password-note`} /><button className="button primary" type="submit" disabled={busy||password.length<12}>{busy?'Unlocking…':'Unlock AI'}</button></div><p className="settings-description" id={`${id}-password-note`}>Ask the table owner for the shared password. No API key needed.</p>
   </form>:null}
   {error?<p className="settings-audio-error" role="alert">{error}</p>:null}
-  <h4 className="mk-group">Features</h4>
+  <h3 className="mk-group">Features</h3>
   <MenuRow name="AI adventures" id={`${id}-adventures`} why={configured?.adventures?'OpenAI uses your brief, characters and game events to shape the story and answer questions.':'Use the built-in storyteller and play without an AI service.'}>
    {configured?.adventures||aiAdventures?<OnOff label="AI adventures" describedBy={`${id}-adventures`} disabled={busy||(!aiAdventures&&(!on||!configured?.adventures))} on={aiAdventures} onChange={setAIAdventures}/>:<FeatureStatus access={access}/>}
   </MenuRow>

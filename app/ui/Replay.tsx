@@ -34,7 +34,7 @@ export default function Replay({archive,title,onBack,onSettings,onHelp,suspended
  useEffect(()=>{if(suspended||!playing||index>=last)return;const timer=setTimeout(()=>{setIndex(i=>Math.min(last,i+1));if(index+1>=last)setPlaying(false)},1000/speed);return()=>clearTimeout(timer)},[playing,index,last,speed,suspended]);
  const onKey=useEffectEvent((e:KeyboardEvent)=>{
   if(panel&&compact&&!document.querySelector('dialog[open]')){if(e.key==='Escape'){e.preventDefault();closePanel();return}if(e.key==='Tab'){const items=[...sidebar.current!.querySelectorAll<HTMLElement>('button:not([disabled])')],first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}return}return;}
-  if(suspended||e.repeat||e.isComposing||document.querySelector('dialog[open]')||(e.target as HTMLElement)?.closest('input,select,textarea,[contenteditable=true]')||((e.target as HTMLElement)?.closest('button,[role=button]')&&(e.key===' '||e.key==='Enter')))return;
+  if(e.defaultPrevented||suspended||e.repeat||e.isComposing||document.querySelector('dialog[open]')||(e.target as HTMLElement)?.closest('input,select,textarea,[contenteditable=true]')||((e.target as HTMLElement)?.closest('button,[role=button]')&&(e.key===' '||e.key==='Enter')))return;
   const action=actionForKey(preferences.bindings,eventBinding(e));
   if(action==='replayPlay'){e.preventDefault();if(index===last)setIndex(0);setPlaying(p=>!p)}
   else if(action==='replayPrevious'){e.preventDefault();seek(index-1)}else if(action==='replayNext'){e.preventDefault();seek(index+1)}else if(action==='replayStart'){e.preventDefault();seek(0)}else if(action==='replayEnd'){e.preventDefault();seek(last)}
@@ -54,9 +54,9 @@ export default function Replay({archive,title,onBack,onSettings,onHelp,suspended
  const actor=game.actors.find(a=>a.id===game.activeActorId),selected=game.actors.find(a=>a.id===selectedId),event=game.events.at(-1);
  const ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX','X'];
  const pct=(i:number)=>last>0?i/last*100:0;
- return <div className="replay-screen rp-theatre" aria-label={`Replay of ${title}`}>
+ return <div className="replay-screen rp-theatre">
  {top}
- <div className="replay-layout"><main className="replay-main" inert={compact&&panel}>
+ <div className="replay-layout"><main className="replay-main" aria-label={`Replay of ${title}`} inert={compact&&panel}>
   <div className="replay-scene game-menu"><div className="rp-title"><span className="rp-eyebrow">Replay · Chapter {ROMAN[game.scene]??game.scene+1} · Round {game.round}</span><h1>{title}</h1><span className="rp-place">{boardName(game)}</span></div></div>
   <Board game={game} actor={actor} tool="move" myTurn={false} selectedId={selectedId} onTile={()=>{}} onActor={a=>setSelectedId(a.id)} controlsRef={board} caption="Replay" animateMovement={playing} motionResetKey={seekVersion}/>
   <p key={index} className="replay-event" aria-live={playing?'off':'polite'}>{game.story?.narrations.find(n=>n.eventId===game.eventSequence)?.caption||event?.text||'The tale begins.'}</p>

@@ -31,7 +31,7 @@
 html[data-color-mode][data-theme] body .replay-screen.rp-theatre input.rp-range:focus-visible{outline:none;box-shadow:none}
 .rp-range:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px #0d1218,0 0 0 5px #F1E5CF}
 .rp-range:focus-visible::-moz-range-thumb{box-shadow:0 0 0 3px #0d1218,0 0 0 5px #F1E5CF}
-.game-menu .rp-waymark{position:absolute;top:12px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:auto;z-index:1}
+.game-menu .rp-waymark{position:absolute;top:12px;min-width:28px;min-height:30px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:auto;z-index:1}
 .rp-waymark::before{content:'';width:9px;height:9px;transform:rotate(45deg);border:1.5px solid #7c8996;background:#0d1218}
 .rp-waymark.lit::before{border-color:#b98a43;background:#b98a43}
 .rp-waymark span{font:600 10px Cinzel,'EB Garamond',Georgia,serif;color:#8d99a6}
