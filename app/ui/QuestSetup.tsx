@@ -75,7 +75,10 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
   setS(next);setReady(true);
  },[key,mode,quick]);
  useEffect(()=>{if(!ready||quick)return;try{localStorage.setItem(key,JSON.stringify(s));}catch{/* Storage is optional. */}},[ready,quick,key,s]);
- useEffect(()=>{heading.current?.focus({preventScroll:true});},[s.step,sheet,bench]);
+ useEffect(()=>{
+  heading.current?.closest('.qs-scroll')?.scrollTo(0,0);
+  heading.current?.focus({preventScroll:true});
+ },[s.step,sheet,bench]);
 
  const ownHeroProfile=ownHero(s.ownHero),paintedHero=usePaintedFigure(ownPortrait(s.ownHero));
  const hero=s.hero==='own'?ownHeroPreset(s.ownHero,ownHeroProfile,paintedHero):HEROES.find(h=>h.id===s.hero)??HEROES[0];
@@ -114,13 +117,15 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
   :<RealmButton variant="primary" minWidth={240} disabled={busy||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':mode==='online'?'Gather the Party':'Begin Adventure'}<Arrow/></RealmButton>;
 
  return <main className="realm qs" aria-labelledby="qs-title">
-  <header className="qs-top"><h1 id="qs-title" ref={heading} tabIndex={-1}>{title}</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={s.step}/></div></header>
-  {!ready?null:bench?<OwnHeroBench hero={hero} own={s.ownHero} setOwn={ownHero=>update({ownHero})}/>
-   :s.step===0?<GameMasterStep name={s.gameMasterName} onNameChange={gameMasterName=>update({gameMasterName})} personality={s.personality} onChange={personality=>update({personality})}/>
-   :s.step===2?<HeroStep hero={hero} role={role} setRole={setRole} pick={id=>update({hero:id})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
-    own={{saved:heroDone&&ownHeroProfile?ownHeroPreset(s.ownHero,ownHeroProfile,paintedHero):null,open:openBench}}/>
-   :<SetOutStep s={s} length={length} lengths={lengthChoices} hero={hero} story={story} art={art.scene} thumb={art.thumb} update={update} advanced={advanced} setAdvanced={setAdvanced} mode={mode}/>}
-  <footer className="qs-footer"><RealmButton onClick={back}><BackArrow/>{bench?'Back to the list':sheet?'Back to heroes':'Back'}</RealmButton>{forward}</footer>
+  <div className="qs-scroll">
+   <header className="qs-top"><h1 id="qs-title" ref={heading} tabIndex={-1}>{title}</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={s.step}/></div></header>
+   {!ready?null:bench?<OwnHeroBench hero={hero} own={s.ownHero} setOwn={ownHero=>update({ownHero})}/>
+    :s.step===0?<GameMasterStep name={s.gameMasterName} onNameChange={gameMasterName=>update({gameMasterName})} personality={s.personality} onChange={personality=>update({personality})}/>
+    :s.step===2?<HeroStep hero={hero} role={role} setRole={setRole} pick={id=>update({hero:id})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
+     own={{saved:heroDone&&ownHeroProfile?ownHeroPreset(s.ownHero,ownHeroProfile,paintedHero):null,open:openBench}}/>
+    :<SetOutStep s={s} length={length} lengths={lengthChoices} hero={hero} story={story} art={art.scene} thumb={art.thumb} update={update} advanced={advanced} setAdvanced={setAdvanced} mode={mode}/>}
+  </div>
+  <footer className="qs-footer"><RealmButton onClick={back}><BackArrow/><span>Back<span className="qs-back-detail">{bench?' to the list':sheet?' to heroes':''}</span></span></RealmButton>{forward}</footer>
  </main>;
 }
 
@@ -197,7 +202,6 @@ function SetOutStep({s,length,lengths,hero,story,art,thumb,update,advanced,setAd
   <div className="qs-setout-scene-wrap">
    <section className="qs-setout-scene" aria-label={`${hero.name} at the start of ${story.title}`}>
     <img className="qs-setout-bg" src={art} alt=""/>
-    <span className="qs-setout-label">{story.title}</span>
     <span className="qs-setout-shadow" style={{left:'68%'}} aria-hidden="true"/>
     <img className="qs-setout-hero" src={hero.art} alt=""/>
    </section>

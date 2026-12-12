@@ -79,7 +79,6 @@
 .gm-custom label{font:600 13px Inter,system-ui,sans-serif}
 .gm-custom input{min-height:44px;box-sizing:border-box;padding:8px 12px;border:1px solid #9CC9EA;border-radius:2px;background:#0f141b;color:#F1E5CF;font:500 14.5px Inter,system-ui,sans-serif}
 .gm-custom input{font-size:16px}
-.gm-custom input::placeholder{color:#a4b2c1;opacity:1}
 
 @media (prefers-reduced-motion:reduce){.gm-waiting i,.gm-figure.speaking img{animation:none}}
 @media (max-width:780px), (max-height:500px){

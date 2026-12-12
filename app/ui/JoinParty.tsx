@@ -67,8 +67,10 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
   :<p className="jp-status" role="status"><span className="jp-dot" aria-hidden="true"/>{6-code.length===6?'Six letters from your host’s invite.':`${6-code.length} more ${6-code.length===1?'letter':'letters'} to go`}</p>;
 
  if(step==='hero'&&preview)return <main className="realm qs" aria-labelledby="jp-hero-title">
-  <header className="qs-top"><h1 id="jp-hero-title" tabIndex={-1}>Who will you be?</h1><p className="jp-joining">Joining <strong>{preview.title}</strong> · {preview.code}</p><div className="qs-top-end"><RealmTools/></div></header>
-  <HeroStep hero={hero} role={role} setRole={setRole} pick={setHeroId} sheet={false} openSheet={()=>{}} taken={taken}/>
+  <div className="qs-scroll">
+   <header className="qs-top"><h1 id="jp-hero-title" tabIndex={-1}>Who will you be?</h1><p className="jp-joining">Joining <strong>{preview.title}</strong> · {preview.code}</p><div className="qs-top-end"><RealmTools/></div></header>
+   <HeroStep hero={hero} role={role} setRole={setRole} pick={setHeroId} sheet={false} openSheet={()=>{}} taken={taken}/>
+  </div>
   <footer className="qs-footer">
    <RealmButton onClick={()=>setStep('code')}><BackArrow/>Back</RealmButton>
    <RealmButton variant="primary" minWidth={220} disabled={busy} onClick={async()=>{if(await onStart(hero.profile.name,hero.profile.heroClass,DEFAULT_OPTIONS,code,hero.id)===false){setStep('code');setAnswer(null);setRetry(n=>n+1);}}}>{busy?'Joining…':`Join as ${hero.short}`}<Arrow/></RealmButton>

@@ -78,55 +78,57 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
  function leave(next:()=>void){version.current++;setArtWork('idle');creation.cancel();live.disconnect();next();}
  const lastReply=lines.filter(line=>line.role==='narrator').at(-1)?.text;
  return <main className="realm qs world-creation" aria-labelledby="world-title">
-  <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={1}/></div></header>
-  <div className="world-columns">
-   <section className="realm-panel world-conversation" aria-label="World prompt and conversation">
-    <div className="world-speaker"><img src={GAME_MASTER_ART} alt={GAME_MASTER_ART_DESCRIPTION}/><div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}<span>{GAME_MASTER_PERSONALITIES[personality].label} · {savedAI?'AI storyteller':'Offline storyteller'}</span></div></div>
-    <p className="world-reply" role="status">{creation.pending?`${speaker} is shaping your world…`:lastReply}</p>
-    <form className="world-form" onSubmit={event=>{event.preventDefault();void send();}}>
-     <label htmlFor="world-message">{shown?'What would you change?':'Describe the world you want to play in'}</label>
-     <textarea id="world-message" maxLength={WORLD_PROMPT_LIMIT} value={message} rows={5} onChange={e=>setMessage(e.target.value)}
-      placeholder={shown?'Ask a question or describe a change to the draft.':'A coastal city named Veyra. Chapter 1 has a tower called the Bellhouse. Monsters: glass wolves. Event: a sudden storm.'}
-      onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();void send();}}}/>
-     {creation.error?<p role="alert">{creation.error}</p>:null}
-     <div className="world-actions"><RealmButton type="submit" variant="primary" disabled={creation.pending||!message.trim()}>{shown?'Send message':'Create world'}</RealmButton>
-      {!voiceAvailable&&onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI Features</button>:null}
-     </div>
-    </form>
-    {voiceAvailable?<div className="world-voice">
-     <button type="button" className="world-voice-button" onClick={()=>{live.setSpeakerMuted(!live.speakerMuted);if(live.speakerMuted&&lastReply)void live.speak(lastReply);}} aria-pressed={!live.speakerMuted} aria-label={live.speakerMuted?`Unmute ${speaker}`:`Mute ${speaker}`}>{live.speakerMuted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
-     {liveActive?<><button type="button" className="world-voice-button" onClick={()=>void live.setMicMuted(!live.micMuted)} aria-pressed={!live.micMuted} aria-label={live.micMuted?'Unmute microphone':'Mute microphone'}>{live.micMuted?<MicOff size={17}/>:<Mic size={17}/>}</button>
-      <button type="button" className="qs-link" onClick={live.disconnect}><PhoneOff size={14}/> {live.status==='connecting'?'Cancel connection':'End call'}</button></>
-      :<button type="button" className="qs-link" onClick={()=>{live.setSpeakerMuted(false);void live.setMicMuted(false);}}>Talk to {speaker}</button>}
-     {live.error?<span role="status">{live.error}</span>:null}
-    </div>:null}
-    {lines.length>1?<details className="world-history"><summary>Conversation</summary><ol>{lines.map((entry,index)=><li key={index}><strong>{entry.role==='player'?'You':speaker}</strong><p>{entry.text}</p></li>)}</ol></details>:null}
-   </section>
-   <section className="realm-panel world-review" aria-label="World preview">
-    {shown?<><img className={`world-preview-art${preview.painted?' painted':''}`} src={preview.src} alt=""/>
-     <div className="world-preview-body">
-      <p className="realm-eyebrow">{proposal?'Proposed world':'Approved world'} · {shown.biome}</p>
-      <h2>{shown.title}</h2><p>{shown.world} · {shown.timeline}</p><p>{shown.synopsis}</p>
-      <h3>Places</h3><ol>{shown.locations.map((place,index)=><li key={index}>{place}</li>)}</ol>
-      <RequestedStructures structures={shown.structures}/>
-      {shown.encounters?.length?<><h3>Encounters</h3><ul>{shown.encounters.map(entry=><li key={entry.chapter}>
-       <strong>Chapter {entry.chapter}</strong>{entry.enemies.length?<p>{entry.enemies.map(enemy=>enemy.name).join(' · ')}</p>:null}
-       {entry.event?<p>{entry.event.name} · {entry.event.kind}. {entry.event.description}</p>:null}</li>)}</ul></>:null}
-      {shown.allowOptionalStructures===false?<p>Only the structures listed here will appear.</p>:null}
-      {!proposal&&shown.art?<p className="world-art-source">{worldArtSummary(shown.art)}</p>:null}
-      {artNote&&!proposal?<p className="world-art-note" role="status">{artNote}</p>:null}
-      {proposal?<><div className="world-actions"><RealmButton variant="primary" disabled={creation.pending||artWork!=='idle'} onClick={()=>void approve()}>{artWork==='painting'?'Painting your world…':artWork==='choosing'?'Choosing art…':'Approve world'}</RealmButton>
-       <RealmButton disabled={creation.pending||artWork!=='idle'} onClick={()=>{version.current++;setProposal(null);}}>Discard proposal</RealmButton></div>
-       <p className="world-art-hint">{paintArt?'World art is on: approving paints new scenes and creatures for this world, or reuses ones painted for similar worlds.':'Approving picks the closest art already made for the game.'}</p></>:null}
-     </div></>:<div className="world-preview-body">
-      <h2>World preview</h2><p>Your world appears here for review. The Game Master uses the closest available boards and creatures.</p>
-      <label className="world-starter">Starter worlds<select value={starter} onChange={event=>setStarter(event.target.value as typeof starter)}>{TALES.map(tale=><option key={tale.id} value={tale.id}>{tale.title}</option>)}</select></label>
-      <RealmButton disabled={creation.pending} onClick={previewStarter}>Preview starter world</RealmButton>
-     </div>}
-   </section>
+  <div className="qs-scroll">
+   <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={1}/></div></header>
+   <div className="world-columns">
+    <section className="realm-panel world-conversation" aria-label="World prompt and conversation">
+     <div className="world-speaker"><img src={GAME_MASTER_ART} alt={GAME_MASTER_ART_DESCRIPTION}/><div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}<span>{GAME_MASTER_PERSONALITIES[personality].label} · {savedAI?'AI storyteller':'Offline storyteller'}</span></div></div>
+     <p className="world-reply" role="status">{creation.pending?`${speaker} is shaping your world…`:lastReply}</p>
+     <form className="world-form" onSubmit={event=>{event.preventDefault();void send();}}>
+      <label htmlFor="world-message">{shown?'What would you change?':'Describe the world you want to play in'}</label>
+      <textarea id="world-message" maxLength={WORLD_PROMPT_LIMIT} value={message} rows={5} onChange={e=>setMessage(e.target.value)}
+       placeholder={shown?'Ask a question or describe a change to the draft.':'A coastal city named Veyra. Chapter 1 has a tower called the Bellhouse. Monsters: glass wolves. Event: a sudden storm.'}
+       onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();void send();}}}/>
+      {creation.error?<p role="alert">{creation.error}</p>:null}
+      <div className="world-actions"><RealmButton type="submit" variant="primary" disabled={creation.pending||!message.trim()}>{shown?'Send message':'Create world'}</RealmButton>
+       {!voiceAvailable&&onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI Features</button>:null}
+      </div>
+     </form>
+     {voiceAvailable?<div className="world-voice">
+      <button type="button" className="world-voice-button" onClick={()=>{live.setSpeakerMuted(!live.speakerMuted);if(live.speakerMuted&&lastReply)void live.speak(lastReply);}} aria-pressed={!live.speakerMuted} aria-label={live.speakerMuted?`Unmute ${speaker}`:`Mute ${speaker}`}>{live.speakerMuted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
+      {liveActive?<><button type="button" className="world-voice-button" onClick={()=>void live.setMicMuted(!live.micMuted)} aria-pressed={!live.micMuted} aria-label={live.micMuted?'Unmute microphone':'Mute microphone'}>{live.micMuted?<MicOff size={17}/>:<Mic size={17}/>}</button>
+       <button type="button" className="qs-link" onClick={live.disconnect}><PhoneOff size={14}/> {live.status==='connecting'?'Cancel connection':'End call'}</button></>
+       :<button type="button" className="qs-link" onClick={()=>{live.setSpeakerMuted(false);void live.setMicMuted(false);}}>Talk to {speaker}</button>}
+      {live.error?<span role="status">{live.error}</span>:null}
+     </div>:null}
+     {lines.length>1?<details className="world-history"><summary>Conversation</summary><ol>{lines.map((entry,index)=><li key={index}><strong>{entry.role==='player'?'You':speaker}</strong><p>{entry.text}</p></li>)}</ol></details>:null}
+    </section>
+    <section className="realm-panel world-review" aria-label="World preview">
+     {shown?<><img className={`world-preview-art${preview.painted?' painted':''}`} src={preview.src} alt=""/>
+      <div className="world-preview-body">
+       <p className="realm-eyebrow">{proposal?'Proposed world':'Approved world'} · {shown.biome}</p>
+       <h2>{shown.title}</h2><p>{shown.world} · {shown.timeline}</p><p>{shown.synopsis}</p>
+       <h3>Places</h3><ol>{shown.locations.map((place,index)=><li key={index}>{place}</li>)}</ol>
+       <RequestedStructures structures={shown.structures}/>
+       {shown.encounters?.length?<><h3>Encounters</h3><ul>{shown.encounters.map(entry=><li key={entry.chapter}>
+        <strong>Chapter {entry.chapter}</strong>{entry.enemies.length?<p>{entry.enemies.map(enemy=>enemy.name).join(' · ')}</p>:null}
+        {entry.event?<p>{entry.event.name} · {entry.event.kind}. {entry.event.description}</p>:null}</li>)}</ul></>:null}
+       {shown.allowOptionalStructures===false?<p>Only the structures listed here will appear.</p>:null}
+       {!proposal&&shown.art?<p className="world-art-source">{worldArtSummary(shown.art)}</p>:null}
+       {artNote&&!proposal?<p className="world-art-note" role="status">{artNote}</p>:null}
+       {proposal?<><div className="world-actions"><RealmButton variant="primary" disabled={creation.pending||artWork!=='idle'} onClick={()=>void approve()}>{artWork==='painting'?'Painting your world…':artWork==='choosing'?'Choosing art…':'Approve world'}</RealmButton>
+        <RealmButton disabled={creation.pending||artWork!=='idle'} onClick={()=>{version.current++;setProposal(null);}}>Discard proposal</RealmButton></div>
+        <p className="world-art-hint">{paintArt?'World art is on: approving paints new scenes and creatures for this world, or reuses ones painted for similar worlds.':'Approving picks the closest art already made for the game.'}</p></>:null}
+      </div></>:<div className="world-preview-body">
+       <h2>World preview</h2><p>Your world appears here for review. The Game Master uses the closest available boards and creatures.</p>
+       <label className="world-starter">Starter worlds<select value={starter} onChange={event=>setStarter(event.target.value as typeof starter)}>{TALES.map(tale=><option key={tale.id} value={tale.id}>{tale.title}</option>)}</select></label>
+       <RealmButton disabled={creation.pending} onClick={previewStarter}>Preview starter world</RealmButton>
+      </div>}
+    </section>
+   </div>
+   {liveActive||live.transcriptStarted?<LiveTranscript lines={live.transcript} active={liveActive} onClear={live.clearTranscript}/>:null}
   </div>
-  {liveActive||live.transcriptStarted?<LiveTranscript lines={live.transcript} active={liveActive} onClear={live.clearTranscript}/>:null}
-  <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}>Back to personality</RealmButton>
+  <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}><span>Back<span className="qs-back-detail"> to personality</span></span></RealmButton>
    <RealmButton variant="primary" disabled={!approved||!!proposal||creation.pending||artWork!=='idle'} onClick={()=>leave(onContinue)}>Continue to hero</RealmButton></footer>
  </main>;
 }
