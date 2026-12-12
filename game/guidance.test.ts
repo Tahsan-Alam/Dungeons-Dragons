@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {applyAction,createGame,runBots} from './engine.ts';
+import {currentRoom,installChapterStructure,passagesFor} from './structure-board.ts';
 import {guidanceFixture,suggestTurn} from './guidance.ts';
 import {DEFAULT_OPTIONS,HERO_CLASSES,HERO_COLORS,type Biome,type HeroClass} from './types.ts';
 
@@ -39,4 +40,30 @@ test('an injured hero can heal, a spent action cannot be offered twice, and the 
  after.status='victory';
  assert.equal(suggestTurn(after,'you'),null);
  assert.match(guidanceFixture(after,'What next?','you'),/complete/);
+});
+
+test('a hint in a cleared side room can walk back to the quest instead of looping through a nearby child room',()=>{
+ let game=runBots(createGame([hero('ranger')],DEFAULT_OPTIONS));
+ installChapterStructure(game,{name:'Inn',rooms:[
+  {name:'Timber Hall',description:'A lantern waits.',parent:-1,entrance:'door',terrain:'timber',guarded:false},
+  {name:'The Cellar',description:'Shelves of old ink.',parent:0,entrance:'trapdoor',terrain:'stone',guarded:false},
+ ]});
+ for(const foe of game.actors.filter(a=>a.enemy)){foe.hp=0;foe.defeated=true;}
+ const ren=()=>game.actors.find(a=>a.playerId==='you')!;
+ Object.assign(ren(),passagesFor(game)[0].at);
+ game=runBots(applyAction(game,'you',{type:'passage',passageId:0}));
+ const child=passagesFor(game).find(p=>p.id===1)!;
+ Object.assign(ren(),child.at);
+ assert.equal(currentRoom(game)?.name,'Timber Hall');
+ const actions:string[]=[];
+ for(let i=0;currentRoom(game)&&i<20;i++){
+  const step=suggestTurn(game,'you');
+  assert.ok(step);
+  actions.push(step.action.type);
+  if(step.action.type==='passage')assert.equal(step.action.passageId,-1);
+  game=runBots(applyAction(game,'you',step.action));
+ }
+ assert.ok(actions.includes('move')&&actions.includes('end')&&actions.includes('passage'));
+ assert.ok(!currentRoom(game));
+ assert.equal(game.relics,0);
 });

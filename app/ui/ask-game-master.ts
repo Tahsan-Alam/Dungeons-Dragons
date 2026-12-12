@@ -1,5 +1,7 @@
 import type {GameState,RoomView,Session} from '../../game/types';
 import {guidanceFixture} from '../../game/guidance.ts';
+import {currentRoom} from '../../game/structure-board.ts';
+import {localActors} from '../../game/travel.ts';
 
 type Assistance={reply?:string;source?:'openai'|'fixture';audio?:string|null;version?:number};
 
@@ -35,7 +37,7 @@ export async function askGameMaster({game,room,session,prompt,signal}:{game:Game
 
 /** Three questions that fit the moment: the first follows the encounter, then what to do and how to play. */
 export function suggestedQuestions(game:GameState):string[] {
- const foes=game.actors.some(a=>a.enemy&&!a.defeated&&a.hp>0);
- const first=foes?'What do you know about the guardians?':!game.chest.opened?'What’s in the chest?':'How do I reach the gateway?';
+ const foes=localActors(game).some(a=>a.enemy&&!a.defeated&&a.hp>0);
+ const first=foes?'What do you know about the guardians?':currentRoom(game)?'How do I get back to the chapter?':!game.chest.opened?'What’s in the chest?':'How do I reach the gateway?';
  return [first,'What should I do next?','How do I play?'];
 }

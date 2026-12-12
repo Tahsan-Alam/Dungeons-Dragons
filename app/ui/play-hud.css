@@ -31,6 +31,8 @@
 .ph-briefing{display:grid;gap:14px;padding:18px 24px 24px;overflow-wrap:anywhere}
 .ph-briefing .ph-quote{font:400 20px/1.4 var(--heading)}
 .ph-briefing .ph-link{justify-self:start;min-height:40px}
+.ph-turn-advice{display:grid;justify-items:start;gap:10px;padding:14px;border:1px solid #38546a;background:#12202d;color:#dae3eb;border-radius:3px}
+.ph-turn-advice .ph-secondary{min-height:40px;white-space:normal;max-width:100%}
 .ph-objective{flex:1;min-width:0;margin:0;display:flex;align-items:center;gap:9px;font:500 13px/1.35 Inter,system-ui,sans-serif;color:#d2cbbf;text-shadow:0 1px 6px #000}
 .ph-objective>svg{flex:none;color:var(--ph-select)}
 .ph-objective strong{color:var(--ph-ink)}

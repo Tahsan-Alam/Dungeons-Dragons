@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useEffectEvent,useMemo,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useEffectEvent,useMemo,useRef,useState,useImperativeHandle,type Ref,type ReactNode} from 'react';
 import {ChevronDown,CircleHelp,Menu} from 'lucide-react';
 import type {Actor,GameAction,GameState,RoomView,Session} from '../../game/types';
 import {CLASS_INFO,SUPPORT_ABILITY} from '../../game/types';
@@ -20,6 +20,8 @@ import Board,{type Tool,type BoardControls} from './Board';
 import {Icon} from './Art';
 import {ActorPortrait} from './ActorArt';
 import HeroDetails from './HeroDetails';
+import {suggestTurn} from '../../game/guidance';
+import TurnAdvice,{type PreviewTurn} from './TurnAdvice';
 import Modal from './Modal';
 import PauseMenu from './PauseMenu';
 import {gameMasterName} from '../../game/game-master';
@@ -48,7 +50,7 @@ import './play-layout.css';
 const ROMAN=['I','II','III','IV','V'];
 const tiles=(a:{x:number;y:number},b:{x:number;y:number})=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
 
-type Props={game:GameState;room:RoomView|null;session:Session|null;busy:boolean;connection:string;onAction:(a:GameAction)=>Promise<boolean>;onMenu:()=>void;/** Back to the title screen (from the pause menu). */onTitle?:()=>void;onHelp:()=>void;onAI:()=>void;onSettings:()=>void;onTableDialogChange:(open:boolean)=>void;
+type Props={previewRef?:Ref<PreviewTurn>;game:GameState;room:RoomView|null;session:Session|null;busy:boolean;connection:string;onAction:(a:GameAction)=>Promise<boolean>;onMenu:()=>void;/** Back to the title screen (from the pause menu). */onTitle?:()=>void;onHelp:()=>void;onAI:()=>void;onSettings:()=>void;onTableDialogChange:(open:boolean)=>void;
  voice:boolean;onVoice:()=>void;music:boolean;onMusic:()=>void;onSkip:()=>void;rollsPending?:boolean;sharedRoll?:ReactNode;
  thread?:Exchange[];onListen?:(line:string)=>void;onNarrate?:()=>unknown;onSteer?:(text:string)=>Promise<unknown>;
  /** Opens the Journal on a tab from outside, for example Ask’s Dialogue Log. */
@@ -59,7 +61,7 @@ type Props={game:GameState;room:RoomView|null;session:Session|null;busy:boolean;
  playback?:{playing:boolean;step:string;advance:()=>void;skip:()=>void;speed:TurnSpeed}};
 
 /** The play screen: the board fills the window and the controls float over the scene (design canvas, Play screen page). */
-export default function PlayTable({game:table,room,session,busy,connection,onAction,onMenu,onTitle,onHelp,onAI,onSettings,onTableDialogChange,voice,onVoice,music,onMusic,onSkip,rollsPending=false,sharedRoll,thread=[],onListen,onNarrate,onSteer,journalRequest,sceneOpen=false,playback}:Props){
+export default function PlayTable({game:table,previewRef,room,session,busy,connection,onAction,onMenu,onTitle,onHelp,onAI,onSettings,onTableDialogChange,voice,onVoice,music,onMusic,onSkip,rollsPending=false,sharedRoll,thread=[],onListen,onNarrate,onSteer,journalRequest,sceneOpen=false,playback}:Props){
  const me=session?.playerId||'you';
  const game=useMemo(()=>playerBoard(table,me),[table,me]);
  const {preferences}=useControls();const board=useRef<BoardControls>(null),journalOpener=useRef<HTMLElement|null>(null),actionPending=useRef(false);
@@ -94,6 +96,21 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
  useEffect(()=>{if(journalRequest)setJournal(journalRequest.tab)},[journalRequest]);
  const watching=!!playback?.playing;
  const locked=busy||moving||!!ownRoll||watching||rollsPending;
+ const oddsButton=useRef<HTMLButtonElement>(null);
+ // Recheck the displayed turn when a player follows a tip. Previewing never dispatches an action.
+ function previewTurn(sequence:number){
+  if(sequence!==game.eventSequence||!myTurn||locked||actionPending.current)return;
+  const action=suggestTurn(game,me)?.action;
+  if(!action)return;
+  if(action.type==='move'){
+   setTool('move');setSelectedId('');setBriefing(false);
+   requestAnimationFrame(()=>board.current?.previewMove(action,sequence));
+  }else if((action.type==='attack'||action.type==='ability')&&game.actors.some(a=>a.id===action.targetId&&a.enemy)){
+   setTool('move');setSelectedId(action.targetId);setBriefing(false);
+   requestAnimationFrame(()=>oddsButton.current?.focus({preventScroll:true}));
+  }
+ }
+ useImperativeHandle(previewRef,()=>previewTurn);
  function act(a:GameAction){
   if(locked||!myTurn||actionPending.current||board.current?.isInteracting()||board.current?.isMoving())return;
   actionPending.current=true;
@@ -230,7 +247,7 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
    {foe?<section className="ph-target ph-glass ph-ui" aria-label={`Selected: ${foe.name}`}>
     <div className="ph-target-head"><span className="ph-face big"><ActorPortrait actor={foe} biome={game.options.biome}/></span><span><span className="realm-eyebrow">Selected</span><strong>{foe.name}</strong></span><button type="button" className="ph-close" aria-label="Clear selection" onClick={()=>setSelectedId(mine?.id??'')}><Icon name="close" size={14}/></button></div>
     <div className="ph-target-hp"><span>HP</span><span className="ph-bar foe"><span style={{width:`${Math.max(0,foe.hp/foe.maxHp)*100}%`}}/></span><b>{foe.hp}/{foe.maxHp}</b></div>
-    <dl>{foe.keeper&&foe.plan?<div className="ph-fact threat"><dt>Next</dt><dd className="ph-threat">{KEEPER_PROFILE[foe.keeper].moveName}<span className="ph-fact-more"> · marked on the ground</span></dd></div>:null}{intentWords(game,foe)?<div className="ph-fact threat"><dt>Next</dt><dd className="ph-threat">{intentWords(game,foe)}</dd></div>:null}{foe.role?<div className="ph-fact role"><dt>Kind</dt><dd data-tooltip={FOE_ROLE[foe.role].text}>{FOE_ROLE[foe.role].name}<span className="ph-fact-more"> · {FOE_ROLE[foe.role].text}</span></dd></div>:null}<div className="ph-fact armour"><dt>Armour</dt><dd>AC {armorOf(foe)}{foe.exposed?' · exposed':''}</dd></div>{mine?<div className={`ph-fact ${range==='in range'?'near':'far'}`}><dt>Distance</dt><dd>{tiles(mine,foe)} {tiles(mine,foe)===1?'tile':'tiles'} · {range}</dd></div>:null}{check?<div className="ph-fact hit"><dt>To hit</dt><dd><button className="ph-odds" type="button" aria-haspopup="dialog" aria-label={`Attack odds against ${foe.name}, ${check.hit}% before surprises`} onClick={()=>setDetailId(foe.id)} data-tooltip="Compare attacks and class powers">{check.minimum}+ · {check.hit}% <span aria-hidden="true">↗</span></button></dd></div>:null}{stats?<div className="ph-fact damage"><dt>Damage</dt><dd>1d{stats.die} + 3</dd></div>:null}</dl>
+    <dl>{foe.keeper&&foe.plan?<div className="ph-fact threat"><dt>Next</dt><dd className="ph-threat">{KEEPER_PROFILE[foe.keeper].moveName}<span className="ph-fact-more"> · marked on the ground</span></dd></div>:null}{intentWords(game,foe)?<div className="ph-fact threat"><dt>Next</dt><dd className="ph-threat">{intentWords(game,foe)}</dd></div>:null}{foe.role?<div className="ph-fact role"><dt>Kind</dt><dd data-tooltip={FOE_ROLE[foe.role].text}>{FOE_ROLE[foe.role].name}<span className="ph-fact-more"> · {FOE_ROLE[foe.role].text}</span></dd></div>:null}<div className="ph-fact armour"><dt>Armour</dt><dd>AC {armorOf(foe)}{foe.exposed?' · exposed':''}</dd></div>{mine?<div className={`ph-fact ${range==='in range'?'near':'far'}`}><dt>Distance</dt><dd>{tiles(mine,foe)} {tiles(mine,foe)===1?'tile':'tiles'} · {range}</dd></div>:null}{check?<div className="ph-fact hit"><dt>To hit</dt><dd><button ref={oddsButton} className="ph-odds" type="button" aria-haspopup="dialog" aria-label={`Attack odds against ${foe.name}, ${check.hit}% before surprises`} onClick={()=>setDetailId(foe.id)} data-tooltip="Compare attacks and class powers">{check.minimum}+ · {check.hit}% <span aria-hidden="true">↗</span></button></dd></div>:null}{stats?<div className="ph-fact damage"><dt>Damage</dt><dd>1d{stats.die} + 3</dd></div>:null}</dl>
     {inReach||powerReach?<div className="ph-target-actions">{inReach?<button type="button" className="ph-secondary" disabled={locked||!!actor?.actionUsed} aria-label={`Attack ${foe.name}`} data-tooltip="Attack" onClick={()=>targetWith({type:'attack',targetId:foe.id})}><Icon name="sword" size={15}/><span>Attack</span></button>:null}{powerReach?<button type="button" className="ph-secondary" disabled={locked||!!actor?.actionUsed} aria-label={`${CLASS_INFO[actor!.heroClass].ability} on ${foe.name}`} data-tooltip={CLASS_INFO[actor!.heroClass].ability} onClick={()=>targetWith({type:'ability',targetId:foe.id})}><Icon name="spark" size={15}/><span>{CLASS_INFO[actor!.heroClass].ability}</span></button>:null}</div>:null}
    </section>:null}
   </div>
@@ -267,6 +284,7 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
     <p><strong>Objective</strong> · {game.objective}</p>
     {goalStatus(game)?<p>{goalStatus(game)}</p>:null}
     <p>{game.relics} of {goal} lantern shards{light!==null?` · ${light} ${light===1?'revival':'revivals'} left`:''}</p>
+    {myTurn&&!locked?<TurnAdvice game={game} playerId={me} onPreview={previewTurn}/>:null}
     <button type="button" className="ph-link" onClick={()=>{setBriefing(false);onAI()}}>Ask {narratorName}</button>
    </div>
   </Modal>:null}

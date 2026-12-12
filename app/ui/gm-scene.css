@@ -64,6 +64,9 @@
 .gm-ask-reply{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
 .gm-ask-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .gm-ask-status{display:flex;flex-direction:column;gap:8px}
+.gm-answer-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.gm-answer-tools:empty{display:none}
+.gm-ask .gm-answer-tools button{max-width:100%;overflow-wrap:anywhere;white-space:normal;min-height:40px}
 .gm-asked{margin:0;font:500 13.5px Inter,system-ui,sans-serif;color:#a9b3be}.gm-asked span{color:#d2cbbf}
 .gm-ask .gm-line{font-size:clamp(19px,1.6vw,23px)}
 .gm-note{font:500 12px Inter,system-ui,sans-serif;color:#a9b3be}
