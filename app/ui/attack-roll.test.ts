@@ -3,7 +3,10 @@ import test from 'node:test';
 import {applyAction,createGame} from '../../game/engine.ts';
 import {DEFAULT_OPTIONS} from '../../game/types.ts';
 import {appendReplay,newReplay,reconstructReplay} from '../../game/replay.ts';
-import {prepareAttackRoll,canStartAttackRoll,findAttackRollResult} from './attack-roll.ts';
+import {gameMasterProfile} from '../../game/game-master.ts';
+import {TALES} from '../../game/presets.ts';
+import {ownHero} from '../../game/own-hero.ts';
+import {attackForecast,prepareAttackRoll,canStartAttackRoll,findAttackRollResult} from './attack-roll.ts';
 import type {HeroClass} from '../../game/types';
 
 function fixture(heroClass:HeroClass='ranger',difficulty:'story'|'adventurer'='story'){
@@ -14,6 +17,55 @@ function fixture(heroClass:HeroClass='ranger',difficulty:'story'|'adventurer'='s
  const action={type:'attack' as const,targetId:target.id};
  return {game,actor,target,action};
 }
+
+test('inspiration and luck messages still reveal the exact accepted d20 with no second roll',()=>{
+ const cases=new Set<string>();
+ for(const inspired of [false,true])for(let i=0;i<60;i++){
+  const {game,actor,action}=fixture();actor.inspired=inspired;game.options.seed='luck-'+i;
+  game.options.creation={narrator:gameMasterProfile('mischievous'),story:TALES[0].story,
+   hero:ownHero({name:actor.name,color:'#ef997c',who:'A scout.',heroClass:actor.heroClass})!};
+  const before=structuredClone(game),request=prepareAttackRoll(game,actor,action)!;
+  assert.deepEqual(game,before);
+  const next=applyAction(game,'you',action),result=findAttackRollResult(next,request)!;
+  const events=next.events.filter(e=>e.id>game.eventSequence);
+  const lucky=events.some(e=>e.text.includes('lucky break'));
+  cases.add([inspired,lucky].join('-'));
+  assert.equal(result?.id,game.eventSequence+1+Number(inspired)+Number(lucky));
+  assert.equal(request.mode,inspired||lucky?'advantage':'normal');
+  assert.equal(events.filter(e=>e.kind==='roll').length,1);
+  if(lucky||inspired)assert.equal(findAttackRollResult({...next,events:[result]},request),undefined);
+ }
+ assert.equal(cases.size,4);
+});
+
+test('attack forecasts count all 400 pairs of d20 faces, including guard, advantage and natural rolls',()=>{
+ const {game,actor,target}=fixture('ranger','adventurer');game.options.rules='classic';
+ for(const ac of [1,10,17,35])for(const inspired of [false,true])for(const ability of [false,true])for(const guarding of [false,true]){
+  target.ac=ac;target.guarding=guarding;actor.inspired=inspired;
+  const before=structuredClone(game),forecast=attackForecast(game,actor,target,ability);
+  const advantage=inspired||ability;
+  let hits=0,crits=0;
+  for(let first=1;first<=20;first++)for(let second=1;second<=20;second++){
+   const die=advantage===guarding?first:advantage?Math.max(first,second):Math.min(first,second);
+   if(die===20||die!==1&&die+forecast.bonus>=ac)hits++;
+   if(die===20)crits++;
+  }
+  assert.equal(forecast.hit,hits/4);assert.equal(forecast.crit,crits/4);
+  assert.equal(forecast.plus,ability?7:3);assert.equal(forecast.half,false);
+  assert.deepEqual(game,before);
+ }
+});
+
+test('a rogue’s power previews the same flank bonus and guarded reduction as the engine',()=>{
+ const {game,actor,target}=fixture('rogue');
+ assert.equal(attackForecast(game,actor,target,true).plus,5);
+ const ally={...actor,id:'flanker',playerId:'ally',x:target.x,y:target.y+1};
+ game.actors.push(ally);target.guarding=true;
+ const attack=attackForecast(game,actor,target,true);
+ assert.equal(attack.sneak,true);assert.equal(attack.plus,10);
+ assert.equal(attack.half,true);assert.equal(attack.mode,'disadvantage');
+ ally.hp=0;assert.equal(attackForecast(game,actor,target,true).sneak,false);
+});
 
 test('target preparation and cancellation do not roll, spend an action, or change game state',()=>{
  const {game,actor,action}=fixture(),before=structuredClone(game);

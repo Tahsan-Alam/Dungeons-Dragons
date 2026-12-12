@@ -2,8 +2,8 @@
 import {useEffect,useEffectEvent,useMemo,useRef,useState,type ReactNode} from 'react';
 import {ChevronDown,CircleHelp,Menu} from 'lucide-react';
 import type {Actor,GameAction,GameState,RoomView,Session} from '../../game/types';
-import {CLASS_INFO,NO_ROLL_ABILITY,SUPPORT_ABILITY} from '../../game/types';
-import {CLASS,areaTechniqueFoes,attackCheck,hasLineOfSight,canUsePassage,canUseTechnique,encounterCleared,getReachable,getQuestAction,getValidTargets,techniqueTargets} from '../../game/engine';
+import {CLASS_INFO,SUPPORT_ABILITY} from '../../game/types';
+import {CLASS,areaTechniqueFoes,hasLineOfSight,canUsePassage,canUseTechnique,encounterCleared,getReachable,getQuestAction,getValidTargets,techniqueTargets} from '../../game/engine';
 import {BOON,FOE_ROLE,TECHNIQUE} from '../../game/tactics';
 import {goalStatus} from './GoalMarks';
 import type {BoonId} from '../../game/types';
@@ -29,7 +29,8 @@ import ChapterMap from './ChapterMap';
 import {routeView} from './route-map';
 import JournalDrawer,{type JournalEntry,type JournalTab} from './JournalDrawer';
 import {OwnRoll} from './RollCard';
-import {prepareAttackRoll,findAttackRollResult,type AttackRollRequest} from './attack-roll';
+import AttackDetails from './AttackDetails';
+import {attackForecast,prepareAttackRoll,findAttackRollResult,type AttackRollRequest} from './attack-roll';
 import {useControls} from './useControls';
 import {actionForKey,bindingLabel,eventBinding,type ControlAction,type TurnSpeed} from './controls';
 import {TURN_STEP_MS} from './turn-playback';
@@ -182,8 +183,7 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
  const foe=target?.enemy&&!target.defeated?target:undefined,stats=mine?CLASS[mine.heroClass]:undefined;
  const inReach=!!(foe&&actor&&myTurn&&getValidTargets(game,actor).some(t=>t.id===foe.id));
  const powerReach=!!(foe&&actor&&myTurn&&!SUPPORT_ABILITY[actor.heroClass]&&actor.abilityUses>0&&getValidTargets(game,actor,true).some(t=>t.id===foe.id));
- const check=foe&&mine?attackCheck(game,mine,foe):null;
- const need=check?(check.sure?'Anything but a 1':check.minimum+' or more on the die'):'';
+ const check=foe&&mine?attackForecast(game,mine,foe):null;
  const range=foe&&mine&&stats?(tiles(mine,foe)>stats.range?'out of range':hasLineOfSight(game,mine,foe)?'in range':'sight blocked'):'';
  return <div className={`play-screen ph realm${ownRoll||rollsPending?' rolling':''}${foe?' foe-open':''}`}>
   <div className="ph-board">
@@ -232,13 +232,13 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
    {foe?<section className="ph-target ph-glass ph-ui" aria-label={`Selected: ${foe.name}`}>
     <div className="ph-target-head"><span className="ph-face big"><ActorPortrait actor={foe} biome={game.options.biome}/></span><span><span className="realm-eyebrow">Selected</span><strong>{foe.name}</strong></span><button type="button" className="ph-close" aria-label="Clear selection" onClick={()=>setSelectedId(mine?.id??'')}><Icon name="close" size={14}/></button></div>
     <div className="ph-target-hp"><span>HP</span><span className="ph-bar foe"><span style={{width:`${Math.max(0,foe.hp/foe.maxHp)*100}%`}}/></span><b>{foe.hp}/{foe.maxHp}</b></div>
-    <dl>{foe.keeper&&foe.plan?<div className="ph-fact threat"><dt>Next</dt><dd className="ph-threat">{KEEPER_PROFILE[foe.keeper].moveName}<span className="ph-fact-more"> · marked on the ground</span></dd></div>:null}{intentWords(game,foe)?<div className="ph-fact threat"><dt>Next</dt><dd className="ph-threat">{intentWords(game,foe)}</dd></div>:null}{foe.role?<div className="ph-fact role"><dt>Kind</dt><dd data-tooltip={FOE_ROLE[foe.role].text}>{FOE_ROLE[foe.role].name}<span className="ph-fact-more"> · {FOE_ROLE[foe.role].text}</span></dd></div>:null}<div className="ph-fact armour"><dt>Armour</dt><dd>AC {armorOf(foe)}{foe.exposed?' · exposed':''}</dd></div>{mine?<div className={`ph-fact ${range==='in range'?'near':'far'}`}><dt>Distance</dt><dd>{tiles(mine,foe)} {tiles(mine,foe)===1?'tile':'tiles'} · {range}</dd></div>:null}{need?<div className="ph-fact hit"><dt>To hit</dt><dd>{need}</dd></div>:null}{stats?<div className="ph-fact damage"><dt>Damage</dt><dd>1d{stats.die} + 3</dd></div>:null}</dl>
-    {inReach||powerReach?<div className="ph-target-actions">{inReach?<button type="button" className="ph-secondary" disabled={locked||!!actor?.actionUsed} aria-label={`Attack ${foe.name}`} data-tooltip="Attack" onClick={()=>targetWith({type:'attack',targetId:foe.id})}><Icon name="sword" size={15}/><span>Attack</span></button>:null}{powerReach&&!NO_ROLL_ABILITY[actor!.heroClass]?<button type="button" className="ph-secondary" disabled={locked||!!actor?.actionUsed} aria-label={`${CLASS_INFO[actor!.heroClass].ability} on ${foe.name}`} data-tooltip={CLASS_INFO[actor!.heroClass].ability} onClick={()=>targetWith({type:'ability',targetId:foe.id})}><Icon name="spark" size={15}/><span>{CLASS_INFO[actor!.heroClass].ability}</span></button>:null}</div>:null}
+    <dl>{foe.keeper&&foe.plan?<div className="ph-fact threat"><dt>Next</dt><dd className="ph-threat">{KEEPER_PROFILE[foe.keeper].moveName}<span className="ph-fact-more"> · marked on the ground</span></dd></div>:null}{intentWords(game,foe)?<div className="ph-fact threat"><dt>Next</dt><dd className="ph-threat">{intentWords(game,foe)}</dd></div>:null}{foe.role?<div className="ph-fact role"><dt>Kind</dt><dd data-tooltip={FOE_ROLE[foe.role].text}>{FOE_ROLE[foe.role].name}<span className="ph-fact-more"> · {FOE_ROLE[foe.role].text}</span></dd></div>:null}<div className="ph-fact armour"><dt>Armour</dt><dd>AC {armorOf(foe)}{foe.exposed?' · exposed':''}</dd></div>{mine?<div className={`ph-fact ${range==='in range'?'near':'far'}`}><dt>Distance</dt><dd>{tiles(mine,foe)} {tiles(mine,foe)===1?'tile':'tiles'} · {range}</dd></div>:null}{check?<div className="ph-fact hit"><dt>To hit</dt><dd><button className="ph-odds" type="button" aria-haspopup="dialog" aria-label={`Attack odds against ${foe.name}, ${check.hit}% before surprises`} onClick={()=>setDetailId(foe.id)} data-tooltip="Compare attacks and class powers">{check.minimum}+ · {check.hit}% <span aria-hidden="true">↗</span></button></dd></div>:null}{stats?<div className="ph-fact damage"><dt>Damage</dt><dd>1d{stats.die} + 3</dd></div>:null}</dl>
+    {inReach||powerReach?<div className="ph-target-actions">{inReach?<button type="button" className="ph-secondary" disabled={locked||!!actor?.actionUsed} aria-label={`Attack ${foe.name}`} data-tooltip="Attack" onClick={()=>targetWith({type:'attack',targetId:foe.id})}><Icon name="sword" size={15}/><span>Attack</span></button>:null}{powerReach?<button type="button" className="ph-secondary" disabled={locked||!!actor?.actionUsed} aria-label={`${CLASS_INFO[actor!.heroClass].ability} on ${foe.name}`} data-tooltip={CLASS_INFO[actor!.heroClass].ability} onClick={()=>targetWith({type:'ability',targetId:foe.id})}><Icon name="spark" size={15}/><span>{CLASS_INFO[actor!.heroClass].ability}</span></button>:null}</div>:null}
    </section>:null}
   </div>
 
   {!ownRoll&&!rollsPending?<p id="turn-guidance" className="ph-hint ph-glass" role="status" aria-live="polite">{hint}</p>:null}
-  {ownRoll||sharedRoll?<div className="roll-dock ph-ui">{ownRoll?<OwnRoll key={ownRoll.request.eventSequence} label={ownRoll.label} result={ownResult} onShown={()=>setRollShown(true)} onDone={()=>setOwnRoll(null)}/>:sharedRoll}</div>:null}
+  {ownRoll||sharedRoll?<div className="roll-dock ph-ui">{ownRoll?<OwnRoll key={ownRoll.request.eventSequence} label={ownRoll.label} result={ownResult} sure={ownRoll.request.sure} mode={ownRoll.request.mode} onShown={()=>setRollShown(true)} onDone={()=>setOwnRoll(null)}/>:sharedRoll}</div>:null}
 
   <footer className="ph-dock ph-ui">
    {mine?<div className="ph-hero"><button type="button" className="ph-hero-face" aria-label={`Inspect ${mine.name}`} data-tooltip="Your character" onClick={()=>setDetailId(mine.id)}><ActorPortrait actor={mine} biome={game.options.biome}/></button>
@@ -276,7 +276,8 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
   {showGift?<Modal title="A gift from the lantern" onClose={()=>setGiftLater(game.scene)}><div className="gift-choice"><p>The road behind you glows. Choose one gift to carry into {game.sceneName}. It is free and lasts the whole adventure.</p><div className="gift-options">{offer!.map(id=><button key={id} type="button" className="gift-option" onClick={()=>{setGiftLater(null);act({type:'boon',boon:id})}}><Icon name={BOON_ICON[id]} size={26}/><strong>{BOON[id].name}</strong><span>{BOON[id].text}</span></button>)}</div></div></Modal>:null}
   {confirmEnd?<Modal title="End this turn?" onClose={()=>setConfirmEnd(false)}><div className="confirm-turn"><p>You still have an action available.</p><div><button className="button paper" onClick={()=>setConfirmEnd(false)}>Keep playing</button><button className="button primary" onClick={()=>{setConfirmEnd(false);act({type:'end'})}}>End turn</button></div></div></Modal>:null}
   {noteShown&&note?<SealedNote game={game} heroName={note.hero.name} gmId={note.gm.id} gmName={note.gm.title} gmRealName={note.gm.realName} gmArt={note.gm.art} secret={note.secret} opened={noteOpened} onClose={closeNote}/>:null}
-  {detail?<Modal title={detail.name} onClose={()=>setDetailId(null)} wide>{(()=>{const drawing=detail.enemy?undefined:heroDrawing(detail),preset=drawing?.preset,named=!!preset;const info=CLASS_INFO[detail.heroClass];
+  {detail?.enemy&&mine?<AttackDetails game={game} hero={mine} target={detail} onClose={()=>setDetailId(null)}/>
+   :detail?<Modal title={detail.name} onClose={()=>setDetailId(null)} wide>{(()=>{const drawing=detail.enemy?undefined:heroDrawing(detail),preset=drawing?.preset,named=!!preset;const info=CLASS_INFO[detail.heroClass];
    return <div className="hs">
     <div className="hs-art">{drawing?<img src={drawing.art} alt=""/>:<ActorPortrait actor={detail} biome={game.options.biome}/>}</div>
     <div className="hs-info">

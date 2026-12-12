@@ -53,7 +53,8 @@
  .ph-turns{grid-area:order;margin:0 var(--edge);align-items:center;padding:4px 0 6px;gap:7px}
  .ph .ph-turn.now{width:38px;height:38px}
  .ph-turn-label{display:none}
- .ph-spotlight{grid-area:order;width:auto;align-self:center;margin-inline:var(--edge);height:48px;padding:4px 8px;gap:8px;animation:none}
+ .ph-announcement{grid-area:order;align-self:center;min-width:0;pointer-events:none}
+ .ph-spotlight{pointer-events:auto;width:auto;align-self:center;margin-inline:var(--edge);height:48px;padding:4px 8px;gap:8px;animation:none}
  .ph-spotlight-text strong{font-size:12.5px;line-height:1.16;-webkit-line-clamp:2}
  .ph:has(.ph-spotlight) .ph-turns:not(:focus-within){visibility:hidden}
  .ph:has(.ph-turns:focus-within) .ph-spotlight{visibility:hidden}
@@ -69,7 +70,7 @@
  .ph-gm .ph-link:not(.ph-ask){flex:none}
  .ph-gm .ph-ask{flex:0 1 auto}
  /* The selected foe on a phone: two rows in the Game Master's slot, so the fight and the board tools stay in view.
-    Row one: face, name, health and the actions; row two: the facts as chips on one line that scrolls sideways. */
+    Keep hit odds and intent visible. The full breakdown is available from the odds button. */
  .ph-target{width:auto;padding:6px 8px;gap:5px;display:grid;grid-template-columns:34px minmax(0,1fr) auto;grid-template-areas:"face head act" "facts facts facts";column-gap:8px;row-gap:5px}
  .ph.foe-open:not(.rolling) .ph-gm{display:none}
  .ph.rolling .ph-target{display:none}
@@ -83,14 +84,16 @@
  .ph-target-head .ph-close{grid-area:act;justify-self:end}
  .ph .ph-target-actions>button{width:36px;min-height:36px;padding:0;justify-content:center}.ph .ph-target-actions>button>span{display:none}
  .ph .ph-close{width:36px;height:36px}
- .ph-target dl{grid-area:facts;display:flex;flex-wrap:nowrap;gap:4px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);padding-right:18px}
- .ph-target dl::-webkit-scrollbar{display:none}
- .ph-target dl>.ph-fact{flex:none;display:inline-flex;align-items:baseline;gap:5px;padding:2px 7px;border:1px solid #2f3a48;border-radius:2px;background:rgba(10,14,20,.55);font-size:12px;white-space:nowrap}
+ .ph-target dl{grid-area:facts;display:flex;gap:4px;min-width:0;align-items:stretch}
+ .ph-target dl>.ph-fact{flex:none;display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid #2f3a48;border-radius:2px;background:rgba(10,14,20,.55);font-size:12px;white-space:nowrap}
  .ph-target .ph-fact dt{font:600 11px var(--body);letter-spacing:.03em;text-transform:uppercase}
+ .ph-target dl>.ph-fact.role{display:none}
+ .ph-target dl>.ph-fact.threat{min-width:0;flex:0 1 auto}
+ .ph-target .ph-fact.threat dd{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
  .ph-target .ph-fact.threat{border-color:#8a5330;background:rgba(60,30,14,.6)}
  .ph-target .ph-fact.far dd{color:#e9a48a}
  /* What decides an attack first: the Keeper's warning, then range, to hit, damage, armour. */
- .ph-target .ph-fact.threat{order:0}.ph-target .ph-fact:is(.near,.far){order:1}.ph-target .ph-fact.hit{order:2}.ph-target .ph-fact.damage{order:3}.ph-target .ph-fact.armour{order:4}
+ .ph-target .ph-fact.threat{order:0}.ph-target .ph-fact:is(.near,.far){order:1}.ph-target .ph-fact.hit{order:-1}.ph-target .ph-fact.damage{order:3}.ph-target .ph-fact.armour{order:4}
  .ph-target .ph-fact-more{display:none}
  .ph-hint{grid-area:hint;max-height:62px;overflow:auto;padding:6px var(--edge);border:0;border-radius:0;background:#151e29;font-size:12.5px;text-wrap:pretty}
  .ph .board-route-cost{bottom:10px;max-width:calc(100% - 20px)}
@@ -113,12 +116,14 @@
  .ph-journal{width:min(420px,100%);max-height:100%;bottom:0}
 }
 @media (max-width:760px){
+ .ph-target dl>.ph-fact:is(.armour,.damage){display:none}
  .ph-sound{display:none}
  .ph-objective:has(.ph-goal)>span:first-of-type{display:none}
  .ph-objective .ph-goal{order:-1;margin-right:auto}
  .ph-journal{width:100%;border:0}
 }
 @media (max-width:540px){
+ .ph-target dl:has(.threat)>.ph-fact:is(.near,.far){display:none}
  .ph .ph-tools .ph-guide,.ph .ph-tools .ph-settings,.ph-objective strong{display:none}
  .ph-hero-stats{font-size:12px}
  .ph .ph-end{min-width:90px;padding:0 10px}
@@ -189,6 +194,8 @@ html[data-color-mode][data-theme] .ph .ph-board .board-tools .camera-toggle{disp
  .ph-gm .ph-link span{min-width:0;white-space:normal;line-height:1.35}
  .ph-target{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"head act" "facts facts" "attacks attacks";gap:4px;padding:5px}
  .ph-target-head .ph-face.big{display:none}
+ .ph-target dl:has(.hit)>.ph-fact:not(.hit){display:none}
+ .ph-target dl>.ph-fact.hit{justify-content:space-between;width:100%}
  .ph-target-actions{grid-area:attacks;margin:0}
  .ph .ph-target-actions>button{flex:1;min-height:32px}
  .ph-rail:has(.ph-target-actions){scrollbar-width:thin}
@@ -217,4 +224,8 @@ html[data-color-mode][data-theme] .ph .ph-board .board-tools .camera-toggle{disp
  .ph-dock{grid-template-columns:120px minmax(0,1fr) auto}
  .ph-actions{gap:3px}
  .ph .ph-action{min-width:44px}
+}
+@media (min-width:500px) and (max-height:379px){
+ /* The selected enemy's actions take priority while the target card is open. */
+ .ph.foe-open:not(.rolling) .ph-hint{position:absolute;clip-path:inset(50%);width:1px;height:1px;padding:0;margin:0;overflow:hidden}
 }

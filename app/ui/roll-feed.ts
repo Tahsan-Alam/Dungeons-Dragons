@@ -1,5 +1,6 @@
 import type {Actor,GameEvent,GameState} from '../../game/types';
 import {CLASS_INFO} from '../../game/types.ts';
+import {attackCheck} from '../../game/engine.ts';
 
 export interface SharedRoll {
  event:GameEvent;
@@ -8,6 +9,7 @@ export interface SharedRoll {
  description:string;
  /** Enemy rolls get the foe tint on the roll card. */
  foe:boolean;
+ sure?:boolean;
 }
 export interface RollFeed {
  gameId:string|null;
@@ -36,7 +38,9 @@ export function collectSharedRolls(feed:RollFeed,gameId:string|null,game:GameSta
   // Their automatic death saves, and all companion/enemy rolls, still belong here.
   if(event.attack&&actor?.playerId===playerId&&!actor.bot)continue;
   const action=event.attack?.action==='ability'&&actor?CLASS_INFO[actor.heroClass].ability:event.attack?'Attack':'d20 roll';
-  queue.push({event,actorName:actor?.name??'Character',targetName:event.attack?actors[event.attack.targetId]?.name:undefined,description:action,foe:!!actor?.enemy});
+  const target=event.attack?actors[event.attack.targetId]:undefined;
+  const sure=actor&&target&&attackCheck(game,actor,target).sure;
+  queue.push({event,...(sure?{sure:true}:{}),actorName:actor?.name??'Character',targetName:target?.name,description:action,foe:!!actor?.enemy});
  }
  // Once the adventure is over, rolls still waiting from earlier turns would only hold back the ending; a roll that decided it still shows.
  return {gameId,seen:game.eventSequence,actors,queue:game.status==='playing'?queue:queue.filter(roll=>roll.event.id>feed.seen).slice(-1)};

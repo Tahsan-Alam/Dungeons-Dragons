@@ -18,9 +18,10 @@ export function Die({value,size=48,tone='ally',big=false,rolling=false}:{value?:
  </svg>;
 }
 
-/** “14 + 5 = 19 against AC 13” in Classic; Streamlined hits on anything but a natural 1. */
-export function rollSum(event:GameEvent):ReactNode {
+/** Show the actual check. Streamlined Story skips the AC check. */
+export function rollSum(event:GameEvent,sure=false):ReactNode {
  const a=event.attack,roll=event.roll??0;
+ if(sure)return <>{roll} <span className="roll-dim">on the die · 2+ to hit</span></>;
  if(a?.bonus!==undefined&&a.ac!==undefined)return <>{roll} <span className="roll-dim">+ {a.bonus}</span> = {roll+a.bonus} <span className="roll-dim">against AC {a.ac}</span></>;
  return <>{roll} <span className="roll-dim">on the die</span></>;
 }
@@ -33,7 +34,7 @@ export function rollOutcome(event:GameEvent):{text:string;tone:'hit'|'miss'|'cri
 export const bigMoment=(event:GameEvent,game:GameState)=>event.roll===20||event.roll===1||!event.attack||(!!event.attack.hit&&!!game.actors.find(a=>a.id===event.attack!.targetId&&a.hp<=0));
 
 /** Your own attack or power: the roll starts as soon as you choose it on the target card. */
-export function OwnRoll({label,result,onShown,onDone}:{label:string;result?:GameEvent;onShown?:()=>void;onDone:()=>void}){
+export function OwnRoll({label,result,onShown,onDone,mode,sure}:{label:string;result?:GameEvent;mode:'normal'|'advantage'|'disadvantage';sure:boolean;onShown?:()=>void;onDone:()=>void}){
  const{reducedMotion}=useTheme();
  const[tumbled,setTumbled]=useState(reducedMotion),[held,setHeld]=useState(false),done=useRef(onDone),announced=useRef(onShown);
  useLayoutEffect(()=>{done.current=onDone;announced.current=onShown});
@@ -46,14 +47,14 @@ export function OwnRoll({label,result,onShown,onDone}:{label:string;result?:Game
   <Die value={shown?.roll} rolling={!shown} tone={crit?'crit':'ally'} big={crit} size={crit?68:48}/>
   <div className="roll-lines"><span className="roll-label">{label}</span>
    {crit?<strong className="roll-moment">Natural 20 · Critical hit</strong>:null}
-   <span className="roll-sum">{shown?rollSum(shown):'Rolling…'}</span>
-   {outcome?<><span className={`roll-outcome ${outcome.tone}`}>{outcome.text}</span>
+   <span className="roll-sum">{shown?rollSum(shown,sure):'Rolling…'}</span>
+   {outcome?<><span className={`roll-outcome ${outcome.tone}`}>{outcome.text}{mode==='normal'?null:` · ${mode}`}</span>
     <span className="roll-queue"><button type="button" className="next" onFocus={()=>setHeld(true)} onBlur={()=>setHeld(false)} onClick={onDone}>Continue</button></span></>:null}
   </div>
  </div>;
 }
 
-export type SharedRollItem={event:GameEvent;actorName:string;targetName?:string;description:string;foe:boolean};
+export type SharedRollItem={event:GameEvent;actorName:string;targetName?:string;description:string;foe:boolean;sure?:boolean};
 /** Other players', companions' and enemies' rolls, one at a time, advancing on their own. */
 export function SharedRollCard({roll,remaining,paused,big,onPausedChange,onDone,speed,onSkip}:{speed:TurnSpeed;onSkip?:()=>void;roll:SharedRollItem;remaining:number;paused:boolean;big:boolean;onPausedChange:(paused:boolean)=>void;onDone:()=>void}){
  const{reducedMotion}=useTheme(),{tumble,linger}=sharedRollTiming(speed,!!roll.event.attack,big);
@@ -68,7 +69,7 @@ export function SharedRollCard({roll,remaining,paused,big,onPausedChange,onDone,
   <Die value={roll.event.roll} rolling={!tumbled} tone={crit?'crit':roll.foe?'foe':'ally'} big={crit} size={crit?68:48}/>
   <div className="roll-lines"><span className="roll-label">{label}</span>
    {crit?<strong className="roll-moment">Natural 20 · Critical hit</strong>:null}
-   <span className="roll-sum">{tumbled?(roll.event.attack?rollSum(roll.event):<>Rolled {roll.event.roll}</>):`${roll.actorName} is rolling…`}</span>
+   <span className="roll-sum">{tumbled?(roll.event.attack?rollSum(roll.event,roll.sure):<>Rolled {roll.event.roll}</>):`${roll.actorName} is rolling…`}</span>
    {outcome?<span className={`roll-outcome ${outcome.tone}`}>{roll.event.attack?outcome.text:roll.event.text}</span>:null}
    <span className="roll-queue" onFocus={e=>{if(e.target.matches(':focus-visible'))setHeld(true)}} onBlur={()=>setHeld(false)}>
     {remaining>1?<span>{remaining-1} more</span>:null}
