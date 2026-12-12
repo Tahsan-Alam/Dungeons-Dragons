@@ -112,7 +112,7 @@ export default function GameApp(){
  const tools={onHelp:()=>setModal('help'),onSettings:settings};
  const caption=game?currentNarration(game):'';
  const route=game?routeView(game):null;
- useGeneratedSounds({game:screen==='play'?game??null:null,adventureId:state.activeId??null,room:state.room,session:state.session,enabled:audio.preferences.generatedSfx&&audio.effects});
+ useGeneratedSounds({game:screen==='play'?game??null:null,adventureId:state.activeId??null,room:state.room,session:state.session,enabled:audio.preferences.generatedSfx&&audio.effects&&audio.preferences.effectsVolume>0});
  useSoundDirector({screen,game:game??null,speed:preferences.turnSpeed,adventureId:state.activeId??null,playerId:state.session?.playerId??'you',road:!!(chapter&&chapterStep==='map'&&route&&game?.status==='playing')});
  const listen=(line:string)=>{const personality=gameMasterDisposition(game?.options.creation?.narrator)??null;if(audio.voice){audio.speak(line,personality);return}if(typeof window!=='undefined'&&'speechSynthesis' in window){window.speechSynthesis.cancel();for(const piece of narratorUtterances(line,{personality,voices:deviceVoices(),chosen:audio.preferences.narratorVoice,rate:audio.preferences.speechRate,volume:audio.preferences.voiceVolume}))window.speechSynthesis.speak(piece)}};
  const reading=screen==='play'&&game?<NarrationControls key={`${state.activeId}-${state.room?.version}-${game.eventSequence}`} game={game} caption={caption} room={state.room} session={state.session} preferences={audio.preferences} onListen={listen}/>:null;

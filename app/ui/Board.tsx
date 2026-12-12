@@ -97,12 +97,16 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  const struck=useMemo(()=>{const map=new Map<string,{kind:'hit'|'healed';delay:number}>();for(const item of feedback)if(item.kind!=='miss'&&!map.has(item.actorId))map.set(item.actorId,{kind:item.kind==='heal'?'healed':'hit',delay:item.delay});return map},[feedback]);
  const[previewTile,setPreviewTile]=useState<BoardPoint|null>(null),[smoothCamera,setSmoothCamera]=useState(false),[cameraDuration,setCameraDuration]=useState(200);
  const[focusedTile,setFocusedTile]=useState<BoardPoint|null>(null),keyboardHelpId=useId();
+ // Avoid a :has(:focus-visible) check across thousands of SVG descendants on each arrow key.
+ const[showKeyHelp,setShowKeyHelp]=useState(false);
  const [cameraOpen,setCameraOpen]=useState(false);
  const [zoom,setZoom]=useState(1),[pan,setPan]=useState({x:0,y:0}),[grid,setGrid]=useState(true),[dragging,setDragging]=useState(false);
  const svg=useRef<SVGSVGElement>(null),cameraTouched=useRef(false),cameraGame=useRef(game),frameTarget=useRef<BoardPoint>({x:0,y:0}); const drag=useRef<{x:number;y:number;px:number;py:number;move:boolean}|null>(null);const pointers=useRef(new Map<number,{x:number;y:number}>()),pinch=useRef<{distance:number;zoom:number;midX:number;midY:number;px:number;py:number}|null>(null),suppressClick=useRef(0);
  const camera=useRef({zoom,pan});
  const reachable=useMemo(()=>actor&&myTurn&&!motion.moving&&tool==='move'?getReachable(game,actor):[],[game,actor,myTurn,tool,motion.moving]);
  const reachableKeys=useMemo(()=>new Set(reachable.map(t=>`${t.x},${t.y}`)),[reachable]);
+ // Keep a focused tile mounted until the roving focus effect can transfer it after movement.
+ const hitTiles=focusedTile&&!reachableKeys.has(`${focusedTile.x},${focusedTile.y}`)?[...reachable,focusedTile]:reachable;
  const keyboardTile=useMemo(()=>rovingBoardTile(reachable,focusedTile,actor),[reachable,focusedTile,actor]);
  const targets=useMemo(()=>new Set(actor&&myTurn&&tool!=='move'?(tool==='technique'?techniqueTargets(game,actor):getValidTargets(game,actor,tool==='ability')).map(a=>a.id):[]),[game,actor,myTurn,tool]);
  const marked=useMemo(()=>markedBy(game),[game]);
@@ -127,7 +131,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  // A new scene, seed, size or view resets the camera's smoothing, the preview and any drag (adjusted during render).
  const location=boardKey(game),inside=!!currentRoom(game);
  const cameraKey=`${autoFrame}|${location}|${game.options.seed}|${w}|${h}`,[cameraFor,setCameraFor]=useState({key:cameraKey,projection});
- if(cameraFor.key!==cameraKey||cameraFor.projection!==projection){setCameraFor({key:cameraKey,projection});setSmoothCamera(false);setPreviewTile(null);setFocusedTile(null);setDragging(false);}
+ if(cameraFor.key!==cameraKey||cameraFor.projection!==projection){setCameraFor({key:cameraKey,projection});setSmoothCamera(false);setPreviewTile(null);setFocusedTile(null);setShowKeyHelp(false);setDragging(false);}
  useLayoutEffect(()=>{
   cameraTouched.current=false;
   for(const id of pointers.current.keys())if(svg.current?.hasPointerCapture(id))svg.current.releasePointerCapture(id);pointers.current.clear();drag.current=null;pinch.current=null;
@@ -242,7 +246,12 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  {reachable.map(t=><rect key={`reach${t.x},${t.y}`} x={t.x*50+3} y={t.y*50+3} width="44" height="44" rx="9" fill={P.reachable} fillOpacity={viewMode==='2d'?.12:.15} stroke={P.reachable} strokeOpacity={viewMode==='2d'?.32:.4} strokeDasharray={viewMode==='2d'?'2 5':'3 4'} strokeLinecap="round"/>)}
  {route&&route.length>1?<g className="board-route" aria-hidden="true"><polyline className="board-route-line" points={route.map(p=>`${p.x*50+25},${p.y*50+25}`).join(' ')} fill="none" stroke={P.route} strokeWidth="3.5"/><circle className="board-route-destination" cx={route.at(-1)!.x*50+25} cy={route.at(-1)!.y*50+25} r="9" fill={P.grass} stroke={P.route}/></g>:null}
  {viewMode==='2d'&&!inside?<><g role="img" aria-label="Gateway" transform={`translate(${game.exit.x*50+25} ${game.exit.y*50+25})`}><TacticalGateway active={game.chest.opened}/></g><g role="img" aria-label="Chest" transform={`translate(${game.chest.x*50+25} ${game.chest.y*50+25})`}><TacticalChest opened={game.chest.opened}/></g></>:null}
- {game.tiles.map(t=>{const tileKey=`${t.x},${t.y}`,canMove=reachableKeys.has(tileKey);return <rect key={`hit${tileKey}`} data-board-tile={tileKey} x={t.x*50} y={t.y*50} width="50" height="50" fill="transparent" className={`tile-hit ${canMove?'reachable':''}`} role={canMove?'button':undefined} aria-label={canMove?`Move to ${t.x}, ${t.y}`:undefined} aria-describedby={canMove?keyboardHelpId:undefined} tabIndex={canMove?(keyboardTile?.x===t.x&&keyboardTile.y===t.y?0:-1):undefined} onPointerEnter={e=>{if(e.pointerType!=='touch'&&canMove)setPreviewTile({x:t.x,y:t.y})}} onPointerLeave={e=>{if(document.activeElement!==e.currentTarget)setPreviewTile(null)}} onFocus={e=>{if(canMove)previewFocus(t,e.currentTarget.matches(':focus-visible'))}} onBlur={()=>setPreviewTile(null)} onClick={()=>{if(!motion.isMoving()&&Date.now()>suppressClick.current&&canMove)onTile(t.x,t.y)}} onKeyDown={e=>{
+ <rect className="tile-hit" width={game.width*50} height={game.height*50} fill="transparent" aria-hidden="true"/>
+ {hitTiles.map(t=>{const tileKey=`${t.x},${t.y}`,canMove=reachableKeys.has(tileKey);return <rect key={`hit${tileKey}`} data-board-tile={tileKey} x={t.x*50} y={t.y*50} width="50" height="50" fill="transparent" className={`tile-hit ${canMove?'reachable':''}`} role={canMove?'button':undefined} aria-label={canMove?`Move to ${t.x}, ${t.y}`:undefined} aria-describedby={canMove?keyboardHelpId:undefined} tabIndex={canMove?(keyboardTile?.x===t.x&&keyboardTile.y===t.y?0:-1):undefined} onPointerEnter={e=>{if(e.pointerType!=='touch'&&canMove)setPreviewTile({x:t.x,y:t.y})}} onPointerLeave={e=>{if(document.activeElement!==e.currentTarget)setPreviewTile(null)}} onFocus={e=>{
+  if(!canMove)return;
+  const keyboard=e.currentTarget.matches(':focus-visible');
+  setShowKeyHelp(keyboard);previewFocus(t,keyboard);
+ }} onBlur={()=>{setShowKeyHelp(false);setPreviewTile(null)}} onClick={()=>{if(!motion.isMoving()&&Date.now()>suppressClick.current&&canMove)onTile(t.x,t.y)}} onKeyDown={e=>{
   if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
    e.preventDefault();e.stopPropagation();if(!canMove)return;
    const next=nextBoardTile(reachable,t,e.key as BoardDirection,projection.tileCenter);svg.current?.querySelector<SVGRectElement>(`[data-board-tile="${next.x},${next.y}"]`)?.focus({preventScroll:true});
@@ -253,7 +262,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  {feedback.length?<g className="board-feedback" aria-hidden="true">{feedback.map(item=>{const point=projection.tileCenter(item.x,item.y);return <g key={item.key} transform={`translate(${point.x} ${point.y-36})`}><text className={`board-float ${item.kind}`} textAnchor="middle" style={{animationDelay:`${item.delay}ms`}}>{item.text}</text></g>})}</g>:null}
  </g></svg>
  <span id={keyboardHelpId} className="sr-only">Arrow keys preview a destination. Enter or Space moves. Tab leaves the tiles.</span>
- <div className="board-keyboard-help" aria-hidden="true">Arrows preview · Enter moves · Tab leaves tiles</div>
+ <div className={`board-keyboard-help${showKeyHelp?" visible":""}`} aria-hidden="true">Arrows preview · Enter moves · Tab leaves tiles</div>
  {preview?<div className={`board-route-cost${preview.danger?' danger':''}`} role="status">{preview.text}</div>:null}
  <div className="map-compass" title={viewMode==='2.5d'?'North: away from you':'North'}><span>N</span><svg viewBox="0 0 30 40"><path d="m15 5 8 25-8-6-8 6Z" fill={P.stoneDark}/><path d="m15 5 0 19-8 6Z" fill={P.stoneLight}/></svg></div>
  <div className="board-tools" data-expanded={cameraOpen} onKeyDown={e=>{

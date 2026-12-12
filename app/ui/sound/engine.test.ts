@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {setImmediate} from 'node:timers/promises';
+import {sound} from './engine.ts';
+
+test('muted buses skip downloads and obsolete music never starts after a fast screen change',async t=>{
+ const requests:{url:string;signal:AbortSignal;complete:()=>void}[]=[];
+ const started:number[]=[];
+ class AudioGraph {
+  currentTime=0;
+  async resume(){}
+  createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},setTargetAtTime(){}}};}
+  createBufferSource(){return {buffer:{id:-1},connect(){},disconnect(){},start(){started.push(this.buffer.id)},stop(){}};}
+  async decodeAudioData(bytes:ArrayBuffer){return {id:new Uint8Array(bytes)[0],duration:1};}
+ }
+ const browser=Object.assign(new EventTarget(),{AudioContext:AudioGraph});
+ const page=Object.assign(new EventTarget(),{hidden:false});
+ const globals=globalThis as unknown as Record<string,unknown>;
+ for(const [key,value] of [['window',browser],['document',page]] as const){
+  const before=Object.getOwnPropertyDescriptor(globals,key);
+  Object.defineProperty(globals,key,{configurable:true,value});
+  t.after(()=>{if(before)Object.defineProperty(globals,key,before);else delete globals[key]});
+ }
+ t.mock.method(globalThis,'fetch',(url:string,{signal}:{signal:AbortSignal})=>new Promise<Response>(resolve=>{
+  const id=requests.length;
+  requests.push({url,signal,complete:()=>resolve(new Response(new Uint8Array([id])))});
+ }));
+ const levels={music:.5,ambience:.5,effects:.5,interface:.5};
+ const on={music:true,ambience:true,effects:true,interface:true};
+ sound.listen();
+ sound.setMusic('title');
+ sound.setAmbience([{name:'wind',gain:.8}]);
+ sound.setLevels(levels,{...on,music:false,ambience:false,effects:false});
+ browser.dispatchEvent(new Event('pointerdown'));
+ assert.ok(sound.unlocked);
+ sound.preload(['step-soft']);
+ assert.equal(requests.length,0);
+ sound.setMusic('camp');sound.setAmbience([{name:'birds',gain:.5}]);
+ sound.setLevels({...levels,music:0,ambience:0},on);
+ assert.equal(requests.length,0);
+ sound.setLevels(levels,on);
+ assert.deepEqual(requests.map(r=>r.url),['/audio/music/camp.mp3','/audio/ambience/birds.mp3']);
+ sound.setMusic('keeper');sound.setMusic('camp');sound.setMusic('camp');
+ sound.setAmbience([]);sound.setAmbience([{name:'birds',gain:.6}]);
+ assert.deepEqual(requests.map(r=>r.signal.aborted),[true,true,true,false,false]);
+ for(const request of requests)request.complete();
+ await setImmediate();
+ assert.deepEqual(started.sort(),[3,4]);
+ sound.setLevels({...levels,music:.4},on);
+ assert.equal(requests.length,5);
+ sound.preload(['step-soft']);
+ assert.equal(requests.length,9);
+ for(const request of requests.slice(5))request.complete();
+ await setImmediate();
+ assert.deepEqual(started.sort(),[3,4]);
+ sound.setMusic(null);sound.setAmbience([]);
+});
