@@ -6,6 +6,7 @@ import {lastPlannedChapter,parseBlueprint} from '../game/creation.ts';
 import type { BoonId, GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session } from '../game/types.ts';
 import { HERO_CLASSES } from '../game/types.ts';
 import { HEROES } from '../game/presets.ts';
+import { companion } from '../game/party.ts';
 import type { RoomPreview } from '../game/types.ts';
 import { applyAction, createGame, runBots } from '../game/engine.ts';
 import {chapterStructureRecipe,installChapterStructure,PREVIOUS_CHAPTER} from '../game/structure-board.ts';
@@ -23,7 +24,6 @@ export const OFFLINE_AFTER = 45_000;
 const HOST_TRANSFER_AFTER = 90_000;
 const TRANSFER_LIFETIME = 3 * 60_000;
 const CLASSES: readonly HeroClass[] = HERO_CLASSES;
-const BOT_NAMES = ['Pip', 'Clover', 'Wren', 'Moss', 'Bramble', 'Fern', 'Otto', 'Cricket', 'Rue'];
 export type RoomCommand =
   | {type:'ready'; ready:boolean}
   | {type:'options'; options:GameOptions}
@@ -121,13 +121,8 @@ function heroOf(input: unknown, heroClass: HeroClass, players: RoomPlayer[] = []
 function addBot(room: RoomView, heroClass?: HeroClass) {
   if (room.players.length >= ROOM_CAPACITY) return reject('This party already has 10 adventurers.', 409, 'ROOM_FULL');
   const index = room.players.length;
-  const usedNames = new Set(room.players.map(p => p.name));
   const cls = heroClass ?? CLASSES[index % 4];
-  // Companions are roster heroes nobody has taken yet, so the camp can draw them; otherwise they get a plain companion name.
-  const hero = HEROES.find(h => h.profile.heroClass === cls && !room.players.some(p => p.heroId === h.id) && !usedNames.has(h.short));
-  const name = hero?.short ?? BOT_NAMES.find(n => !usedNames.has(n)) ?? `Companion ${index}`;
-  const color=HERO_COLORS.find(c=>!room.players.some(p=>p.color===c))??HERO_COLORS[index];
-  room.players.push({id:crypto.randomUUID(),name,heroClass:cls,color,bot:true,ready:true,lastSeen:0,...(hero?{heroId:hero.id}:{})});
+  room.players.push({...companion(room.players,cls,crypto.randomUUID()),ready:true,lastSeen:0});
 }
 
 export class RoomService {

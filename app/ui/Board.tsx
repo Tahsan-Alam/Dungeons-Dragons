@@ -28,7 +28,7 @@ import './board-motion.css';
 import './board-view.css';
 import './night.css';
 export type Tool='move'|'attack'|'ability'|'technique';
-export type BoardControls={fit:()=>void;focusActor:()=>void;zoomIn:()=>void;zoomOut:()=>void;toggleGrid:()=>void;pan:(dx:number,dy:number)=>void;isMoving:()=>boolean;isInteracting:()=>boolean};
+export type BoardControls={previewMove:(tile:BoardPoint,sequence:number)=>void;fit:()=>void;focusActor:()=>void;zoomIn:()=>void;zoomOut:()=>void;toggleGrid:()=>void;pan:(dx:number,dy:number)=>void;isMoving:()=>boolean;isInteracting:()=>boolean};
 const BoardTerrain=memo(function BoardTerrain({game,grid,projection}:{game:GameState;grid:boolean;projection:BoardProjection}){
  return projection.mode==='2.5d'?<DepthTerrain game={game} grid={grid} projection={projection}/>:<TacticalTerrain game={game} grid={grid}/>;
 },(before,after)=>before.grid===after.grid&&before.projection===after.projection&&sameBoardTerrain(before.game,after.game));
@@ -165,7 +165,15 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  function movePan(dx:number,dy:number){cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);setPan(p=>clampPan({x:p.x+dx,y:p.y+dy}))}
  function focusActor(){cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);const target=game.actors.find(a=>a.id===focusId)||actor;if(!target)return;const next=Math.max(zoom,1.5),point=projection.tileCenter(target.x,target.y);setZoom(next);setPan(clampPan({x:(w/2-point.x)*next,y:(h/2-point.y)*next},next))}
  function zoomBy(delta:number){cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);setZoom(z=>clampZoom(z+delta))}
- useImperativeHandle(controlsRef,()=>({fit:reset,focusActor,zoomIn:()=>zoomBy(.15),zoomOut:()=>zoomBy(-.15),toggleGrid:()=>setGrid(g=>!g),pan:movePan,isMoving:motion.isMoving,isInteracting:()=>pointers.current.size>0||!!drag.current||!!pinch.current}));
+ function previewMove(tile:BoardPoint,sequence:number){
+  const key=`${tile.x},${tile.y}`;
+  if(game.eventSequence!==sequence||!reachableKeys.has(key)||motion.isMoving())return;
+  const el=svg.current?.querySelector<SVGRectElement>(`[data-board-tile="${key}"]`);
+  if(!el)return;
+  el.focus({preventScroll:true});
+  previewFocus(tile,true);
+ }
+ useImperativeHandle(controlsRef,()=>({previewMove,fit:reset,focusActor,zoomIn:()=>zoomBy(.15),zoomOut:()=>zoomBy(-.15),toggleGrid:()=>setGrid(g=>!g),pan:movePan,isMoving:motion.isMoving,isInteracting:()=>pointers.current.size>0||!!drag.current||!!pinch.current}));
  useEffect(()=>{const el=svg.current;if(!el)return;const wheel=(e:WheelEvent)=>{e.preventDefault();cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);setZoom(z=>clampZoom(z-e.deltaY*.001))};el.addEventListener('wheel',wheel,{passive:false});return()=>el.removeEventListener('wheel',wheel)},[reducedMotion]);
  const releasePointer=useCallback((id:number)=>{pointers.current.delete(id);if(drag.current?.move||pinch.current)suppressClick.current=Date.now()+250;pinch.current=null;const remaining=[...pointers.current.values()][0];drag.current=remaining?{x:remaining.x,y:remaining.y,px:camera.current.pan.x,py:camera.current.pan.y,move:true}:null;setDragging(!!remaining);if(svg.current?.hasPointerCapture(id))svg.current.releasePointerCapture(id)},[]);
  function previewFocus(tile:BoardPoint,keyboard:boolean){

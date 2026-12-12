@@ -32,18 +32,17 @@ export function suggestTurn(state:GameState,playerId:string):TurnSuggestion|null
  if(danger&&cells.length)return moveToward(hero,cells[0],`That takes you out of ${danger.name}’s marked area.`);
  const end:TurnSuggestion={action:{type:'end'},advice:'Choose End turn so the others can act. Your movement and action return on your next turn.'};
  const clear=encounterCleared(game);
- if(clear&&currentRoom(game)){
-  const passage=passagesFor(game).find(p=>canUsePassage(game,hero,p));
-  if(passage)return {action:{type:'passage',passageId:passage.id},advice:`Select the marked passage and choose ${passage.label}.`};
+ const room=currentRoom(game);
+ if(clear&&(quest||room)){
+  // Work back through the parent passage to resume the quest. A nearby child room
+  // remains open for optional exploration, but can never lead the hint into a loop.
+  const exit=room?passagesFor(game).find(p=>p.id===room.parent):undefined;
+  if(exit&&canUsePassage(game,hero,exit))return {action:{type:'passage',passageId:exit.id},advice:`Choose Return to leave this room. ${exit.label} to continue your quest.`};
   if(!cells.length)return end;
-  return null;
- }
- if(clear&&quest){
-  const destination=game.chest.opened?game.exit:game.chest;
+  const destination=exit?.at??(game.chest.opened?game.exit:game.chest);
   const near=cells.find(cell=>distance(cell,destination)<=1);
-  if(near)return moveToward(hero,near,`Then choose ${quest.label}.`);
-  if(!cells.length)return end;
-  // A chest or gate may be farther away than one turn, or occupied by
+  if(near)return moveToward(hero,near,exit?`Then choose Return to head back toward the chapter.`:`Then choose ${quest?.label}.`);
+  // A passage, chest or gate may be farther away than one turn, or occupied by
   // another hero. Route to an adjacent square and offer only this turn's leg.
   const routes=movementSearch(game,hero,game.width*game.height);
   let toward:Cell|undefined=routes.positions.find(cell=>distance(cell,destination)<=1);
@@ -51,7 +50,7 @@ export function suggestTurn(state:GameState,playerId:string):TurnSuggestion|null
   while(toward&&!reachable.has(cellKey(toward.x,toward.y))){
    toward=routes.parents.get(cellKey(toward.x,toward.y));
   }
-  return toward?moveToward(hero,toward,`This takes you closer to the ${game.chest.opened?'gateway':'chest'}.`):end;
+  return toward?moveToward(hero,toward,`This takes you closer to the ${exit?'return passage':game.chest.opened?'gateway':'chest'}.`):end;
  }
  if(hero.actionUsed)return end;
  const power=CLASS_INFO[hero.heroClass].ability;
@@ -78,9 +77,11 @@ export function suggestTurn(state:GameState,playerId:string):TurnSuggestion|null
  return {action:{type:'guard'},advice:'Choose Guard to protect yourself, then End turn. No foe is in range right now.'};
 }
 
+export function isTurnQuestion(text:string){return /\b(?:what (?:should|can|do) i do|what(?:’s| is)? next|next (?:step|move|turn|action)|first turn|suggest (?:a )?move)\b/i.test(text);}
+
 /** Always available, including while another player is taking a turn. */
 export function guidanceFixture(game:GameState,text:string,playerId:string):string {
- const next=/\b(?:what (?:should|can|do) i do|what(?:’s| is)? next|next (?:step|move|turn|action)|first turn|suggest (?:a )?move)\b/i.test(text);
+ const next=isTurnQuestion(text);
  const reply=(next?suggestTurn(game,playerId)?.advice:undefined)??guidanceForBoard(playerBoard(game,playerId),text,playerId);
  const disposition=gameMasterDisposition(game.options.creation?.narrator);
  const lead=disposition&&{steady:'',compassionate:'Take it one step at a time. ',severe:'Here is what matters. ',mischievous:'Let’s avoid the most regrettable option. '}[disposition];

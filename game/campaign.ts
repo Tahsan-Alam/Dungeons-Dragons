@@ -3,6 +3,7 @@ import type {GameOptions, GameState, PlayerSpec, HeroClass} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {builtInTale,loreResolution} from './lore.ts';
 import {SETTING} from './presets.ts';
+import {rosterHero} from './party.ts';
 
 export const NARRATION_LIMIT=400;
 export interface CharacterRecipe {id:string; name:string; heroClass:HeroClass; color:string; personality:string;}
@@ -13,6 +14,16 @@ export interface ChapterMemory {chapter:number; title:string; summary:string;}
 export interface StoryState {campaign:Campaign; narrations:StoryRecord[]; direction?:StoryDirection; memories?:ChapterMemory[];}
 export const cleanPrompt=(value:unknown,limit=400)=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,limit):'';
 const pick=(seed:string,values:readonly string[])=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return values[(h>>>0)%values.length];};
+function personality(options:GameOptions,player:PlayerSpec,first:boolean){
+ // Only the creator owns this background. Older clients also put it in characterPrompt.
+ const created=options.creation;
+ const hero=first&&created?created.hero:undefined;
+ const roster=rosterHero(player);
+ if(hero)return `${hero.personality.join(', ')}. ${hero.background}`.slice(0,160);
+ if(roster)return `${roster.profile.personality.join(', ')}. ${roster.intro}`.slice(0,160);
+ const prompt=!created&&cleanPrompt(options.characterPrompt,160);
+ return prompt||pick(options.seed+player.id+'trait',['Curious and careful','Loyal and wry','Quietly courageous']);
+}
 export function campaignFixture(options:GameOptions,players:PlayerSpec[]):Campaign {
  const motif=pick(options.seed,['a wandering lantern keeper','a missing courier','a patient mapmaker','a stranded musician']);
  const count=options.duration==='short'?1:options.duration==='long'?5:3,shards=count===1?'one lantern shard':`${count===3?'three':count===5?'five':count} lantern shards`;
@@ -24,8 +35,8 @@ export function campaignFixture(options:GameOptions,players:PlayerSpec[]):Campai
   facts:[`The party cooperates to recover ${shards}.`,'Each chapter has one chest and one gateway.','Only committed game events establish outcomes.',...(created&&narrator?[...(builtInTale(created.story)?[`Setting: ${SETTING}, the roads joined at Threeway Crossing where the Waylantern stood. The waymarks carry its light along the roads.`]:[]),`World: ${created.story.world}. Timeline: ${created.story.timeline}.`,`Key locations: ${created.story.locations.join(', ')}.`,`Narrator: ${narrator.name}, ${narrator.persona}`]:[])],
   chapters:Array.from({length:count},(_,i)=>i===count-1?'Restore the lantern with the final shard.':i===0?'Find the first shard.':i===1?'Recover the second shard.':`Recover shard ${i+1}.`),
   // Companions keep the names they were given at the table (a roster hero such as Talen, or a companion name).
-  characters:players.map(p=>({id:p.id,name:p.name.trim().slice(0,28)||pick(options.seed+p.id,['Rowan','Fern','Wren','Clover','Bramble'])+' '+(players.indexOf(p)+1),heroClass:p.heroClass,color:p.color,
-   personality:!p.bot&&created?`${created.hero.personality.join(', ')}. ${created.hero.background}`.slice(0,160):cleanPrompt(options.characterPrompt)||pick(options.seed+p.id+'trait',['Curious and careful','Loyal and wry','Quietly courageous'])})),source:'fixture'};
+  characters:players.map((p,i)=>({id:p.id,name:p.name.trim().slice(0,28)||pick(options.seed+p.id,['Rowan','Fern','Wren','Clover','Bramble'])+' '+(i+1),heroClass:p.heroClass,color:p.color,
+   personality:personality(options,p,i===0)})),source:'fixture'};
 }
 
 /** The ending is an engine-owned chapter boundary, never a model instruction. */
