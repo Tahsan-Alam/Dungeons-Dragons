@@ -1,6 +1,6 @@
 # Painted Realms rules
 
-Painted Realms is a cooperative, three-encounter adventure. One to ten heroes recover three lantern shards. Everyone wins together; scripted enemies oppose the party. A solo game can include scripted companions. Companions are ordinary party members, and count toward the ten-hero limit.
+Painted Realms is a cooperative adventure for one to ten heroes. Recover one lantern shard per chapter. Short has one chapter, Standard has three and Long has five. The party wins together against scripted enemies. Solo players can bring companions, who count toward the same ten-hero limit.
 
 ## On your turn
 
@@ -8,7 +8,9 @@ Painted Realms is a cooperative, three-encounter adventure. One to ten heroes re
 2. Take one action. Attack, use your class power, guard or drink a potion. Select an enemy and choose **Attack** on its card, or choose an attack tool and then pick its target. This commits the attack and rolls the die immediately. The card shows the confirmed roll, hit or miss and damage. **Continue** dismisses the result. Reduced motion skips the tumble. You can move before or after your action within your remaining movement.
 3. End your turn. Other heroes and enemies then take their turns.
 
-The turn banner summarizes movement, attacks and falls. Open **Journal → Log** for individual events. Choose the pace of other characters’ turns in **Table settings → Controls → Other turns**. Watch follows the acting character and holds each roll for reading. Fast, the default, shortens routine results while giving extra time to criticals, falls and death saves. Skip goes straight to the latest confirmed state.
+The turn banner summarizes movement, attacks and falls. Open **Journal → Log** for individual events. Choose the pace of other characters’ turns in **Table settings → At the table → Other turns**. Watch follows the acting character and holds each roll for reading. Fast, the default, shortens routine results while giving extra time to criticals, falls and death saves. Skip goes straight to the latest confirmed state.
+
+Select an enemy and open **To hit** to compare the basic attack and available powers. Movement previews show the route and its cost before you move. When the Game Master offers **Preview route** or **Inspect**, you can check the suggestion on the table before choosing an action.
 
 Use **Pause** or **Resume** to read at your pace, **Next roll** or **Continue** to move past a result, and **Skip** to finish the current sequence. Playback only changes what you see. It never sends a command, skips a player’s real turn or rerolls a die. Later arrivals still play normally.
 
@@ -18,7 +20,7 @@ Each hero begins with two potions and two class-power uses per encounter. Knight
 
 Guard makes attack rolls against you use disadvantage until your next turn. In streamlined mode it also halves incoming damage. A natural 20 on an attack adds another damage die.
 
-Once every enemy is defeated, open the chest from an adjacent square. The party gains a shard and a potion each. Move next to the glowing gateway to continue. Between scenes the party regains some health, refreshes powers, and receives at least two potions each. Leaving the third scene with its shard wins the adventure.
+Once every enemy is defeated, open the chest from an adjacent square. The party gains a shard and a potion each. Move next to the glowing gateway to continue. Between scenes the party regains some health, refreshes powers, and receives at least two potions each. Leaving the final scene with its shard wins the adventure.
 
 ## The Hollow Keepers
 
@@ -132,7 +134,7 @@ Not implemented: full character creation, races/species, official classes and sp
 
 ## What is scripted now
 
-Adventure openings have three narrator personalities. In the three built-in tales each chapter opening leads with a clue the party can see (game/lore.ts); custom tales use the general openings. Seeded map details, initiative, and dice rolls are reproducible. Bots select legal actions, heal, attack, move, and collect objectives using fixed rules. No model API is called. The server validates human actions and owns the shared state and random generator. Future narration or action-parsing models should request actions through these same checks; they must not directly set health, dice results, turns, or inventory.
+New adventures feature a Game Master you can name. Pick a personality for the adventure. The three built-in tales open each chapter with a clue the party can see. Seeded map details, initiative and dice rolls are reproducible. Companions and foes choose legal actions using fixed rules. Optional AI can help with storytelling and offer suggestions. The engine validates actions and determines health, inventory, dice and turn order. For online games the server owns the shared state and random generator.
 
 ## Rules reference
 

@@ -32,9 +32,11 @@ Keep this as the short checkpoint overview. Use GitHub issues for individual tas
 - [x] Publish the guided adventure update as existing-Site version 9. The subsequent story-first creator is a separate local change awaiting publication authorization.
 - [x] Verify the new setup, Continue card, Pip, ordinary actions, style identity and resume at desktop/narrow sizes in both Paint and Pixel through the explicitly approved local browser fallback; synthetic microphone capture/transcription/review and stubbed speech animation also passed. Human microphone/audio and physical devices remain unverified.
 - [x] Complete the three-model UI/gameplay/AI panel and fix supported findings within ten quality rounds; measured mean 90.87/100 before final corrections, below the aspirational95 target.
-- [ ] Add optional novel generated image assets that preserve character identity; current AI art uses paired reusable SVG recipes.
+- [x] Match or optionally paint scenes, creatures and hero images. Confirm identity and quality with a separately authorized live image test before a public demo of generation.
 - [x] Add optional enterable structures with narrator plans, cached fixtures, nested local boards and shared party traversal.
 - [ ] Improve encounter variety and balancing using human playtest feedback; longer adventures currently reuse the validated encounter families.
+- [x] Shorten Quick start, add editable story heroes, preview paths and attack odds, and make shared rolls faster. Cover responsive creation, full parties and solo resume with an isolated browser check.
+- [ ] Run the [demo rehearsal](DEMO.md) on two phones, check the installed app and collect feedback from a first-time player and a tabletop regular.
 
 ### The Lantern Marches
 
@@ -57,7 +59,7 @@ Keep this as the short checkpoint overview. Use GitHub issues for individual tas
 
 - [x] Sound design (SOUND.md): CC0 music per region by day and after dusk, Keeper, camp, road, victory and defeat themes; surroundings; dice, steps, blows, spells, creature voices, Keeper warnings, chests, shards and the road; table sounds; Sound settings.
 - [ ] Listen-through in a playtest: confirm each region's pair of themes, the levels and the loops.
-- [ ] Narrator voice API: a voice provider behind the server, clips cached, built-in tales voiced ahead of time (SOUND.md, Next). Needs the owner's choice of provider and authorization for paid use.
+- [ ] Listen to checked narration clips and a live creation session on real devices. Decide whether to prepare additional built-in readings in advance.
 
 These are proposed next tasks, not promises that every feature lands in alpha.2. Choose a small scope together for each checkpoint.
 

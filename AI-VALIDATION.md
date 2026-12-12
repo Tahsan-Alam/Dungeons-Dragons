@@ -1,5 +1,32 @@
 # AI integration validation
 
+## Demo rehearsal · December 12, 2026
+
+These are local experiments on the review branch. The hosted release has its own code, settings and ledger. Use [the rehearsal guide](DEMO.md) to repeat the flow. Live model output, latency and the remaining shared allowance vary.
+
+### What was checked with paid services
+
+A synthetic story asked for keeper Mira, a missing light, a ferry and a two-room flooded signal tower. A follow-up renamed the ferry Dawnstar. The checks used temporary local game data. No real microphone, student data or room from the hosted game was involved.
+
+| Path | Observation | Boundary |
+| --- | --- | --- |
+| OpenAI `gpt-6-luna` | The initial world, targeted revision and three hero ideas returned usable structured drafts. In one phone-sized session these took approximately 3.1 s, 2.2 s and 3.3 s. Tamsin Reed's backstory used both Mira and Dawnstar. | Review before committing. A long response previously hit the output limit. Compact responses reduce the risk. Invalid or incomplete proposals still require a fallback or retry. |
+| Game Master | A real in-game answer proposed Aimed shot on Salt wisp 1 with two charges left. The player could inspect the target. Separate requests exercised campaign and structure planning, trait and hero changes, narration and legal choices. | The engine makes the roll, checks moves and commits the result. Structured validation cannot guarantee every sentence is correct. |
+| OpenAI `gpt-6.1-terra` | One optional planner probe produced a valid result in about 2.4 s. | This sampled an alternative planner. An approved world stays intact at launch. |
+| OpenAI `gpt-realtime-2.1-mini` | A checked reading played in the local game. One caption took about 2.4 s to prepare. Repeated requests exercised bounded clip reuse. | A transcript match checks wording. Use a listener to assess timbre, clarity and venue playback. |
+| OpenAI `gpt-live-1` | Synthetic speech over the game's live connection proposed one edit. Mira and the player's unsent text survived. Mute stopped outgoing frames and hanging up released the tracks. | The requested “Dawnstar” came back as “Dawn Star”. The exact-spelling check failed. Confirm names in the preview and type corrections before approval. Test a human voice separately, with consent. |
+
+These trials reused server credentials and existing caps. Reservations are conservative application estimates. Check the provider's billing record for actual costs. **No paid fal calls** were made. Matching existing art is distinct from painting an image. The generated image and effects paths have fixture coverage only in this pass.
+
+### Repeatable checks without provider costs
+
+- Run `npm run check` and the optional [browser rehearsal](DEMO.md#hosting-and-rehearsal-checks). The latter boots the production build in an isolated Worker using temporary D1 tables, blocks external Worker requests and checks the art request has generation off. It covers failed AI access and recovery, the solo companion count, hero creation and resume, title and picture spacing, a ten-seat party and an approved transfer to a third browser.
+- Additional local checks exercised missing access, rejected edits, late microphone permissions, hung-up streams, a lost seat-transfer confirmation, reconnecting, and matching move summaries across two profiles. A scripted sample of 1,296 adventures across lengths, rules and party sizes reached an ending each time. For 108 sampled replays the outcome, random state and event sequence matched. These measure mechanics. Player enjoyment and long-campaign difficulty need human playtesting.
+- A separate compatibility run created 144 disposable adventures with the previous main branch (`434f7ed`). The review build reproduced all 28,713 replay frames. The 34 in-progress saves also yielded the same state after one further action in each version. In Chromium, the review build resumed and saved one previous adventure and reached the last step of two earlier victories without modifying their replays.
+- Before a live demo, check the installed app, two real phones, speaker levels, microphone consent and available allowance. Have a short built-in quest and a recording ready in case the network or provider is unavailable.
+
+The sections below are dated records of earlier versions. Names, availability, limitations and test totals have changed since then.
+
 ## Living narrator creator — November 7, 2026
 
 Implemented on feature/living-narrator from the locally published story-first

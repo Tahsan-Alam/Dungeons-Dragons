@@ -75,7 +75,7 @@ The spending settings are in microdollars, with 1,000,000 equal to one US dollar
 
 ## Structure generation
 
-An AI-enabled room can request one text plan at the start of the adventure. The selected narrator chooses which chapters have structures and supplies validated room recipes. The request uses the existing campaign, day and month allowances. Fixture mode, unavailable allowance and invalid output use the bundled seed-based recipes. Entering rooms and replaying the adventure use the saved plan.
+The game keeps an approved story when the adventure starts. It skips a second campaign rewrite. A plan for optional rooms can be requested separately when needed. Required structures keep their reviewed recipes. The current Game Master profiles fill optional gaps with seeded recipes. AI requests share the campaign, day and month allowances. Fixture mode, unavailable allowance and invalid output have built-in fallbacks. Entering rooms and replaying the adventure use the saved plan.
 
 ## Spending boundaries
 
