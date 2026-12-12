@@ -38,12 +38,13 @@ export const DepthTerrain=memo(function DepthTerrain({game,grid,projection}:{gam
    <rect width={w} height={h} fill={base}/>
    {game.tiles.map(tile=>{
     const x=tile.x*50,y=tile.y*50,seed=(tile.x*17+tile.y*31)%11,ground=groundOf(game,tile);
+    if(ground.kind!=='path'&&ground.kind!=='water'&&seed>=3&&!ground.base&&!ground.mark)return null;
     return <g key={`${tile.x}-${tile.y}`} transform={`translate(${x} ${y})`}>
      {ground.kind==='path'?<><rect width="50" height="50" fill={P.road}/><path d={seed%2?'M8 12h10m17 22h6':'M29 10h8M10 38h6'} fill="none" stroke={P.roadDetail} strokeWidth={1.5}/></>:ground.kind==='water'?<><rect width="50" height="50" fill={P.water}/><path d={'M5 14q6-3 12 0t10 0m2 16q6-3 12 0'} fill="none" stroke={P.waterLight} strokeOpacity=".6" strokeWidth={1.5}/></>:seed<3?<path d={'m18 36-3-6m5 6 2-9m0 9 4-4'} fill={'none'} stroke={P.grassDetail} strokeOpacity=".55" strokeWidth="1.4"/>:null}
      {ground.base?<GroundMarkArt mark={ground.base} seed={seed}/>:null}{ground.mark?<GroundMarkArt mark={ground.mark} seed={seed}/>:null}
-     {grid?<path d="M0 50V0h50" fill="none" stroke={P.grassDetail} strokeWidth=".8" opacity=".23"/>:null}
     </g>;
    })}
+   {grid?<path d={Array.from({length:game.width},(_,x)=>`M${x*50} 0V${h}`).join('')+Array.from({length:game.height},(_,y)=>`M0 ${y*50}H${w}`).join('')} fill="none" stroke={P.grassDetail} strokeWidth=".8" opacity=".23"/>:null}
    {game.tiles.map(tile=>isSetPieceProp(tile.decoration)?<g key={`light-${tile.x}-${tile.y}`} className="ground-light" transform={`translate(${tile.x*50} ${tile.y*50})`}><GroundLight prop={tile.decoration}/></g>:null)}
    <NightVeil game={game}/>
    <RefugeEdges edges={refugeEdges(game)}/>
