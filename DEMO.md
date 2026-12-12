@@ -23,7 +23,7 @@ Use a fictional prompt and a fresh adventure. The steps below describe this bran
 4. Choose **Short** for a single chapter. If you requested later chapters, look at **Review the shorter route** before starting. A longer setting preserves more locations and events. For a first playthrough, keep the two companions shown beside **Advanced options**. They can help with healing and enemy groups.
 5. **Begin adventure**. Show the chapter objective and the narrator’s words. **Device voice** uses the browser. **Read with AI** requests a checked spoken caption from the game server when available. A reading and a conversation are different features.
 6. Open **Ask The Ever-Speaking One** or your named guide. Choose **What should I do next?** Show the source label and **Preview route** or **Inspect** if offered. The player makes the move. Select a foe from the turn order and choose **To hit** to compare the attack and class power. Commit a roll, then show it in **Journal**.
-7. Return to the title and use **Continue quest**. Finish by taking the shard and entering the gateway. **See this roll** opens a highlight when the recap has one. To keep your own result on screen while explaining it, focus **Continue** with the keyboard. **Watch replay** starts at the beginning without changing the save.
+7. To keep your own roll on screen while explaining it, focus **Continue** with the keyboard. Return to the title and use **Continue quest**. Finish by taking the shard and entering the gateway. **See this roll** opens a highlight when the recap has one. **Watch replay** starts at the beginning without changing the save.
 
 For a short presentation, prepare a second quest near its ending and identify the switch. Keep an already-loaded non-AI quest ready. A home-screen install still needs a network connection to launch.
 
@@ -44,6 +44,19 @@ For an online seat change, open the invitation on the new device and choose **Mo
 | Live creation | An optional microphone session streams speech and captions. A requested world edit returns to the same proposal flow. | Get consent before using a mic. Mute or end the call. Review every change. |
 
 The scripted storyteller and device voice work without provider keys. Approval of a custom world can send the brief and plan to the game server to find existing art. A matched image can be a bundled illustration or a previously painted asset. Only claim fresh generation when it actually happened.
+
+## Repeat the playthrough study
+
+From the project root, run these with Node 26. Both use a scripted player that follows the built-in guide. They send no prompts, need no account and write no saves.
+
+```sh
+node --experimental-strip-types scripts/playthrough.ts 36
+node --experimental-strip-types scripts/playthrough.ts 100 --starter
+```
+
+The first command tries 36 seeds for every combination of party size (one or three), length, difficulty and rules. It rotates hero classes and regions. The second compares one and three chapters in the starter world with Corin, a cleric and a ranger, on Story and Adventurer. Both report JSON with wins, losses, player actions and sampled replays. They stop on a missing suggestion, illegal move, quest over 420 actions or replay mismatch. Supply a smaller seed count for a quick check.
+
+A player action can be a move, an attack or ending a turn. These counts help compare routes. They cannot predict how long a person will spend choosing a hero, reading the story or planning a move.
 
 ## Hosting and rehearsal checks
 
