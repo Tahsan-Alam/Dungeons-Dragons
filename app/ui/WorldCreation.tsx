@@ -14,10 +14,10 @@ import {RealmButton,RealmTools,QuestSteps} from './RealmKit';
 import './world-creation.css';
 
 type Line={role:'player'|'narrator';text:string};
-type Props={name:string;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
+type Props={scope:string;name:string;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
 
-export default function WorldCreation({name,personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
- const [savedAI,setSavedAI]=useAIPreference(),[scope]=useState(()=>crypto.randomUUID());
+export default function WorldCreation({scope,name,personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
+ const [savedAI,setSavedAI]=useAIPreference();
  const access=useAIAvailability(savedAI);
  const creation=useCreation(scope), profile=gameMasterProfile(personality,name);
  const speaker=gameMasterName(profile)??GAME_MASTER_TITLE;

@@ -4,7 +4,7 @@ import {ADVENTURE_CHAPTERS,DEFAULT_OPTIONS} from '../../game/types';
 import type {Difficulty,GameOptions,HeroClass} from '../../game/types';
 import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME,TALES,type HeroPreset,type Role} from '../../game/presets';
 import {settingLine} from '../../game/lore';
-import {fitStoryToLength,lastPlannedChapter,narratorTone,parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint} from '../../game/creation';
+import {fitStoryToLength,lastPlannedChapter,narratorTone,parseStory,WORLD_PROMPT_LIMIT,type HeroProfile,type StoryBlueprint} from '../../game/creation';
 import {DEFAULT_GAME_MASTER_PERSONALITY,isGameMasterPersonality,GAME_MASTER_PERSONALITIES,gameMasterProfile,normalizeGameMasterName,type GameMasterPersonality} from '../../game/game-master';
 import {useAIPreference} from './ai-preferences';
 import {RealmButton,RealmTools,QuestSteps,Portrait,Diamond,CheckBadge} from './RealmKit';
@@ -12,6 +12,8 @@ import WorldCreation from './WorldCreation';
 import {curatedSceneOf,useWorldScene} from './world-art-view';
 import {CURATED_SCENES} from '../../game/world-art';
 import GameMasterStep from './GameMasterStep';
+import HeroIdeas from './HeroIdeas';
+import {Icon} from './Art';
 import {GameMasterPortrait,gameMasterLabel} from './GameMasterArt';
 import RequestedStructures from './RequestedStructures';
 import {usePaintedFigure} from './painted-portrait';
@@ -22,7 +24,8 @@ import {playSound} from './sound/engine';
 import './quest-setup.css';
 
 type Props={mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;onAISettings?:()=>void};
-type Saved={v:2;step:number;gameMasterName:string;personality:GameMasterPersonality;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';difficulty:Difficulty;seed:string;companions:number};
+type Saved={v:2;step:number;gameMasterName:string;personality:GameMasterPersonality;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;storyHero?:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';difficulty:Difficulty;seed:string;companions:number};
+type Bench={kind:'own'}|{kind:'story';draft:OwnHeroInput};
 const ROLES:('All'|Role)[]=['All','Tank','Damage','Support','Control'];
 const LENGTHS=[['short','Short','1 chapter · about 30 minutes'],['standard','Standard','3 chapters · about 90 minutes'],['long','Long','5 chapters · an evening or two']] as const;
 const RULES=[['simple','Streamlined','Fewer rules: a downed hero waits for help, and guarding halves damage.'],['classic','Classic','Adds tougher armour and death saves for downed heroes.']] as const;
@@ -45,6 +48,8 @@ function restoreDraft(raw: unknown, defaults: Saved): Saved {
  const validStep=typeof record.step==='number'&&Number.isInteger(record.step)&&record.step>=0&&record.step<=3;
  const ownHeroDraft=parseOwnHeroInput(record.ownHero);
  const useOwn=record.v===2&&record.hero==='own'&&!!ownHero(ownHeroDraft);
+ const restoredIdea=parseOwnHeroInput(record.storyHero);
+ const storyHero=record.v===2&&ownHero(restoredIdea)?restoredIdea:undefined;
  const step=record.v===2&&validStep?Math.min(record.step as number,world?3:1):0;
  const length=LENGTHS.find(([value])=>value===record.length)?.[0]??defaults.length;
  const rules=RULES.find(([value])=>value===record.rules)?.[0]??defaults.rules;
@@ -53,7 +58,8 @@ function restoreDraft(raw: unknown, defaults: Saved): Saved {
   gameMasterName:normalizeGameMasterName(record.gameMasterName)??'',
   personality:isGameMasterPersonality(record.personality)?record.personality:defaults.personality,
   brief:typeof record.brief==='string'?record.brief.slice(0,WORLD_PROMPT_LIMIT):'',
-  hero:useOwn?'own':HEROES.find(hero=>hero.id===record.hero)?.id??defaults.hero,ownHero:ownHeroDraft,
+  hero:useOwn?'own':record.hero==='story'&&storyHero?'story':HEROES.find(hero=>hero.id===record.hero)?.id??defaults.hero,
+  ownHero:ownHeroDraft,storyHero,
   seed:typeof record.seed==='string'?record.seed.slice(0,48):defaults.seed,
   companions:typeof record.companions==='number'&&[0,1,2,3].includes(record.companions)?record.companions:defaults.companions};
 }
@@ -62,8 +68,11 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  const key='painted-realms-setup-v2-'+mode;
  const [s,setS]=useState<Saved>(fresh),[ready,setReady]=useState(false);
  const [role,setRole]=useState<'All'|Role>('All'),[sheet,setSheet]=useState(false),[advanced,setAdvanced]=useState(false);
- const [bench,setBench]=useState<string|null>(null);
+ const [bench,setBench]=useState<Bench|null>(null);
+ const [showIdeas,setShowIdeas]=useState(false),[ideas,setIdeas]=useState<HeroProfile[]|null>(null);
  const [savedAI]=useAIPreference();
+ // Keep one creator spending scope across world edits and repeated visits to the hero picker.
+ const [creationScope]=useState(()=>crypto.randomUUID());
  const heading=useRef<HTMLHeadingElement>(null);
  const update=(patch:Partial<Saved>)=>setS(current=>({...current,...patch}));
 
@@ -78,12 +87,19 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  useEffect(()=>{
   heading.current?.closest('.qs-scroll')?.scrollTo(0,0);
   heading.current?.focus({preventScroll:true});
- },[s.step,sheet,bench]);
+ },[s.step,sheet,bench?.kind]);
 
- const ownHeroProfile=ownHero(s.ownHero),paintedHero=usePaintedFigure(ownPortrait(s.ownHero));
- const hero=s.hero==='own'?ownHeroPreset(s.ownHero,ownHeroProfile,paintedHero):HEROES.find(h=>h.id===s.hero)??HEROES[0];
- const heroDone=!!ownHeroProfile&&(s.ownHero.mode!=='paint'||!!paintedHero);
- const heroReady=s.hero!=='own'||heroDone;
+ const handmade=ownHero(s.ownHero),handmadeArt=usePaintedFigure(ownPortrait(s.ownHero));
+ const ideaDraft=bench?.kind==='story'?bench.draft:s.storyHero;
+ const inspired=ideaDraft?ownHero(ideaDraft):null,ideaArt=usePaintedFigure(ideaDraft?ownPortrait(ideaDraft):undefined);
+ const selected=bench?.kind??s.hero,editingStory=selected==='story'&&!!ideaDraft;
+ const draft=editingStory?ideaDraft:s.ownHero;
+ const ownHeroProfile=editingStory?inspired:handmade;
+ const paintedHero=editingStory?ideaArt:handmadeArt;
+ const savedIdea=ideaDraft&&inspired?storyHeroPreset(ideaDraft,inspired,ideaArt):null;
+ const hero=editingStory?storyHeroPreset(draft,ownHeroProfile,paintedHero):selected==='own'?ownHeroPreset(draft,ownHeroProfile,paintedHero):HEROES.find(h=>h.id===selected)??HEROES[0];
+ const heroDone=!!ownHeroProfile&&(draft.mode!=='paint'||!!paintedHero);
+ const heroReady=selected!=='own'&&selected!=='story'||heroDone;
  const story=s.world??TALES[0].story;
  // The approved world's scene (a checked painting, or curated art); the thumbnail is the same picture when painted.
  const sceneView=useWorldScene(story,story.biome,'preview'),curated=SCENE_FOR_BIOME[CURATED_SCENES[curatedSceneOf(story,story.biome)].biome];
@@ -101,17 +117,23 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
    narrator:narratorTone(narrator),biome:story.biome,narratorPrompt:GAME_MASTER_PERSONALITIES[s.personality].direction,characterPrompt:hero.profile.background,
    creation:{narrator,story:fitStoryToLength(story,ADVENTURE_CHAPTERS[length]),hero:hero.profile}};
   playSound('ui-confirm');
-  void onStart(hero.profile.name,hero.profile.heroClass,options,'',hero.id==='own'?undefined:hero.id);
+  void onStart(hero.profile.name,hero.profile.heroClass,options,'',hero.id==='own'||hero.id==='story'?undefined:hero.id);
  }
 
- if(ready&&s.step===1)return <WorldCreation name={s.gameMasterName} personality={s.personality} initialBrief={s.brief} approved={s.world}
-  onApprove={(world,brief)=>update({world,brief})} onBack={()=>go(0)} onContinue={()=>go(2)} onAISettings={onAISettings}/>;
+ if(ready&&s.step===1)return <WorldCreation scope={creationScope} name={s.gameMasterName} personality={s.personality} initialBrief={s.brief} approved={s.world}
+  onApprove={(world,brief)=>{setIdeas(null);update({world,brief})}} onBack={()=>go(0)} onContinue={()=>go(2)} onAISettings={onAISettings}/>;
 
- const title=bench?'Make your hero':['Shape your Game Master','Create your world',sheet?hero.name:'Who will you be?','Ready to set out?'][s.step];
- const openBench=()=>{setSheet(false);setBench(s.hero);update({hero:'own'});};
- const back=()=>{if(bench){update({hero:bench});setBench(null);}else if(sheet)setSheet(false);else if(s.step===0)onBack();else go(s.step-1);};
- const wait=ownHeroProfile?'Pick a painting':s.ownHero.name.trim()?'Choose another name':'Name them first';
- const forward=bench?<RealmButton variant="primary" minWidth={190} disabled={!heroDone} onClick={()=>setBench(null)}>{heroDone?'Done':wait}<Arrow/></RealmButton>
+ const title=bench?(editingStory?'Edit story hero':'Make your hero'):['Shape your Game Master','Create your world',sheet?hero.name:'Who will you be?','Ready to set out?'][s.step];
+ const openBench=()=>{setSheet(false);setBench({kind:'own'})};
+ const editIdea=(draft:OwnHeroInput)=>{setSheet(false);setShowIdeas(false);setBench({kind:'story',draft})};
+ const saveHero=()=>{
+  if(!bench||!heroDone)return;
+  update(bench.kind==='story'?{hero:'story',storyHero:bench.draft}:{hero:'own'});
+  setBench(null);
+ };
+ const back=()=>{if(bench)setBench(null);else if(sheet)setSheet(false);else if(s.step===0)onBack();else go(s.step-1);};
+ const wait=ownHeroProfile?'Pick a painting':draft.name.trim()?'Choose another name':'Name them first';
+ const forward=bench?<RealmButton variant="primary" minWidth={190} disabled={!heroDone} onClick={saveHero}>{heroDone?(editingStory?'Save story hero':'Done'):wait}<Arrow/></RealmButton>
   :s.step===0?<RealmButton variant="primary" minWidth={190} disabled={!ready||!nameValid} onClick={()=>go(1)}>Continue to world<Arrow/></RealmButton>
   :s.step===2?<RealmButton variant="primary" minWidth={220} disabled={!heroReady} onClick={()=>go(3)}>{heroReady?<>Play as {hero.short}</>:wait}<Arrow/></RealmButton>
   :<RealmButton variant="primary" minWidth={240} disabled={busy||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':mode==='online'?'Gather the Party':'Begin Adventure'}<Arrow/></RealmButton>;
@@ -119,20 +141,28 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  return <main className="realm qs" aria-labelledby="qs-title">
   <div className="qs-scroll">
    <header className="qs-top"><h1 id="qs-title" ref={heading} tabIndex={-1}>{title}</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={s.step}/></div></header>
-   {!ready?null:bench?<OwnHeroBench hero={hero} own={s.ownHero} setOwn={ownHero=>update({ownHero})}/>
+   {!ready?null:bench?<OwnHeroBench hero={hero} own={draft} setOwn={next=>editingStory?setBench({kind:'story',draft:next}):update({ownHero:next})}
+    replaces={editingStory&&s.storyHero?s.storyHero.name:undefined}/>
     :s.step===0?<GameMasterStep name={s.gameMasterName} onNameChange={gameMasterName=>update({gameMasterName})} personality={s.personality} onChange={personality=>update({personality})}/>
     :s.step===2?<HeroStep hero={hero} role={role} setRole={setRole} pick={id=>update({hero:id})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
-     own={{saved:heroDone&&ownHeroProfile?ownHeroPreset(s.ownHero,ownHeroProfile,paintedHero):null,open:openBench}}/>
+     own={{saved:handmade?ownHeroPreset(s.ownHero,handmade,handmadeArt):null,open:openBench,story:savedIdea,
+      editStory:()=>{if(s.storyHero)editIdea(s.storyHero)},ideas:()=>setShowIdeas(true)}}/>
     :<SetOutStep s={s} length={length} lengths={lengthChoices} hero={hero} story={story} art={art.scene} thumb={art.thumb} update={update} advanced={advanced} setAdvanced={setAdvanced} mode={mode}/>}
   </div>
   <footer className="qs-footer"><RealmButton onClick={back}><BackArrow/><span>Back<span className="qs-back-detail">{bench?' to the list':sheet?' to heroes':''}</span></span></RealmButton>{forward}</footer>
+  {showIdeas?<HeroIdeas scope={creationScope} story={story} narrator={gameMasterProfile(s.personality,s.gameMasterName)} generated={ideas} onGenerate={setIdeas} onEdit={editIdea} onClose={()=>setShowIdeas(false)}/>:null}
  </main>;
+}
+
+function storyHeroPreset(...args:Parameters<typeof ownHeroPreset>):HeroPreset{
+ const hero=ownHeroPreset(...args);
+ return {...hero,id:'story',subclass:'Story hero',epithet:hero.profile.personality.join(' · ')};
 }
 
 export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed=true,own}:{hero:HeroPreset;role:'All'|Role;setRole:(r:'All'|Role)=>void;pick:(id:string)=>void;sheet:boolean;openSheet:()=>void;taken?:Record<string,string>;sealed?:boolean;
  /** Offers "Your own hero" first in the roster (quest setup only). A blank one opens the workbench; a named one from earlier (saved) comes back on a click. */
- own?:{saved:HeroPreset|null;open:()=>void}}){
- const mine=hero.id==='own',saved=own?.saved;
+ own?:{saved:HeroPreset|null;open:()=>void;story:HeroPreset|null;editStory:()=>void;ideas:()=>void}}){
+ const mine=hero.id==='own',inspired=hero.id==='story',saved=own?.saved;
  const wide=hero.id==='mira';
  const stage=<div className="qs-stage" aria-label={`${hero.name}, ${hero.className} ${hero.subclass}`} role="img">
   <img className="realm-fade qs-stage-set" src="/art/scenes/hero-stage.svg" alt="" style={{opacity:wide?0:1}}/>
@@ -140,7 +170,7 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
   {HEROES.map(h=><span key={h.id} className="realm-fade qs-stage-figure" style={{...stagePlacement(h),opacity:h.id===hero.id?1:0}} aria-hidden="true">
    <span className="qs-stage-shadow" style={h.id==='mira'?{left:'14%',width:'26%'}:undefined}/>{h.id==='mira'?<span className="qs-stage-shadow" style={{left:'48%',width:'34%'}}/>:null}
    <img src={h.art} alt=""/></span>)}
-  {mine?<span className="realm-fade qs-stage-figure" style={stagePlacement(hero)} aria-hidden="true"><span className="qs-stage-shadow"/><img src={hero.art} alt=""/></span>:null}
+  {mine||inspired?<span className="realm-fade qs-stage-figure" style={stagePlacement(hero)} aria-hidden="true"><span className="qs-stage-shadow"/><img src={hero.art} alt=""/></span>:null}
  </div>;
  if(sheet)return <div className="qs-hero qs-sheet">
   {stage}
@@ -162,6 +192,9 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
  const shown=HEROES.filter(h=>role==='All'||h.role===role);
  return <div className="qs-hero">
   <div className="qs-roster">
+   {own?<button type="button" className="realm-choice qs-ideas" aria-haspopup="dialog" onClick={own.ideas}>
+    <Icon name="spark" size={20}/><span><strong>Heroes from this world</strong><span>Explore three backstories tied to your quest</span></span><Arrow/>
+   </button>:null}
    <div className="qs-filters" role="group" aria-label="Filter by role">
     {ROLES.map(r=><button key={r} type="button" aria-pressed={role===r} className={`qs-filter${role===r?' on':''}`} onClick={()=>setRole(r)}>{r}</button>)}
     <span>{own?'16 heroes or your own':'16 heroes'} · two may share a class</span>
@@ -171,6 +204,11 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
      {saved?<Portrait art={saved.art} face={saved.face} ratio={HERO_ART_RATIO} width={120} height={58} scale={1.33} eye={0.42}/>:<span className="qs-make-mark" aria-hidden="true">+</span>}
      <span className={`qs-tile-name${mine?' realm-tint':''}`}><strong>{saved?saved.name:'Your own hero'}</strong><span>{!saved?'Make one':mine?saved.className:'Yours, from last time'}</span></span>
      {mine?<Diamond/>:null}
+    </button>:null}
+    {own?.story?<button type="button" role="radio" aria-checked={inspired} aria-label={`${own.story.name}, your story hero`} className="realm-choice qs-tile" onClick={inspired?own.editStory:()=>pick('story')}>
+     <Portrait art={own.story.art} face={own.story.face} ratio={HERO_ART_RATIO} width={120} height={58} scale={1.33} eye={0.42}/>
+     <span className={`qs-tile-name${inspired?' realm-tint':''}`}><strong>{own.story.name}</strong><span>Story hero</span></span>
+     {inspired?<Diamond/>:null}
     </button>:null}
     {shown.map(h=>{const by=taken[h.id];return <button key={h.id} type="button" role="radio" aria-checked={h.id===hero.id} aria-disabled={by?true:undefined} aria-label={by?`${h.name}, ${h.subclass}, taken by ${by}`:`${h.name}, ${h.subclass}`} className={`realm-choice qs-tile${by?' taken':''}`} onClick={()=>{if(!by)pick(h.id);}}>
      <Portrait art={h.art} face={h.face} ratio={HERO_ART_RATIO} width={120} height={58} scale={1.33} eye={0.42}/>
@@ -184,7 +222,7 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
    <div className="qs-hero-info">
     <h2>{hero.name}</h2><p className="realm-eyebrow">{hero.className} · {hero.subclass} · {hero.role}</p>
     <p className="qs-epithet">{hero.epithet}</p>{hero.intro?<p className="qs-intro">{hero.intro}</p>:null}
-    {mine&&own?<RealmButton small onClick={own.open}>Change them</RealmButton>:<RealmButton small onClick={openSheet}>Read their story</RealmButton>}
+    {(mine||inspired)&&own?<RealmButton small onClick={inspired?own.editStory:own.open}>Change them</RealmButton>:<RealmButton small onClick={openSheet}>Read their story</RealmButton>}
    </div>
   </section>
  </div>;

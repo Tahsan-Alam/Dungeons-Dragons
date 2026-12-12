@@ -1,5 +1,5 @@
 import {HERO_CLASSES,HERO_COLORS,type HeroClass} from './types.ts';
-import {isPortraitId,parseHero,type HeroProfile} from './creation.ts';
+import {isPortraitId,parseHero,type HeroProfile,type CreationRequest,type NarratorProfile,type StoryBlueprint} from './creation.ts';
 import {ownPortrait,parsePaintings,type OwnMode} from './own-paintings.ts';
 import {PLAYS_AS,ROLE,type ClassName,type Role} from './presets.ts';
 
@@ -9,7 +9,7 @@ import {PLAYS_AS,ROLE,type ClassName,type Role} from './presets.ts';
  * boundary as every other hero. The class sets every rule. A painted portrait, if chosen, is only a server id.
  */
 /** Like your own Game Master: drawn, or painted from the player's description (mode, portrait and paintings as there). */
-export interface OwnHeroInput {name:string;heroClass:HeroClass;color:string;who:string;mode?:OwnMode;portrait?:string;paintings?:string[]}
+export interface OwnHeroInput {name:string;heroClass:HeroClass;color:string;who:string;personality?:string[];mode?:OwnMode;portrait?:string;paintings?:string[]}
 export const OWN_HERO_DEFAULT:OwnHeroInput={name:'',heroClass:'ranger',color:HERO_COLORS[8],who:'',mode:'draw',paintings:[]};
 /** Names the player can start from; never sent anywhere. */
 export const OWN_HERO_NAME_IDEAS=['Tamsin','Rook','Wynn','Odalys','Bram','Sorrel'];
@@ -27,13 +27,25 @@ export function ownHero(input:OwnHeroInput):HeroProfile|null{
  const name=clean(input.name).slice(0,24);
  if(!name||!HERO_CLASSES.includes(input.heroClass))return null;
  const background=clean(input.who).slice(0,240)||`${name}, a ${ownHeroClassName(input.heroClass).toLowerCase()} the Lantern Marches haven’t heard of yet.`;
- return parseHero({name,background,personality:[...TRAITS[input.heroClass]],heroClass:input.heroClass,color:input.color,...(ownPortrait(input)?{portrait:ownPortrait(input)}:{})});
+ return parseHero({name,background,personality:input.personality??[...TRAITS[input.heroClass]],heroClass:input.heroClass,color:input.color,...(ownPortrait(input)?{portrait:ownPortrait(input)}:{})});
+}
+
+/** Request only the reviewed setting. No painting references, previous drafts, or voice history. */
+export function heroIdeasRequest(story:StoryBlueprint,narrator:NarratorProfile,enabled:boolean,note=''):Omit<CreationRequest,'scope'|'requestId'>{
+ const world={...story},speaker={...narrator};
+ delete world.art;delete speaker.portrait;
+ return {action:'heroes',enabled,prompt:note.trim().slice(0,240),message:'',traits:{},history:[],story:world,narrator:speaker};
+}
+
+/** A suggestion goes through the same editor as a handmade hero. Only a player can attach a painting. */
+export function editHeroIdea(profile:HeroProfile):OwnHeroInput{
+ return {name:profile.name,who:profile.background,heroClass:profile.heroClass,color:profile.color,personality:[...profile.personality],mode:'draw',paintings:[]};
 }
 
 /** Restores saved choices, falling back to the defaults for anything that is no longer valid. */
 export function parseOwnHeroInput(raw:unknown):OwnHeroInput{
  const v=raw&&typeof raw==='object'?raw as Partial<OwnHeroInput>:{};
- return {
+ const input:OwnHeroInput={
   name:typeof v.name==='string'?v.name.slice(0,24):'',who:typeof v.who==='string'?v.who.slice(0,240):'',
   heroClass:HERO_CLASSES.includes(v.heroClass as HeroClass)?v.heroClass!:OWN_HERO_DEFAULT.heroClass,
   color:HERO_COLORS.includes(String(v.color))?v.color!:OWN_HERO_DEFAULT.color,
@@ -41,4 +53,9 @@ export function parseOwnHeroInput(raw:unknown):OwnHeroInput{
   mode:v.mode==='paint'||(v.mode===undefined&&isPortraitId(v.portrait))?'paint':'draw',paintings:parsePaintings([...(Array.isArray(v.paintings)?v.paintings:[]),v.portrait]),
   ...(isPortraitId(v.portrait)?{portrait:v.portrait}:{}),
  };
+ if(Array.isArray(v.personality)){
+  const checked=ownHero({...input,personality:v.personality});
+  if(checked)input.personality=checked.personality;
+ }
+ return input;
 }

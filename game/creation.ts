@@ -173,7 +173,7 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  if(key==='heroes'){
   const values=v.heroes;if(!Array.isArray(values)||values.length!==3)return null;
   const parsed=values.map(value=>parseHero(value));
-  if(!parsed.every(hero=>hero!==null)||new Set(parsed.map(hero=>hero.name.toLowerCase())).size!==3)return null;
+  if(!parsed.every(hero=>hero!==null)||parsed.some(hero=>hero.portrait)||new Set(parsed.map(hero=>hero.name.toLowerCase())).size!==3)return null;
   return {...base,heroes:parsed};
  }
  if(key==='story'){const draft=parseStory(v.story),story=draft&&preserveStoryStructures(draft,request);return story?{...base,story}:null;}
@@ -184,6 +184,14 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  }
  return null;
 }
+export function storyHeroIdeas(story:StoryBlueprint):HeroProfile[]{
+ return [
+  {name:'Wren',heroClass:'ranger',color:HERO_COLORS[4],background:`I drew the last safe route through ${story.locations[0]}. A stranger has returned the map with a new path marked in red.`,personality:['Curious','Courageous']},
+  {name:'Orin',heroClass:'mage',color:HERO_COLORS[3],background:`I heard a missing friend’s voice in a spell cast in ${story.world}. Now it whispers the name of a place on the party’s route.`,personality:['Playful','Mysterious']},
+  {name:'Sable',heroClass:'cleric',color:HERO_COLORS[2],background:`I left a patient in the care of the healers at ${story.locations[0]}. I promised to return with a spark from the lantern.`,personality:['Compassionate','Stoic']},
+ ];
+}
+
 export function creationFixture(r:CreationRequest):CreationResult {
  if(r.action==='guide')return guideFixture(r);
  const personality=r.traits.personality??['Curious'];
@@ -201,11 +209,7 @@ export function creationFixture(r:CreationRequest):CreationResult {
  }
  const story=r.story!;
  if(r.action==='hero')return {source:'fixture',reply:'Here is your character. Adjust their name, class or background before continuing.',hero:{name:r.hero?.name??'Wren',heroClass:r.hero?.heroClass??'ranger',color:r.hero?.color??HERO_COLORS[4],background:(r.message?`${r.message.slice(0,180)} A traveler of ${story.world}.`:`A ${r.traits.background?.join(', ').toLowerCase()??'wanderer'} from ${story.locations[0]}.`).slice(0,240),personality}};
- if(r.action==='heroes')return {source:'fixture',reply:`Three heroes with a reason to explore ${story.world}.`,heroes:[
-  {name:'Wren',heroClass:'ranger',color:HERO_COLORS[4],background:`A mapmaker from ${story.locations[0]}, following a trail only they can see.`,personality:['Curious','Courageous']},
-  {name:'Orin',heroClass:'mage',color:HERO_COLORS[3],background:`An apprentice studying the strange magic of ${story.world}.`,personality:['Playful','Mysterious']},
-  {name:'Sable',heroClass:'cleric',color:HERO_COLORS[2],background:`A healer who promised to bring the light back to ${story.locations[0]}.`,personality:['Compassionate','Stoic']},
- ]};
+ if(r.action==='heroes')return {source:'fixture',reply:`Three heroes with a reason to explore ${story.world}.`,heroes:storyHeroIdeas(story)};
  return {source:'fixture',reply:'Tell me what you would like to change.'};
 }
 /** Generic guide profile for legacy requests and scripted fixtures. */
