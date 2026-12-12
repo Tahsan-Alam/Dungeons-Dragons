@@ -2,9 +2,9 @@
 /* One Web Audio graph for the whole game: music, ambience, effects and interface each have a level under a master
    that falls silent while the tab is hidden. Nothing sounds before the player's first press or key (browsers require
    it, and so do we); cues asked for before then are dropped, not queued. Files load on first use and stay cached. */
-import {CUES,MUSIC_ONCE,ambienceUrl,cueUrl,musicUrl,type AmbienceName,type Bed,type Bus,type Cue,type CueName,type MusicName} from './catalog';
+import {CUES,MUSIC_ONCE,ambienceUrl,cueUrl,musicUrl,type AmbienceName,type Bed,type Bus,type Cue,type CueName,type MusicName} from './catalog.ts';
 
-import {validGeneratedUrl,limitAudio} from './generated-audio';
+import {validGeneratedUrl,limitAudio} from './generated-audio.ts';
 
 export interface SoundLevels {music:number;ambience:number;effects:number;interface:number}
 export interface PlayOptions {/** Seconds from now. */delay?:number;gain?:number;/** Playback rate before the cue's own pitch spread. */rate?:number;/** Which variation (1-based); random otherwise. */variation?:number}
@@ -19,12 +19,13 @@ class SoundEngine{
  private ctx:AudioContext|null=null;
  private master:GainNode|null=null;
  private buses:Partial<Record<Bus,GainNode>>={};
- private buffers=new Map<string,Promise<AudioBuffer|null>>();
+ private buffers=new Map<string,{audio:Promise<AudioBuffer|null>;controller:AbortController}>();
  private levels:SoundLevels={music:.5,ambience:.6,effects:.8,interface:.45};
  private on:Record<Bus,boolean>={music:true,ambience:true,effects:true,interface:true};
  private lastVariation=new Map<string,number>();
  private music:{name:MusicName;source:AudioBufferSourceNode;gain:GainNode}|null=null;
  private wantedMusic:MusicName|null=null;
+ private requestedMusic:MusicName|null=null;
  private beds=new Map<AmbienceName,{source:AudioBufferSourceNode;gain:GainNode;level:number}>();
  private wantedBeds:Bed[]=[];
  private wantedGulls=false;
@@ -49,8 +50,7 @@ class SoundEngine{
    for(const bus of ['music','ambience','effects','interface'] as Bus[]){const g=ctx.createGain();g.connect(this.master);this.buses[bus]=g}
    void ctx.resume().catch(()=>{});
    this.unlocked=true;this.applyLevels();this.applyMaster();
-   if(this.wantedMusic){const m=this.wantedMusic;this.wantedMusic=null;this.setMusic(m)}
-   this.setAmbience(this.wantedBeds,this.wantedGulls);
+   this.syncMusic();this.syncAmbience();
   }catch{this.ctx=null;this.unlocked=false}
  }
  private applyMaster(){
@@ -67,30 +67,59 @@ class SoundEngine{
    this.buses[bus]!.gain.setTargetAtTime(target,this.ctx.currentTime,.12);
   }
  }
- setLevels(levels:SoundLevels,on:Record<Bus,boolean>){this.levels=levels;this.on=on;this.applyLevels()}
+ private audible(bus:Bus){return this.on[bus]&&this.levels[bus]>0}
+ setLevels(levels:SoundLevels,on:Record<Bus,boolean>){
+  const music=this.audible('music'),ambience=this.audible('ambience');
+  this.levels=levels;this.on=on;this.applyLevels();
+  if(music!==this.audible('music'))this.syncMusic();
+  if(ambience!==this.audible('ambience'))this.syncAmbience();
+ }
  /** Lower the music while a voice reads the story. */
  duck(active:boolean){if(this.ducked===active)return;this.ducked=active;this.applyLevels()}
 
  private load(url:string){
-  let pending=this.buffers.get(url);
-  if(!pending){
-   pending=fetch(url).then(async r=>{if(!r.ok)throw new Error('Sound unavailable');const reader=r.body?.getReader();if(!reader)throw new Error('No audio');const chunks:Uint8Array[]=[];let size=0;for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>8_000_000){await reader.cancel();throw new Error('Audio too large');}chunks.push(part.value);}const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return bytes.buffer;}).then(data=>this.ctx!.decodeAudioData(data)).catch(()=>{this.buffers.delete(url);return null;});
-   this.buffers.set(url,pending);
-  }
-  return pending;
+  const cached=this.buffers.get(url);
+  if(cached)return cached.audio;
+  const controller=new AbortController();
+  const audio=fetch(url,{signal:controller.signal}).then(async response=>{
+   if(!response.ok)throw new Error('Sound unavailable');
+   const reader=response.body?.getReader();
+   if(!reader)throw new Error('No audio');
+   const chunks:Uint8Array[]=[];let size=0;
+   for(;;){
+    const part=await reader.read();if(part.done)break;
+    size+=part.value.length;
+    if(size>8_000_000){await reader.cancel();throw new Error('Audio too large');}
+    chunks.push(part.value);
+   }
+   if(controller.signal.aborted||!this.ctx)return null;
+   const bytes=new Uint8Array(size);let offset=0;
+   for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+   const decoded=await this.ctx.decodeAudioData(bytes.buffer);
+   return controller.signal.aborted?null:decoded;
+  }).catch(()=>{
+   // A fast return to the same track may already have started a fresh download.
+   if(this.buffers.get(url)?.controller===controller)this.buffers.delete(url);
+   return null;
+  });
+  this.buffers.set(url,{audio,controller});
+  return audio;
  }
  /** Music and ambience decode to tens of megabytes each; a long adventure passes through many of them, and phones close
      a page that holds them all. Once a track has faded out its decoded copy is let go; it decodes again if it returns. */
- private release(url:string,keep:string|null){if(url!==keep)this.buffers.delete(url)}
+ private release(url:string){
+  this.buffers.get(url)?.controller.abort();
+  this.buffers.delete(url);
+ }
  /** Fetch cues ahead of the moment they are needed (a chapter's voices, the dice). */
  preload(names:readonly CueName[]){
   if(!this.ctx)return;
-  for(const name of names)for(let v=1;v<=CUES[name].variations;v++)void this.load(cueUrl(name,v));
+  for(const name of names)if(this.audible(CUES[name].bus))for(let v=1;v<=CUES[name].variations;v++)void this.load(cueUrl(name,v));
  }
 
  clearGenerated(){this.generatedEpoch++;this.generated.clear();}
  installGenerated(clips:Partial<Record<CueName,string>>){
-  if(!this.ctx)return;
+  if(!this.ctx||!this.audible('effects'))return;
   const epoch=this.generatedEpoch;
   for(const [name,url] of Object.entries(clips)){
    if(!(name in CUES)||CUES[name as CueName].bus!=='effects'||!validGeneratedUrl(url))continue;
@@ -132,17 +161,22 @@ class SoundEngine{
  }
 
  setMusic(name:MusicName|null){
-  if(!this.ctx){this.wantedMusic=name;return}
-  if(this.music?.name===name)return;
-  const ctx=this.ctx,old=this.music;this.music=null;this.wantedMusic=name;
-  if(old){old.gain.gain.setTargetAtTime(0,ctx.currentTime,FADE/4);try{old.source.stop(ctx.currentTime+FADE*1.5)}catch{/* Already stopped. */}this.release(musicUrl(old.name),name?musicUrl(name):null)}
+  this.wantedMusic=name;this.syncMusic();
+ }
+ private syncMusic(){
+  if(!this.ctx)return;
+  const name=this.audible('music')?this.wantedMusic:null;
+  if(this.requestedMusic===name&&(!name||this.buffers.has(musicUrl(name))))return;
+  if(this.requestedMusic)this.release(musicUrl(this.requestedMusic));
+  this.requestedMusic=name;
+  const ctx=this.ctx,old=this.music;this.music=null;
+  if(old){old.gain.gain.setTargetAtTime(0,ctx.currentTime,FADE/4);try{old.source.stop(ctx.currentTime+FADE*1.5)}catch{/* Already stopped. */}}
   if(!name)return;
   // Only plain values cross into the callback: a closure that mentions the outgoing track keeps it (and, through its
   // own handlers, every track before it) decoded in memory for as long as the new one plays.
   const fadeIn=old?FADE*.4:0;
   void this.load(musicUrl(name)).then(buffer=>{
-   if(this.wantedMusic!==name){this.release(musicUrl(name),this.wantedMusic?musicUrl(this.wantedMusic):null);return}
-   if(!buffer||!this.ctx||this.music)return;
+   if(!buffer||this.requestedMusic!==name||!this.ctx||this.music)return;
    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
    source.buffer=buffer;source.loop=!MUSIC_ONCE.has(name);
    gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.setTargetAtTime(1,this.ctx.currentTime+fadeIn,FADE/4);
@@ -155,13 +189,17 @@ class SoundEngine{
 
  /** The beds under the music: each fades to its level, beds no longer wanted fade out. */
  setAmbience(beds:Bed[],gulls=false){
-  this.wantedBeds=beds;this.wantedGulls=gulls;
+  this.wantedBeds=beds;this.wantedGulls=gulls;this.syncAmbience();
+ }
+ private syncAmbience(){
   if(!this.ctx)return;
+  const beds=this.audible('ambience')?this.wantedBeds:[];
+  const gulls=this.audible('ambience')&&this.wantedGulls;
   const ctx=this.ctx,wanted=new Map(beds.filter(b=>b.name).map(b=>[b.name,b.gain]));
   for(const [name,bed] of this.beds){
    if(wanted.has(name)){const level=wanted.get(name)!;if(level!==bed.level){bed.level=level;bed.gain.gain.setTargetAtTime(level,ctx.currentTime,FADE/3)}continue}
    bed.gain.gain.setTargetAtTime(0,ctx.currentTime,FADE/3);try{bed.source.stop(ctx.currentTime+FADE*2)}catch{/* Already stopped. */}
-   this.beds.delete(name);this.release(ambienceUrl(name),null);
+   this.beds.delete(name);this.release(ambienceUrl(name));
   }
   for(const [name,level] of wanted){
    if(this.beds.has(name))continue;
@@ -169,7 +207,10 @@ class SoundEngine{
    const source=ctx.createBufferSource();source.loop=true;
    const entry={source,gain,level};this.beds.set(name,entry);
    void this.load(ambienceUrl(name)).then(buffer=>{
-    if(!buffer||this.beds.get(name)!==entry)return;
+    if(!buffer||this.beds.get(name)!==entry){
+     if(this.beds.get(name)===entry)this.beds.delete(name);
+     gain.disconnect();return;
+    }
     source.buffer=buffer;source.connect(gain);source.start(ctx.currentTime,Math.random()*buffer.duration);
     gain.gain.setTargetAtTime(level,ctx.currentTime,FADE/3);
     source.onended=()=>{source.disconnect();gain.disconnect()};
