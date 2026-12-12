@@ -64,7 +64,7 @@ export default function TooltipLayer(){
    tooltip.hidden=true;restoreUnusedTitles();
   }
   function position(button:HTMLButtonElement){
-   const bounds=button.getBoundingClientRect(),dock=button.closest('.action-dock')?.getBoundingClientRect(),viewport=window.visualViewport;
+   const bounds=button.getBoundingClientRect(),dock=button.closest('.action-dock,.ph-dock')?.getBoundingClientRect(),viewport=window.visualViewport;
    const viewportLeft=viewport?.offsetLeft||0,viewportTop=viewport?.offsetTop||0;
    const viewportRight=viewportLeft+(viewport?.width||window.innerWidth),viewportBottom=viewportTop+(viewport?.height||window.innerHeight);
    const dialog=!supportsPopover?tooltip.closest('dialog[open]') as HTMLDialogElement|null:null;
@@ -116,16 +116,16 @@ export default function TooltipLayer(){
    if(button===active||button===candidate)return;
    hide();candidate=button;suppressTitle(button);timer=setTimeout(()=>show(button),delay);
   }
-  function pointerOver(event:PointerEvent){
+  function pointerMove(event:PointerEvent){
    if(event.pointerType!=='mouse'&&event.pointerType!=='pen')return;
    const next=buttonAt(event.target);if(next===hovered)return;
    hovered=next;if(dismissed!==focused)dismissed=null;request(next);restoreUnusedTitles();
   }
   function pointerOut(event:PointerEvent){
    if(event.pointerType!=='mouse'&&event.pointerType!=='pen')return;
-   const next=buttonAt(event.relatedTarget);if(next===hovered)return;
-   hovered=next;if(!hovered&&dismissed!==focused)dismissed=null;
-   request(hovered||(keyboard?focused:null));restoreUnusedTitles();
+   if(!hovered||(event.relatedTarget instanceof Node&&hovered.contains(event.relatedTarget)))return;
+   hovered=null;if(dismissed!==focused)dismissed=null;
+   request(keyboard?focused:null);restoreUnusedTitles();
   }
   function focusIn(event:FocusEvent){
    focused=buttonAt(event.target);if(dismissed!==focused)dismissed=null;
@@ -135,7 +135,7 @@ export default function TooltipLayer(){
    focused=buttonAt(event.relatedTarget);if(dismissed!==focused&&dismissed!==hovered)dismissed=null;
    request(hovered||(keyboard?focused:null));restoreUnusedTitles();
   }
-  function pointerDown(){keyboard=false;dismissed=hovered||active;hide()}
+  function pointerDown(){keyboard=false;dismissed=hovered||active;hovered=null;hide()}
   function keyDown(event:KeyboardEvent){
    keyboard=true;
    if(event.key==='Escape'){
@@ -146,13 +146,14 @@ export default function TooltipLayer(){
   function blur(){hovered=null;focused=null;dismissed=null;hide()}
   const removal=new MutationObserver(()=>{if((active&&!active.isConnected)||(candidate&&!candidate.isConnected))hide()});
   removal.observe(document.body,{childList:true,subtree:true});
-  document.addEventListener('pointerover',pointerOver,true);document.addEventListener('pointerout',pointerOut,true);document.addEventListener('pointerdown',pointerDown,true);
+  // A scene change can put a new button under a stationary pointer. Wait for real movement.
+  document.addEventListener('pointermove',pointerMove,true);document.addEventListener('pointerout',pointerOut,true);document.addEventListener('pointerdown',pointerDown,true);
   document.addEventListener('focusin',focusIn,true);document.addEventListener('focusout',focusOut,true);document.addEventListener('keydown',keyDown,true);
   document.addEventListener('scroll',hide,true);window.addEventListener('resize',hide);window.addEventListener('blur',blur);
   window.visualViewport?.addEventListener('resize',hide);window.visualViewport?.addEventListener('scroll',hide);
   return()=>{
    removal.disconnect();hovered=null;focused=null;hide();for(const button of titles.keys())restoreTitle(button);tooltip.remove();
-   document.removeEventListener('pointerover',pointerOver,true);document.removeEventListener('pointerout',pointerOut,true);document.removeEventListener('pointerdown',pointerDown,true);
+   document.removeEventListener('pointermove',pointerMove,true);document.removeEventListener('pointerout',pointerOut,true);document.removeEventListener('pointerdown',pointerDown,true);
    document.removeEventListener('focusin',focusIn,true);document.removeEventListener('focusout',focusOut,true);document.removeEventListener('keydown',keyDown,true);
    document.removeEventListener('scroll',hide,true);window.removeEventListener('resize',hide);window.removeEventListener('blur',blur);
    window.visualViewport?.removeEventListener('resize',hide);window.visualViewport?.removeEventListener('scroll',hide);

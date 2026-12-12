@@ -19,7 +19,7 @@ export default function PauseMenu({title,session,heroName,onResume,onSettings,on
  },[]);
  const pick=(action:()=>void)=>()=>{onResume();action();};
  // Esc resumes. Browsers don't always send the dialog's cancel event (a repeated Esc without a click), so the key is handled here too.
- return <><dialog ref={dialog} className="pause realm" aria-labelledby="pause-title" onClick={e=>{if(e.target===e.currentTarget)onResume()}}
+ return <><dialog ref={dialog} className="pause realm game-menu" aria-labelledby="pause-title" onClick={e=>{if(e.target===e.currentTarget)onResume()}}
   onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onResume();}}}>
   <div className="pause-panel">
    <p className="pause-eyebrow">{session?`Party · ${session.code}`:'The table is paused'}</p>
