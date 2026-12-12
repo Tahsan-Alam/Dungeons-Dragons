@@ -14,7 +14,7 @@ const ROMAN=['I','II','III','IV','V'];
 
 /** Ask the Game Master, standing in the encounter's place. Numbered questions that fit the moment, or your own.
     Answers join the Dialogue in the Journal; nothing here changes the game. */
-export default function AskScene({game,room,session,thread,talking=false,onExchange,onListen,onDialogue,onClose}:{game:GameState;room:RoomView|null;session:Session|null;thread:Exchange[];talking?:boolean;onExchange:(question:string,answer:string,local:boolean)=>void;onListen?:(line:string)=>void;onDialogue:()=>void;onClose:()=>void}){
+export default function AskScene({game,room,session,thread,reading,talking=false,onExchange,onListen,onDialogue,onClose}:{game:GameState;room:RoomView|null;session:Session|null;thread:Exchange[];reading:React.ReactNode;talking?:boolean;onExchange:(question:string,answer:string,local:boolean)=>void;onListen?:(line:string)=>void;onDialogue:()=>void;onClose:()=>void}){
  const profile=game.options.creation?.narrator;
  const narrator=gameMasterName(profile)??'The storyteller';
  const[custom,setCustom]=useState(false),[text,setText]=useState(''),[pending,setPending]=useState(''),[failed,setFailed]=useState(''),[pick,setPick]=useState(0);
@@ -39,8 +39,8 @@ export default function AskScene({game,room,session,thread,talking=false,onExcha
     <div role="status" aria-live="polite" aria-atomic="true" className="gm-ask-status">
      {pending?<><p className="gm-asked">You asked: <span>{pending}</span></p><p className="gm-waiting"><i/><i/><i/>Waiting for {narrator}…</p></>
      :failed?<div className="gm-failed"><p>{narrator} couldn’t answer just now. Your question is kept.</p><button type="button" className="gm-secondary small" onClick={()=>void ask(failed)}>Try again</button></div>
-     :last?<><p className="gm-asked">You asked: <span>{last.question}</span></p><p className="gm-line">“{last.answer}”</p>{last.local?<small className="gm-note">{narrator} used the game’s own guidance for this answer.</small>:null}{onListen?<button type="button" className="gm-link" onClick={()=>onListen(last.answer)}><Icon name="sound" size={14}/>Listen</button>:null}</>
-     :<p className="gm-line">“{currentNarration(game)}”</p>}
+     :last?<><p className="gm-asked">You asked: <span>{last.question}</span></p><p className="gm-line">“{last.answer}”</p><small className="gm-note">{last.local?'Built-in guidance':'AI guidance'}</small>{onListen?<button type="button" className="gm-link" onClick={()=>onListen(last.answer)}><Icon name="sound" size={14}/>Listen</button>:null}</>
+     :<><p className="gm-line">“{currentNarration(game)}”</p>{reading}</>}
     </div>
    </div>
    <div className="gm-ask-choices">

@@ -91,6 +91,23 @@ test('new narrator form and voice are bounded metadata, while legacy profiles st
  assert.deepEqual(reconstructReplay(newReplay(game)).at(-1)!.options.creation!.narrator,made.narrator);
 });
 
+test('a requested room count includes the entry but a door count describes children',()=>{
+ const rooms=['Entry','Signal Room','Stores'].map((name,i)=>({
+  name,description:'Floodwater pools on the floor.',parent:i?0:-1,entrance:'door',terrain:'stone',guarded:false,
+ }));
+ const check=(prompt:string,count:number)=>parseCreationResult({reply:'Review your tower.',story:{...blueprint().story,
+  structures:[{chapter:1,recipe:{name:'Signal Tower',rooms:rooms.slice(0,count)}}]}},{...request,prompt,message:''});
+ for(const prompt of ['In chapter one there is a flooded signal tower with two rooms and a door.',
+  'CH1 has a 2-room tower.','A two-room vault in the first chapter.']){
+  assert.equal(check(prompt,1),null);
+  assert.equal(check(prompt,3),null);
+  assert.ok(check(prompt,2));
+ }
+ assert.ok(check('Chapter I has a tower with two doors in the first room.',3));
+ assert.ok(check('Chapter one has a tower with at least two rooms.',3));
+ assert.ok(check('Add two rooms to the tower in chapter one.',3));
+});
+
 test('chapter-specific structure requests become reviewed recipes independent of chapter titles',()=>{
  const created=blueprint();
  const guide:CreationRequest={...request,action:'guide',focus:'story',draftVersion:7,narrator:created.narrator,prompt:'',

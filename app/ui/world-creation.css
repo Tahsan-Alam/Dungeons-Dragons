@@ -13,7 +13,9 @@
 .world-form textarea{min-height:108px;resize:vertical}
 .world-form textarea:focus-visible,.world-starter select:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .world-actions,.world-voice{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
-.world-voice-button{display:grid;place-items:center;min-width:38px;min-height:38px;color:inherit;background:transparent;border:1px solid currentColor}
+html:root[data-color-mode][data-theme] body .realm button.world-voice-button{display:grid;place-items:center;min-width:44px;min-height:44px;color:#f1e5cf;background:#1a212b!important;box-shadow:none!important;border:1px solid #52677b;border-radius:3px}
+html:root[data-color-mode][data-theme] body .realm button.world-voice-button[aria-pressed=true]{color:#9cc9ea;border-color:currentColor;background:#202f3e!important}
+.world-form textarea::placeholder{color:#a7b5c4;opacity:1}
 .world-history{margin:12px 0 0}
 .world-history summary{cursor:pointer}
 .world-history ol{list-style:none;padding:0;max-height:210px;overflow:auto;overflow-wrap:anywhere}

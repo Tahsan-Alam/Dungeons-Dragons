@@ -23,6 +23,10 @@
 .gm-objective{margin:0;display:flex;align-items:center;gap:9px;font:500 14px/1.4 Inter,system-ui,sans-serif;color:#d2cbbf}
 .gm-objective svg{flex:none;color:#9CC9EA}.gm-objective strong{color:#F1E5CF}
 .gm-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.gm-reading{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap}
+.gm-reading .gm-note:empty{display:none}
+.gm-scene .gm-reading .gm-link{min-height:36px;align-self:center}
+.gm-scene .gm-reading .gm-link:disabled{opacity:.55}
 .gm-actions.left{justify-content:flex-start}
 .gm-scene button{font:inherit;color:inherit;cursor:pointer}
 .gm-scene :focus-visible{outline:1.5px solid #F1E5CF;outline-offset:4px}

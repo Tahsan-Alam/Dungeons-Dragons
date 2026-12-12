@@ -3,6 +3,7 @@ import {useEffect,useState,useSyncExternalStore} from 'react';
 
 export const AI_ACCESS_CHANGE='painted-realms-ai-access';
 export type AIAccess={
+ configured:{adventures:boolean;voice:boolean;speech:boolean;portraits:boolean;worldArt:boolean;effects:boolean};
  passwordRequired:boolean;available:boolean;remembered:boolean;enabled:boolean;unlocked:boolean;
  voiceEnabled:boolean;paintEnabled:boolean;audioAvailable:boolean;imagesAvailable:boolean;imagesPerDay:number;
  /** Paid world art: switched on by this player (off by default), and whether painting can actually run here. */

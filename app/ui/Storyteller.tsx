@@ -1,7 +1,8 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {GameState,RoomView,Session} from '../../game/types';
-import {applyStoryDirection,guidanceFixture} from '../../game/campaign';
+import {askGameMaster,requestReading} from './ask-game-master';
+import {applyStoryDirection} from '../../game/campaign';
 import type {AudioPreferences} from './audio-preferences';
 import {currentNarration} from '../../game/ai';
 import {Icon} from './Art';
@@ -12,7 +13,6 @@ import type {Exchange} from './narrator-thread';
 import './narrator.css';
 
 type Props={game:GameState|null;room:RoomView|null;session:Session|null;narrate:()=>unknown;steer?:(text:string)=>Promise<unknown>;busy:boolean;preferences:AudioPreferences;automaticSpeaking?:boolean;thread?:Exchange[];onExchange?:(question:string,answer:string,local:boolean)=>void};
-type Assistance={reply?:string;source?:'fixture'|'openai';audio?:string|null;version?:number};
 
 export default function Storyteller({game,room,session,narrate,steer,busy,preferences,automaticSpeaking=false,thread=[],onExchange}:Props){
  const narratorName=gameMasterName(game?.options.creation?.narrator)??'Pip';
@@ -55,15 +55,10 @@ export default function Storyteller({game,room,session,narrate,steer,busy,prefer
   if(!game||pending||!prompt.trim())return;
   stop();setPending(true);setCancelable(true);setReply('');setAsking(prompt.trim());const requestEpoch=epoch.current,controller=new AbortController();request.current=controller;
   try{
-   let answer=guidanceFixture(game,prompt,session?.playerId??'you');
-   if(session&&room){
-    const response=await fetch(`/api/rooms/${session.code}/assist`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.token}`},body:JSON.stringify({version:room.version,text:prompt,guidance:true}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20_000)])});
-    if(!response.ok)throw new Error('unavailable');
-    const data:Assistance=await response.json();if(data.reply)answer=data.reply;
-   }
-   if(requestEpoch===epoch.current){onExchange?.(prompt,answer,false);if(!onExchange)setReply(answer);setText('');}
+   const {answer,local}=await askGameMaster({game,session,room,prompt,signal:controller.signal});
+   if(requestEpoch===epoch.current){onExchange?.(prompt,answer,local);if(!onExchange)setReply(answer);setText('');}
   }catch{
-   if(requestEpoch===epoch.current){const local=guidanceFixture(game,prompt,session?.playerId??'you');if(onExchange){onExchange(prompt,local,true);setText('');}else setReply(`${local} ${narratorName} is using local guidance for this reply.`);}
+   if(requestEpoch===epoch.current)setReply('The storyteller could not answer this turn. Your question is still here.');
   }finally{if(requestEpoch===epoch.current){request.current=null;setPending(false);setAsking('');}}
  }
 
@@ -75,11 +70,7 @@ export default function Storyteller({game,room,session,narrate,steer,busy,prefer
   let usedDevice=false;
   const fallback=()=>{if(usedDevice||requestEpoch!==epoch.current)return;usedDevice=true;stopPlayback();deviceSpeech(caption,requestEpoch);};
   try{
-   let clip:string|null=null;
-   if(session&&room){
-    const response=await fetch(`/api/rooms/${session.code}/assist`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.token}`},body:JSON.stringify({version:room.version,audio:true}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20_000)])});
-    if(response.ok){const data:Assistance=await response.json();clip=data.audio??null;}
-   }
+   const clip=session&&room?await requestReading(session,room.version,controller.signal):null;
    if(requestEpoch!==epoch.current)return;
    if(clip){
     const player=new Audio(clip);audio.current=player;player.volume=preferences.voiceVolume;player.playbackRate=preferences.speechRate;
@@ -115,7 +106,7 @@ export default function Storyteller({game,room,session,narrate,steer,busy,prefer
   <div className="pip-heading"><GameMasterPortrait profile={game?.options.creation?.narrator} size={64}/><div><h3>{narratorName}, your guide</h3></div></div>
   {game?<>
    <section className="pip-moment" aria-label="Current narration"><span className="pip-moment-label">{game.story?.campaign.title??'Your adventure'}</span><p>{caption}</p><div className="pip-audio-actions"><button type="button" className="text-button" disabled={pending} onClick={()=>void listen()}><Icon name={talking||automaticSpeaking?'close':'sound'} size={16}/>{talking||automaticSpeaking?'Stop reading':'Listen'}</button>{host?<button type="button" className="text-button" disabled={disabled} onClick={()=>void tellMoment()}>Tell this moment</button>:null}{pending&&cancelable?<button type="button" className="text-button" onClick={stop}>Cancel</button>:null}</div></section>
-   {thread.length||asking?<div className="pip-thread" ref={log} role="log" aria-label={`Conversation with ${narratorName}`} tabIndex={0}>{thread.map(entry=><div className="pip-exchange" key={entry.id}><p className="pip-question"><span className="sr-only">You asked: </span>{entry.question}</p><p className="pip-reply"><span className="sr-only">{narratorName} replied: </span>{entry.answer}{entry.local?<small>Local guidance</small>:null}</p></div>)}{asking?<div className="pip-exchange"><p className="pip-question"><span className="sr-only">You asked: </span>{asking}</p></div>:null}</div>:null}
+   {thread.length||asking?<div className="pip-thread" ref={log} role="log" aria-label={`Conversation with ${narratorName}`} tabIndex={0}>{thread.map(entry=><div className="pip-exchange" key={entry.id}><p className="pip-question"><span className="sr-only">You asked: </span>{entry.question}</p><p className="pip-reply"><span className="sr-only">{narratorName} replied: </span>{entry.answer}<small>{entry.local?'Built-in guidance':'AI guidance'}</small></p></div>)}{asking?<div className="pip-exchange"><p className="pip-question"><span className="sr-only">You asked: </span>{asking}</p></div>:null}</div>:null}
    <div className="pip-quick-prompts" role="group" aria-label={`Ask ${narratorName} for help`}><button type="button" disabled={disabled} onClick={()=>void ask('How do I play?')}>How do I play?</button><button type="button" disabled={disabled} onClick={()=>void ask('What should I do next?')}>What next?</button></div>
    <form className="pip-form" onSubmit={e=>{e.preventDefault();void ask();}}><label className="field">Ask {narratorName}<textarea value={text} onChange={e=>setText(e.target.value)} maxLength={400} rows={2} placeholder="Ask about your hero, an action, or the story…" disabled={pending}/></label><button className="button primary" type="submit" disabled={disabled||!text.trim()}>Ask {narratorName}<Icon name="arrow" size={16}/></button></form>
    <div role="status" aria-live="polite" aria-atomic="true">{pending?<p className="pip-processing">{narratorName} is thinking…</p>:reply?<p className="pip-reply">{reply}</p>:null}</div>

@@ -1,3 +1,5 @@
+import {SPEECH_VERSION} from './ai-speech.ts';
+
 // Microdollars, not floating-point dollars. Reservations are never refunded automatically.
 export interface Receipt {campaign:string;day:string;month:string;reserved:number;status:'pending'|'done';cacheBytes?:number;result?:unknown;usage?:{input:number;output:number};diagnostic?:{outcome:string;httpStatus?:number};}
 export interface Ledger {revision:number;entries:Record<string,Receipt>;}
@@ -20,6 +22,27 @@ export class D1Ledger implements LedgerStore {
 export interface Caps {campaign:number;day:number;month:number;concurrency:number;}
 export const DEFAULT_CAPS:Caps={campaign:400_000,day:1_000_000,month:4_000_000,concurrency:8};
 export const LEDGER_BYTES=600_000;
+const bytes=(value:unknown)=>new TextEncoder().encode(JSON.stringify(value)??'null').length;
+
+// The ledger and its clip cache share one D1 row. A full cache must not block
+// later requests. Reclaim completed clips in insertion order, preserving the
+// permanent receipt (including its charge) just as for a long, one-shot clip.
+// Only mutate the candidate revision. A failed CAS must never evict anything.
+function fitReservation(next:Ledger){
+ const receipts=Object.values(next.entries);
+ // Leave room for the result property, token counts and diagnostic on EACH
+ // pending receipt, even if several requests finish together.
+ let projected=bytes(next)+receipts.reduce((sum,r)=>sum+(r.status==='pending'?(r.cacheBytes??32_000)+512:0),0);
+ if(projected<=LEDGER_BYTES)return true;
+ for(const receipt of receipts){
+  const clip=receipt.result as {version?:unknown;mulaw?:unknown}|undefined;
+  if(receipt.status!=='done'||clip?.version!==SPEECH_VERSION||typeof clip.mulaw!=='string')continue;
+  receipt.result={speechDelivered:true};
+  projected-=bytes(clip)-bytes(receipt.result);
+  if(projected<=LEDGER_BYTES)return true;
+ }
+ return false;
+}
 export class BudgetLedger {
  private store:LedgerStore;private caps:Caps;private now:()=>number;
  constructor(store:LedgerStore,caps:Caps=DEFAULT_CAPS,now=Date.now){this.store=store;this.caps=caps;this.now=now;}
@@ -29,20 +52,21 @@ export class BudgetLedger {
   for(let attempt=0;attempt<32;attempt++){
    const state=await this.store.read();if(state.entries[key])return state.entries[key];
    const day=new Date(this.now()).toISOString().slice(0,10),month=day.slice(0,7),entries=Object.values(state.entries);
-   if(entries.length>=8000||new TextEncoder().encode(JSON.stringify(state)).length+entries.reduce((sum,r)=>sum+(r.status==='pending'?(r.cacheBytes??32_000):0),0)+cacheBytes+1024>LEDGER_BYTES||entries.filter(r=>r.status==='pending').length>=this.caps.concurrency)return 'blocked';
+   if(entries.length>=8000||entries.filter(r=>r.status==='pending').length>=this.caps.concurrency)return 'blocked';
    for(const [scope,limit] of [['campaign',this.caps.campaign],['day',this.caps.day],['month',this.caps.month]] as const){
     const value={campaign,day,month}[scope];if(entries.filter(r=>r[scope]===value).reduce((sum,r)=>sum+r.reserved,0)+reserved>limit)return 'blocked';
    }
    const next=structuredClone(state);next.revision++;next.entries[key]={campaign,day,month,reserved,status:'pending',cacheBytes};
+   if(!fitReservation(next))return 'blocked';
    if(await this.store.cas(state.revision,next))return 'reserved';
   }return 'blocked';
  }
  async finish(key:string,result:unknown,usage?:Receipt['usage'],diagnostic?:Receipt['diagnostic']){
   for(let attempt=0;attempt<32;attempt++){
    const state=await this.store.read(),receipt=state.entries[key];if(!receipt||receipt.status==='done')return;
-   if(new TextEncoder().encode(JSON.stringify(result)??'null').length>(receipt.cacheBytes??32_000))throw new Error('AI result exceeds reserved storage');
+   if(bytes(result)>(receipt.cacheBytes??32_000))throw new Error('AI result exceeds reserved storage');
    const next=structuredClone(state);next.revision++;next.entries[key]={...receipt,status:'done',result,usage,diagnostic};
-   if(new TextEncoder().encode(JSON.stringify(next)).length>LEDGER_BYTES)throw new Error('AI ledger storage exhausted');
+   if(bytes(next)>LEDGER_BYTES)throw new Error('AI ledger storage exhausted');
    if(await this.store.cas(state.revision,next))return;
   }throw new Error('AI receipt could not be persisted');
  }

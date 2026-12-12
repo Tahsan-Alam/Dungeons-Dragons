@@ -1,6 +1,6 @@
 import {revealsGameMasterOrigin} from '../game/game-master.ts';
 import {BudgetLedger} from './ai-ledger.ts';
-import {LIVE_CALL_WINDOWS,LIVE_LIMITS,LIVE_RATE,LIVE_RESERVATION,liveSession,parseLiveClient} from './live-protocol.ts';
+import {LIVE_CALL_WINDOWS,LIVE_LIMITS,LIVE_MODEL,LIVE_RATE,LIVE_RESERVATION,liveSession,parseLiveClient} from './live-protocol.ts';
 import type {LiveServerEvent,LiveStart} from './live-protocol.ts';
 
 export interface LiveSocket {accept():void;send(data:string):void;close(code?:number,reason?:string):void;addEventListener(type:string,listener:(event:{data:unknown})=>void):void;removeEventListener(type:string,listener:(event:{data:unknown})=>void):void;}
@@ -10,6 +10,17 @@ export interface LiveClock {now:()=>number;setInterval:(callback:()=>void,ms:num
 const clock:LiveClock={now:Date.now,setInterval:(callback,ms)=>setInterval(callback,ms),clearInterval:timer=>clearInterval(timer)};
 const digest=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('');
 const silence=btoa('\0'.repeat(LIVE_RATE/10*2));
+
+// Live returns a continuous stream of 16-bit mono PCM, including silence.
+// There is no output-audio-done event to mark the end of a comment.
+function audible(raw:string,threshold:number){
+ let energy=0;
+ for(let i=0;i<raw.length;i+=2){
+  const sample=((raw.charCodeAt(i)|(raw.charCodeAt(i+1)<<8))<<16)>>16;
+  energy+=sample*sample;
+ }
+ return energy>threshold*threshold*(raw.length/2);
+}
 
 // The Worker owns both sockets and the lifetime. The browser cannot alter the
 // provider model, voice, delegation mode, spending limits or server deadline.
@@ -42,7 +53,10 @@ export function attachLiveRelay(client:LiveSocket,options:{key:string;ledger:Bud
   if(!ready){if(now-connectedAt>=LIVE_LIMITS.start)close('connection_timeout');return;}
   if(now-startedAt>=fundedDuration){close('time_limit');return;}
   if(start!.mode==='call'&&now-lastUserAt>=LIVE_LIMITS.idle){close('idle');return;}
-  if(start!.mode==='listen'&&heardOutput&&now-lastOutputAt>1800){close('comment_finished');return;}
+  if(start!.mode==='listen'){
+   if(heardOutput&&now-lastOutputAt>1800){close('comment_finished');return;}
+   if(!heardOutput&&now-startedAt>=10_000){close('no_comment');return;}
+  }
   // Transcripts can arrive after the delegation marker and in fragments. Wait
   // for a quiet boundary instead of treating the marker as a complete utterance.
   if(pendingDelegation&&now-delegatedAt>=900&&now-lastTranscriptAt>=900){
@@ -90,7 +104,7 @@ export function attachLiveRelay(client:LiveSocket,options:{key:string;ledger:Bud
    if(closing)return;
    if(e.type==='error'){send({type:'error',message:'Live voice paused. Your draft is safe.'});close('provider_error');return;}
    if(e.type==='session.started'){
-    if(ready||!start||e.session?.model!=='gpt-live-1')throw new Error();
+    if(ready||!start||e.session?.model!==LIVE_MODEL)throw new Error();
     ready=true;startedAt=timerClock.now();lastUserAt=startedAt;lastInputAt=0;micMuted=start.mode==='listen';
     send({type:'ready',mode:start.mode,expiresIn:fundedDuration});
     if(start.opening)provider({type:'session.commentary.append',event_id:'opening',delegation_id:null,content:start.opening});
@@ -98,12 +112,16 @@ export function attachLiveRelay(client:LiveSocket,options:{key:string;ledger:Bud
     if(!ready||typeof e.delta!=='string'||e.delta.length>130_000||!/^[A-Za-z0-9+/]*={0,2}$/.test(e.delta))throw new Error();
     const raw=atob(e.delta);if(raw.length%2)throw new Error();bytesOut+=raw.length;
     if(bytesOut>LIVE_RATE*2*(fundedDuration/1000+3))throw new Error();
-    heardOutput=true;lastOutputAt=timerClock.now();send({type:'audio',audio:e.delta});
+    // Forward quiet pauses to keep playback in time. Only audible samples
+    // extend a listen-only comment. Calls keep their own timer.
+    if(start?.mode==='listen'&&audible(raw,120)){heardOutput=true;lastOutputAt=timerClock.now();}
+    send({type:'audio',audio:e.delta});
    }else if(e.type==='session.input_transcript.delta'||e.type==='session.output_transcript.delta'){
     if(typeof e.delta!=='string'||e.delta.length>2000)throw new Error();
     const user=e.type==='session.input_transcript.delta';if(user){lastTranscriptAt=lastUserAt=timerClock.now();userText=(userText+e.delta).slice(-1200);}
     send({type:'transcript',role:user?'user':'assistant',text:e.delta});
    }else if(e.type==='session.delegation.created'){
+    if(start?.mode==='listen')return;
     const id=e.delegation?.id;if(!ready||typeof id!=='string'||id.length>128||e.delegation?.target!=='client'||knownDelegations.size>=32)throw new Error();
     if(knownDelegations.has(id))return;knownDelegations.add(id);
     provider({type:'session.thinking.append',event_id:'pending-'+knownDelegations.size,delegation_id:id,content:'The application will prepare a proposal for the player to review. Nothing has been changed yet.'});
@@ -121,8 +139,7 @@ export function attachLiveRelay(client:LiveSocket,options:{key:string;ledger:Bud
    if(micMuted||start.mode!=='call')return;
    const raw=atob(e.audio);bytesIn+=raw.length;if(raw.length%2||bytesIn>LIVE_RATE*2*(LIVE_LIMITS.call/1000+1)){close('invalid_audio');return;}
    // Audio itself is untrusted but can refresh idle only when it is non-silent.
-   let energy=0;for(let i=0;i<raw.length;i+=2){let sample=raw.charCodeAt(i)|(raw.charCodeAt(i+1)<<8);if(sample>32767)sample-=65536;energy+=sample*sample;}
-   if(raw.length&&Math.sqrt(energy/(raw.length/2))>400)lastUserAt=timerClock.now();
+   if(audible(raw,400))lastUserAt=timerClock.now();
    lastInputAt=timerClock.now();provider({type:'session.input_audio.append',audio:e.audio});return;
   }
   if(++clientControls>240){close('rate_limit');return;}

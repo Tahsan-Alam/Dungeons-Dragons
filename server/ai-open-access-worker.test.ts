@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 import {creationFixture} from '../game/creation.ts';
 import {gameMasterProfile} from '../game/game-master.ts';
 import type {CreationRequest,StoryBlueprint} from '../game/creation.ts';
-type RouteResult={passwordRequired:boolean;unlocked:boolean;code?:string;source?:string;story:StoryBlueprint};
+type RouteResult={configured:Record<string,boolean>;passwordRequired:boolean;unlocked:boolean;code?:string;source?:string;story:StoryBlueprint};
 
 test('password-free creation reaches the provider; device opt-out, origin, voice and cache boundaries remain enforced',async()=>{
  const bundle=await build({stdin:{contents:`
@@ -25,12 +25,14 @@ test('password-free creation reaches the provider; device opt-out, origin, voice
   for(const file of ['0000_wealthy_ben_grimm.sql','0001_ai_ledger.sql'])for(const sql of readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8').split(';').map(x=>x.replace('--> statement-breakpoint','').trim()).filter(Boolean))await db.prepare(sql).run();
   const post=(path:string,data:unknown,cookie?:string,origin='http://localhost')=>mf.dispatchFetch('http://localhost'+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(data)});
   const status=await(await mf.dispatchFetch('http://localhost/api/ai/access')).json() as RouteResult;
+  assert.deepEqual(status.configured,{adventures:true,voice:true,speech:true,portraits:false,worldArt:false,effects:false});
   assert.equal(status.passwordRequired,false);assert.equal(status.unlocked,true);assert.ok(!JSON.stringify(status).includes('mock-open-key'));
   assert.equal((await mf.dispatchFetch('http://localhost/api/quest/live')).status,200);
   const upgrade=await mf.dispatchFetch('http://localhost/api/quest/live',{headers:{Origin:'http://localhost',Upgrade:'websocket'}});
   assert.equal(upgrade.status,101);upgrade.webSocket!.accept();upgrade.webSocket!.close(1000);
   const disable=await post('/api/ai/access',{action:'disable'}),cookie=disable.headers.get('set-cookie')!.split(';')[0];
-  assert.equal((await disable.json() as RouteResult).unlocked,false);
+  const disabled=await disable.json() as RouteResult;
+  assert.equal(disabled.unlocked,false);assert.deepEqual(disabled.configured,status.configured);
   assert.equal((await(await mf.dispatchFetch('http://localhost/api/ai/access',{headers:{Cookie:cookie}})).json() as RouteResult).unlocked,false);
   const blocked=await post('/api/quest/create',input,cookie);assert.equal(blocked.status,403);assert.equal((await blocked.json() as RouteResult).code,'AI_DISABLED');
   assert.equal((await mf.dispatchFetch('http://localhost/api/quest/live',{headers:{Cookie:cookie}})).status,403);

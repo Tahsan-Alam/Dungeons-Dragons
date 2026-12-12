@@ -11,6 +11,12 @@ import {DEFAULT_OPTIONS} from '../game/types.ts';
 const input:CreationRequest={action:'story',scope:'creation-test',requestId:'first',enabled:true,prompt:'A wandering library on a moon of silver trees.',message:'',narrator:gameMasterProfile('severe','Ink and Ash'),traits:{},history:[]};
 const config={mode:'openai',enabled:'I_ACCEPT_SMALL_API_CHARGES',key:'mock-only'};
 const envelope=(result:unknown)=>Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}],usage:{input_tokens:100,output_tokens:200}});
+test('built-in creation counts the entrance in an explicit chapter room total',()=>{
+ for(const count of [1,2,3,4]){
+  const draft=creationFixture({...input,enabled:false,prompt:`Chapter one has a ${count}-room signal tower.`});
+  assert.equal(draft.story?.structures?.[0].recipe.rooms.length,count);
+ }
+});
 test('creation uses the real structured adapter, bounded reservations, deduplication and conversation context',async()=>{
  const store=new MemoryLedger();let calls=0;
  const ai=new GameAI(config,new BudgetLedger(store),async(_url,options)=>{
@@ -26,6 +32,20 @@ test('malformed provider recipes and disabled AI return safe drafts without inst
  let calls=0;const transport:typeof fetch=async()=>{calls++;return envelope({reply:'Oops',story:{...creationFixture(input).story,encounters:[{chapter:1,enemies:[{name:'Unsafe',art:'<svg>',hp:999}],event:null}]}});};
  const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),transport);assert.equal((await ai.createDraft(input)).source,'fixture');assert.equal(calls,1);
  const disabled=new GameAI({},new BudgetLedger(new MemoryLedger()),transport);assert.equal((await disabled.createDraft({...input,enabled:false})).source,'fixture');assert.equal(calls,1);
+});
+test('draft issues distinguish context, allowance and validation, without sending raw errors',async()=>{
+ const store=new MemoryLedger(),issues:string[]=[];
+ let calls=0;
+ const transport:typeof fetch=async()=>{calls++;return envelope({reply:'This should not be shown.',story:{}});};
+ const failed=(reason:string)=>issues.push(reason);
+ const ai=new GameAI(config,new BudgetLedger(store),transport);
+ await ai.createDraft({...input,prompt:'x'.repeat(16000)},failed);
+ await new GameAI(config,new BudgetLedger(store,{campaign:1,day:1,month:1,concurrency:1}),transport).createDraft(input,failed);
+ assert.equal(calls,0);
+ await ai.createDraft(input,failed);
+ await ai.createDraft(input,failed);
+ assert.equal(calls,1);
+ assert.deepEqual(issues,['too_large','allowance','invalid_draft','invalid_draft']);
 });
 test('changing the creation cap permits a fresh attempt with a matching reservation',async()=>{
  const store=new MemoryLedger(),ledger=new BudgetLedger(store);let calls=0;
