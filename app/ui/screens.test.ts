@@ -56,8 +56,8 @@ test('fallen heroes read as a sentence',()=>{
 test('the narrator thread keeps its newest exchanges in order',()=>{
  let thread=addExchange([],' What next? ',' Open the chest. ');
  assert.deepEqual(thread,[{id:1,question:'What next?',answer:'Open the chest.'}]);
- thread=addExchange(thread,'Why?','Local advice.',true,THREAD_LIMIT,27);
- assert.equal(thread[1].eventSequence,27);
+ thread=addExchange(thread,'Why?','Local advice.',true,THREAD_LIMIT,'turn-27');
+ assert.equal(thread[1].position,'turn-27');
  assert.equal(thread[1].id,2);assert.equal(thread[1].local,true);
  for(let i=0;i<THREAD_LIMIT+5;i++)thread=addExchange(thread,'q'+i,'a'+i);
  assert.equal(thread.length,THREAD_LIMIT);assert.equal(thread.at(-1)!.question,'q'+(THREAD_LIMIT+4));

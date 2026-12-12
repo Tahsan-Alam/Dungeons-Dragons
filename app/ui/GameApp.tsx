@@ -33,6 +33,7 @@ import ChapterOpening from './ChapterOpening';
 import {useGeneratedSounds} from './sound/useGeneratedSounds';
 import {useSoundDirector} from './sound/useSoundDirector';
 import AskScene from './AskScene';
+import {guidancePosition} from '../../game/guidance';
 import type {PreviewTurn} from './TurnAdvice';
 import AdventureEnd from './AdventureEnd';
 import {routeView} from './route-map';
@@ -116,7 +117,7 @@ export default function GameApp(){
  const listen=(line:string)=>{const personality=gameMasterDisposition(game?.options.creation?.narrator)??null;if(audio.voice){audio.speak(line,personality);return}if(typeof window!=='undefined'&&'speechSynthesis' in window){window.speechSynthesis.cancel();for(const piece of narratorUtterances(line,{personality,voices:deviceVoices(),chosen:audio.preferences.narratorVoice,rate:audio.preferences.speechRate,volume:audio.preferences.voiceVolume}))window.speechSynthesis.speak(piece)}};
  const reading=screen==='play'&&game?<NarrationControls key={`${state.activeId}-${state.room?.version}-${game.eventSequence}`} game={game} caption={caption} room={state.room} session={state.session} preferences={audio.preferences} onListen={listen}/>:null;
  const thread=conversation.game===state.activeId?conversation.thread:[];
- const recordExchange=(question:string,answer:string,local:boolean)=>{const id=state.activeId;setConversation(current=>({game:id,thread:addExchange(current.game===id?current.thread:[],question,answer,local,THREAD_LIMIT,game?.eventSequence)}))};
+ const recordExchange=(question:string,answer:string,local:boolean)=>{const id=state.activeId;setConversation(current=>({game:id,thread:addExchange(current.game===id?current.thread:[],question,answer,local,THREAD_LIMIT,game?guidancePosition(game):undefined)}))};
  const sharedRoll=rolls.queue[0];
  const rollCard=screen==='play'&&game&&sharedRoll&&!modal&&!(chapter&&game.status==='playing')&&!tableDialogOpen?
   <SharedRollCard key={sharedRoll.event.id} speed={preferences.turnSpeed} onSkip={playback.playing||rolls.queue.length>1?skipPresentation:undefined}
@@ -133,7 +134,7 @@ export default function GameApp(){
  {chapter&&screen==='play'&&game?.status==='playing'&&(!route||chapterStep==='opening')?<ChapterOpening key={`open-${state.activeId}-${game.scene}`} game={game} caption={caption} talking={audio.speaking} reading={reading} onClose={()=>setChapter(false)}/>:null}
  {screen==='play'&&game&&recap&&!rolls.queue.length?<AdventureEnd key={`end-${state.activeId}`} game={game} caption={caption} reading={reading} onReplay={state.activeId?eventId=>void watch(state.activeId!,eventId):undefined} onAdventures={menu} onTitle={home}/>:null}
  {modal==='help'?<GuideBook onClose={()=>setModal(null)} onCustomize={()=>{setSettingsTab('controls');setModal('settings')}} moveKeys={keys(['moveUp','moveDown','moveLeft','moveRight'])} panKeys={keys(['panUp','panDown','panLeft','panRight'])}/>:null}
- {modal==='ai'&&screen==='play'&&game?<AskScene onPreview={state.busy||playback.playing||rolls.queue.length?undefined:sequence=>{setModal(null);previewTurn.current?.(sequence)}} reading={reading} game={game} room={state.room} session={state.session} thread={thread} talking={audio.speaking} onExchange={recordExchange} onListen={listen} onDialogue={()=>{setModal(null);setJournalAsk({tab:'dialogue',at:Date.now()})}} onClose={()=>setModal(null)}/>:null}
+ {modal==='ai'&&screen==='play'&&game?<AskScene onPreview={state.busy||playback.playing||rolls.queue.length?undefined:position=>{setModal(null);previewTurn.current?.(position)}} reading={reading} game={game} room={state.room} session={state.session} thread={thread} talking={audio.speaking} onExchange={recordExchange} onListen={listen} onDialogue={()=>{setModal(null);setJournalAsk({tab:'dialogue',at:Date.now()})}} onClose={()=>setModal(null)}/>:null}
  {modal==='ai'&&!(screen==='play'&&game)?<Modal title={`Ask ${gameMasterName(game?.options.creation?.narrator)??'Pip'}`}  onClose={()=>setModal(null)} wide><Storyteller game={game} room={state.room} session={state.session} narrate={state.narrate} steer={state.steer} busy={state.busy} preferences={audio.preferences} automaticSpeaking={audio.speaking} thread={thread} onExchange={recordExchange}/></Modal>:null}
 
  {modal==='settings'?<Settings onClose={()=>setModal(null)} initialSection={settingsTab} audio={audio} onAI={()=>setModal('ai')} game={screen==='play'?{kind:state.room?'online':'solo',roomCode:state.room?.code,seed:game?.options.seed||state.room?.options.seed,onGames:menu,onLeave:state.room?async()=>!!(await state.command({type:'leave'})):undefined,busy:state.busy}:undefined}/>:null}

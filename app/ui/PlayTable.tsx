@@ -20,7 +20,7 @@ import Board,{type Tool,type BoardControls} from './Board';
 import {Icon} from './Art';
 import {ActorPortrait} from './ActorArt';
 import HeroDetails from './HeroDetails';
-import {suggestTurn} from '../../game/guidance';
+import {guidancePosition,suggestTurn} from '../../game/guidance';
 import TurnAdvice,{type PreviewTurn} from './TurnAdvice';
 import Modal from './Modal';
 import PauseMenu from './PauseMenu';
@@ -103,13 +103,13 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
  const locked=busy||moving||!!ownRoll||watching||rollsPending;
  const oddsButton=useRef<HTMLButtonElement>(null);
  // Recheck the displayed turn when a player follows a tip. Previewing never dispatches an action.
- function previewTurn(sequence:number){
-  if(sequence!==game.eventSequence||!myTurn||locked||actionPending.current)return;
+ function previewTurn(position:string){
+  if(position!==guidancePosition(game)||!myTurn||locked||actionPending.current)return;
   const action=suggestTurn(game,me)?.action;
   if(!action)return;
   if(action.type==='move'){
    setTool('move');setSelectedId('');setBriefing(false);
-   requestAnimationFrame(()=>board.current?.previewMove(action,sequence));
+   requestAnimationFrame(()=>board.current?.previewMove(action,position));
   }else if((action.type==='attack'||action.type==='ability')&&game.actors.some(a=>a.id===action.targetId&&a.enemy)){
    setTool('move');setSelectedId(action.targetId);setBriefing(false);
    requestAnimationFrame(()=>oddsButton.current?.focus({preventScroll:true}));

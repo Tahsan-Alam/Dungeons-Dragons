@@ -3,6 +3,7 @@ import {memo,type ReactNode,type Ref,useCallback,useEffect,useEffectEvent,useId,
 import type {Actor,GameState} from '../../game/types';
 import {localActors} from '../../game/travel';
 import {canUsePassage,getReachable,getValidTargets,techniqueTargets} from '../../game/engine';
+import {guidancePosition} from '../../game/guidance';
 import {movePreview} from './move-preview';
 import {Icon} from './Art';
 import {SlidersHorizontal} from 'lucide-react';
@@ -28,7 +29,7 @@ import './board-motion.css';
 import './board-view.css';
 import './night.css';
 export type Tool='move'|'attack'|'ability'|'technique';
-export type BoardControls={previewMove:(tile:BoardPoint,sequence:number)=>void;fit:()=>void;focusActor:()=>void;zoomIn:()=>void;zoomOut:()=>void;toggleGrid:()=>void;pan:(dx:number,dy:number)=>void;isMoving:()=>boolean;isInteracting:()=>boolean};
+export type BoardControls={previewMove:(tile:BoardPoint,position:string)=>void;fit:()=>void;focusActor:()=>void;zoomIn:()=>void;zoomOut:()=>void;toggleGrid:()=>void;pan:(dx:number,dy:number)=>void;isMoving:()=>boolean;isInteracting:()=>boolean};
 const BoardTerrain=memo(function BoardTerrain({game,grid,projection}:{game:GameState;grid:boolean;projection:BoardProjection}){
  return projection.mode==='2.5d'?<DepthTerrain game={game} grid={grid} projection={projection}/>:<TacticalTerrain game={game} grid={grid}/>;
 },(before,after)=>before.grid===after.grid&&before.projection===after.projection&&sameBoardTerrain(before.game,after.game));
@@ -165,9 +166,9 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  function movePan(dx:number,dy:number){cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);setPan(p=>clampPan({x:p.x+dx,y:p.y+dy}))}
  function focusActor(){cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);const target=game.actors.find(a=>a.id===focusId)||actor;if(!target)return;const next=Math.max(zoom,1.5),point=projection.tileCenter(target.x,target.y);setZoom(next);setPan(clampPan({x:(w/2-point.x)*next,y:(h/2-point.y)*next},next))}
  function zoomBy(delta:number){cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);setZoom(z=>clampZoom(z+delta))}
- function previewMove(tile:BoardPoint,sequence:number){
+ function previewMove(tile:BoardPoint,position:string){
   const key=`${tile.x},${tile.y}`;
-  if(game.eventSequence!==sequence||!reachableKeys.has(key)||motion.isMoving())return;
+  if(guidancePosition(game)!==position||!reachableKeys.has(key)||motion.isMoving())return;
   const el=svg.current?.querySelector<SVGRectElement>(`[data-board-tile="${key}"]`);
   if(!el)return;
   el.focus({preventScroll:true});
