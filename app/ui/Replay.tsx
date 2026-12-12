@@ -9,18 +9,24 @@ import {ActorPortrait} from './ActorArt';
 import {useHeaderInert} from './AppHeader';
 import {useControls} from './useControls';
 import {actionForKey,bindingLabel,eventBinding,type ControlAction} from './controls';
+import {replayHit} from './recap';
 import {Chooser,KeyHints} from './MenuKit';
 import './replay.css';
 import './realm-shell.css';
 const NARROW='(max-width:960px), (max-height:540px)',NO_FRAMES:GameState[]=[];
 const subscribeNarrow=(change:()=>void)=>{const query=matchMedia(NARROW);query.addEventListener('change',change);return()=>query.removeEventListener('change',change)};
-export default function Replay({archive,title,onBack,onSettings,onHelp,suspended=false}:{archive:ReplayArchive;title:string;onBack:()=>void;onSettings:()=>void;onHelp:()=>void;suspended?:boolean}){
+export default function Replay({archive,eventId,title,onBack,onSettings,onHelp,suspended=false}:{archive:ReplayArchive;eventId?:number;title:string;onBack:()=>void;onSettings:()=>void;onHelp:()=>void;suspended?:boolean}){
  const {preferences}=useControls();
  // A result belongs to the archive it was rebuilt from, so a new archive reads as loading until its own result arrives.
- const[built,setResult]=useState<{archive:ReplayArchive|null;frames:GameState[];error:string}>({archive:null,frames:[],error:''});
+ const[built,setResult]=useState<{archive:ReplayArchive|null;frames:GameState[];error:string;moment?:ReturnType<typeof replayHit>}>({archive:null,frames:[],error:''});
  const loaded=built.archive===archive,result={frames:loaded?built.frames:NO_FRAMES,error:loaded?built.error:'',loading:!loaded};
- useEffect(()=>{const controller=new AbortController();void reconstructReplayAsync(archive,controller.signal).then(frames=>{if(!controller.signal.aborted)setResult({archive,frames,error:''})}).catch(()=>{if(!controller.signal.aborted)setResult({archive,frames:[],error:'This replay could not be read. Your saved game has not been changed.'})});return()=>controller.abort()},[archive]);
  const frames=result.frames,[index,setIndex]=useState(0),[playing,setPlaying]=useState(false),[speed,setSpeed]=useState(1),[selectedId,setSelectedId]=useState(''),[panel,setPanel]=useState(false),[seekVersion,setSeekVersion]=useState(0);
+ useEffect(()=>{const controller=new AbortController();void reconstructReplayAsync(archive,controller.signal).then(frames=>{
+  if(controller.signal.aborted)return;
+  const moment=replayHit(frames,eventId);
+  setIndex(moment?.index??0);setSelectedId(moment?.event.actorId??'');
+  setResult({archive,frames,error:'',moment});
+ }).catch(()=>{if(!controller.signal.aborted)setResult({archive,frames:[],error:'This replay could not be read. Your saved game has not been changed.'})});return()=>controller.abort()},[archive,eventId]);
  const board=useRef<BoardControls>(null),sidebar=useRef<HTMLElement>(null),opener=useRef<HTMLElement|null>(null),game=frames[index],last=frames.length-1;
  const compact=useSyncExternalStore(subscribeNarrow,()=>matchMedia(NARROW).matches,()=>false);
  useHeaderInert(compact&&panel);
@@ -51,6 +57,7 @@ export default function Replay({archive,title,onBack,onSettings,onHelp,suspended
  const key=(action:ControlAction)=>bindingLabel(preferences.bindings[action].find(Boolean)??null);
  const top=<header className="rp-top game-menu" inert={compact&&panel}><button type="button" className="rp-back" onClick={onBack}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Adventures</button><div className="rp-corner">{game&&compact?<button type="button" className="rp-word" onClick={togglePanel} aria-expanded={panel} aria-label="The party & the tale"><Icon name="people" size={18}/></button>:null}<button type="button" className="rp-word" onClick={onHelp}><Icon name="book" size={18}/><span>Guide</span></button><button type="button" className="rp-word" onClick={()=>{setPlaying(false);onSettings()}}><Icon name="gear" size={18}/><span>Settings</span></button></div></header>;
  if(!game)return <div className="replay-screen rp-theatre">{top}<main className="rp-waiting game-menu"><p role={result.error?'alert':'status'}>{result.loading?'Setting the stage…':result.error||'No replay recorded yet.'}</p>{!result.loading?<button type="button" className="mk-link" onClick={onBack}>Back to adventures</button>:null}</main></div>;
+ const moment=built.moment?.index===index?built.moment.event:undefined;
  const actor=game.actors.find(a=>a.id===game.activeActorId),selected=game.actors.find(a=>a.id===selectedId),event=game.events.at(-1);
  const ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX','X'];
  const pct=(i:number)=>last>0?i/last*100:0;
@@ -58,8 +65,8 @@ export default function Replay({archive,title,onBack,onSettings,onHelp,suspended
  {top}
  <div className="replay-layout"><main className="replay-main" aria-label={`Replay of ${title}`} inert={compact&&panel}>
   <div className="replay-scene game-menu"><div className="rp-title"><span className="rp-eyebrow">Replay · Chapter {ROMAN[game.scene]??game.scene+1} · Round {game.round}</span><h1>{title}</h1><span className="rp-place">{boardName(game)}</span></div></div>
-  <Board game={game} actor={actor} tool="move" myTurn={false} selectedId={selectedId} onTile={()=>{}} onActor={a=>setSelectedId(a.id)} controlsRef={board} caption="Replay" animateMovement={playing} motionResetKey={seekVersion}/>
-  <p key={index} className="replay-event" aria-live={playing?'off':'polite'}>{game.story?.narrations.find(n=>n.eventId===game.eventSequence)?.caption||event?.text||'The tale begins.'}</p>
+  <Board game={game} actor={actor} focusId={moment?.actorId} autoFrame tool="move" myTurn={false} selectedId={selectedId} onTile={()=>{}} onActor={a=>setSelectedId(a.id)} controlsRef={board} caption="Replay" animateMovement={playing} motionResetKey={seekVersion}/>
+  <p key={index} className="replay-event" aria-live={playing?'off':'polite'}>{moment?.text||game.story?.narrations.find(n=>n.eventId===game.eventSequence)?.caption||event?.text||'The tale begins.'}</p>
   <div className="replay-controls game-menu">
    <div className="rp-road">
     <input className="rp-range" type="range" min={0} max={Math.max(0,last)} value={index} onChange={e=>seek(Number(e.target.value))} aria-label="Replay position" aria-valuetext={`Step ${index+1} of ${frames.length}, chapter ${game.scene+1}, round ${game.round}`} style={{'--rp-at':`${pct(index)}%`} as CSSProperties}/>
