@@ -7,7 +7,7 @@ import type {GameState,RoomView,Session} from '../../game/types';
 import {currentNarration} from '../../game/ai';
 import GameMasterScene from './GameMasterScene';
 import {askGameMaster,suggestedQuestions} from './ask-game-master';
-import {isTurnQuestion} from '../../game/guidance';
+import {guidancePosition,isTurnQuestion} from '../../game/guidance';
 import TurnAdvice,{type PreviewTurn} from './TurnAdvice';
 import type {Exchange} from './narrator-thread';
 import {Icon} from './Art';
@@ -24,7 +24,7 @@ export default function AskScene({game,room,session,thread,reading,talking=false
  useEffect(()=>()=>request.current?.abort(),[]);
  useEffect(()=>{if(custom)input.current?.focus()},[custom]);
  const questions=suggestedQuestions(game),last=thread.at(-1);
- const earlier=last?.eventSequence!==undefined&&last.eventSequence!==game.eventSequence;
+ const earlier=last?.position!==undefined&&last.position!==guidancePosition(game);
  async function ask(prompt:string){
   if(!prompt.trim()||pending)return;
   request.current?.abort();const controller=new AbortController();request.current=controller;

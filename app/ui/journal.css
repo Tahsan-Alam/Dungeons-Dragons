@@ -61,7 +61,7 @@ html[data-motion=reduced] .adv-scene img{animation:none}
 .game-menu .adv-newslot p button{min-height:28px;color:var(--adv-select)}
 .game-menu .adv-newslot p button:hover:not(:disabled){color:#fff;text-decoration:underline;text-underline-offset:3px}
 .adv-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:auto;padding-top:16px}
-.adv-kept{margin-left:auto;font:500 12px Inter,system-ui,sans-serif;color:#6f7b88}
+.adv-kept{margin-left:auto;font:500 12px Inter,system-ui,sans-serif;color:#9aa9b9}
 
 /* The chosen tale, written over its painting. */
 .adv-right{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;min-width:0;padding-bottom:4px}

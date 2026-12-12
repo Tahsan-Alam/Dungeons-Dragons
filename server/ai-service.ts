@@ -3,7 +3,7 @@ import {realtimeSpeech,speechDataUrl,validSpeechInput,SpeechFailure,SPEECH_MODEL
 import {DEFAULT_OUTPUT_TOKENS,type AIOutputTokens} from './ai-config.ts';
 import {BudgetLedger} from './ai-ledger.ts';
 import {campaignFixture,parseCampaign,narrationFixture,storyGoal} from '../game/campaign.ts';
-import {guidanceFixture} from '../game/guidance.ts';
+import {guidanceFixture,guidancePosition} from '../game/guidance.ts';
 import type {Campaign,StoryRecord} from '../game/campaign.ts';
 import {legalChoices,fixtureChoice} from '../game/legal-actions.ts';
 import type {GameOptions,GameState,PlayerSpec} from '../game/types.ts';
@@ -157,7 +157,8 @@ export class GameAI {
   if(game.options.aiEnabled===false)return fallback;
   const policy=gameMasterPolicy(game.options.creation?.narrator);
   if(policy&&asksGameMasterOrigin(text))return {source:'fixture',reply:'I can guide you through this world. '+game.objective};
-  const event=await digest(`${game.eventSequence}:${playerId}:${text}`);
+  // A new round can change the legal advice without adding any events.
+  const event=await digest(JSON.stringify([guidancePosition(game),playerId,text]));
   return this.generate(scope,event,'guide',{persona:gameMasterStoryProfile(game.options.creation?.narrator),question:text.slice(0,400),rulesGuidance:fallback.reply,scene:boardName(game),objective:game.objective,chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,memories:game.story?.memories,direction:game.story?.direction,events:game.events.slice(-4)},guidanceSchema,fallback as {reply:string;source:'fixture'|'openai'},value=>{
    const v=value as {reply:string};
    return v&&Object.keys(v).length===1&&typeof v.reply==='string'&&(!policy||!revealsGameMasterOrigin(v.reply))&&v.reply.trim().length>0&&v.reply.length<=600&&!/[<>\u0000-\u001f]/.test(v.reply)?{reply:v.reply,source:'openai'}:null;

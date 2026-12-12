@@ -19,11 +19,11 @@ function stepKey(event:KeyboardEvent,step:(delta:number)=>void,edge:(end:boolean
 export function Chooser<T extends string>({label,options,value,onChange,disabled=false,describedBy,cue='ui-tick'}:{label:string;options:readonly MenuOption<T>[];value:T;onChange:(value:T)=>void;disabled?:boolean;describedBy?:string;cue?:CueName}){
  const index=Math.max(0,options.findIndex(option=>option.value===value));
  const go=(next:number)=>{if(disabled||next<0||next>=options.length||next===index)return;playSound(cue,{rate:.92+next/Math.max(1,options.length-1)*.16});onChange(options[next].value)};
- return <div className="mk-pick" role="slider" tabIndex={disabled?-1:0} aria-label={label} aria-describedby={describedBy} aria-disabled={disabled||undefined}
-  aria-valuemin={0} aria-valuemax={options.length-1} aria-valuenow={index} aria-valuetext={options[index]?.label} data-menu-control=""
-  onKeyDown={event=>stepKey(event,delta=>go(index+delta),end=>go(end?options.length-1:0))}>
+ return <div className="mk-pick">
   <button type="button" tabIndex={-1} className="mk-arrow" data-ui-sound="off" aria-label={`Previous: ${label}`} disabled={disabled||index===0} onClick={()=>go(index-1)}>‹</button>
-  <span className="mk-value">{options[index]?.label}</span>
+  <span className="mk-value" role="slider" tabIndex={disabled?-1:0} aria-label={label} aria-describedby={describedBy} aria-disabled={disabled||undefined}
+  aria-valuemin={0} aria-valuemax={options.length-1} aria-valuenow={index} aria-valuetext={options[index]?.label} data-menu-control=""
+  onKeyDown={event=>stepKey(event,delta=>go(index+delta),end=>go(end?options.length-1:0))}>{options[index]?.label}</span>
   <button type="button" tabIndex={-1} className="mk-arrow" data-ui-sound="off" aria-label={`Next: ${label}`} disabled={disabled||index===options.length-1} onClick={()=>go(index+1)}>›</button>
   <span className="mk-notches" aria-hidden="true">{options.map((option,i)=><i key={option.value} className={i===index?'on':''}/>)}</span>
  </div>;

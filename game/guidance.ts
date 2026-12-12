@@ -1,12 +1,17 @@
 import {canUsePassage,encounterCleared,getQuestAction,getValidTargets} from './engine.ts';
 import {storyGoal} from './campaign.ts';
 import {gameMasterDisposition} from './game-master.ts';
-import {currentRoom,passagesFor,PREVIOUS_CHAPTER} from './structure-board.ts';
+import {boardKey,currentRoom,passagesFor,PREVIOUS_CHAPTER} from './structure-board.ts';
 import {localActors,playerBoard} from './travel.ts';
 import {CLASS_INFO,type Actor,type Cell,type GameAction,type GameState} from './types.ts';
 import {threatsAt} from './keepers.ts';
 import {movementSearch} from './movement.ts';
 import {cellKey,distance} from './board-map.ts';
+
+/** Passing a turn on a cleared board can replenish movement without adding a log entry. */
+export function guidancePosition(game:GameState){
+ return JSON.stringify([boardKey(game),game.activeActorId,game.round,game.eventSequence]);
+}
 
 /** One suggested first step. It can be previewed, but only player input commits an action. */
 export type TurnSuggestion={action:GameAction;advice:string};
