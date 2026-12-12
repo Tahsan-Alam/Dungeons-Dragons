@@ -1,4 +1,4 @@
-export interface Exchange {id:number;question:string;answer:string;/** True when the reply came from built-in guidance because the live narrator was unavailable. */local?:boolean}
+export interface Exchange {id:number;question:string;answer:string;/** True for built-in replies, including play without AI. */local?:boolean}
 
 export const THREAD_LIMIT=12;
 
