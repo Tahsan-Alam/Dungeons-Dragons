@@ -81,6 +81,11 @@ An AI-enabled room can request one text plan at the start of the adventure. The 
 
 The hosted configured ceiling remains **$25/month**, with $8/day and $2/campaign. Fresh local defaults are $4/month, $1/day and $0.40/campaign; fixture mode remains the initial setup. All are conservative reservation caps, not billing statements. Invalid/zero caps disable paid work. [AI-USAGE-LIMITS.md](AI-USAGE-LIMITS.md) lists the full inventory.
 
+The shared ledger keeps recently generated narration clips for reuse. When
+space runs low, the oldest audio is removed first. The receipt and its full
+reservation stay in place, so requesting an evicted clip cannot charge the
+team again. The written caption and device voice remain available.
+
 Each database has a separate ledger. Local testing does not consume or obey the hosted ledger's $25 cap; agree on a combined budget. A shared billing project does not make separate app ledgers global. Provider billing controls are separate and are not changed by local setup.
 
 D1 reserves allowance atomically before outbound calls. Failures retain reservations; uncertain calls are not automatically retried. Cached results and duplicate requests avoid regeneration. Session duration, idle, token, payload, concurrency and storage limits remain enforced. Do not clear receipts to obtain more allowance.

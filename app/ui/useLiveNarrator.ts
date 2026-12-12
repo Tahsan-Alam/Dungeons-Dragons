@@ -110,7 +110,7 @@ export function useLiveNarrator(options:LiveNarratorOptions){
     else if(e.type==='closed'){
      // Let already received short audio finish, then release the audio graph.
      if(s.sources.size&&e.reason==='comment_finished'){setTimeout(()=>{if(active.current===s)stop();},Math.max(0,(s.nextAt-audio.currentTime)*1000+50));}
-     else {stop(e.reason==='idle'||e.reason==='time_limit'?'paused':'idle');if(e.reason==='idle')setError('Voice rested while you were thinking. Start a call to continue.');if(e.reason==='time_limit')setError(`Voice paused after ${sessionSeconds} seconds to stay within the shared allowance. You can continue in text or start another call if allowance remains.`);}
+     else {stop(e.reason==='idle'||e.reason==='time_limit'?'paused':'idle');if(e.reason==='no_comment')setError('No voice came through. You can read the reply above.');if(e.reason==='idle')setError('Voice rested while you were thinking. Start a call to continue.');if(e.reason==='time_limit')setError(`Voice paused after ${sessionSeconds} seconds to stay within the shared allowance. You can continue in text or start another call if allowance remains.`);}
     }
    });
    socket.addEventListener('error',()=>{if(active.current===s){setError('Live voice is unavailable. You can keep creating with text.');stop('error');}});
