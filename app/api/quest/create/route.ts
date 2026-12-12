@@ -4,13 +4,22 @@ import {RoomError} from '../../../../server/rooms';
 import {aiAccessState,paidAvailable} from '../../../../server/ai-access';
 import {aiCaps,aiOutputTokens} from '../../../../server/ai-config';
 import {BudgetLedger,D1Ledger,MemoryLedger} from '../../../../server/ai-ledger';
-import {GameAI} from '../../../../server/ai-service';
+import {GameAI,type DraftIssue} from '../../../../server/ai-service';
 import {gameMasterPolicy} from '../../../../game/game-master';
 import {parseCreationRequest,requestedChapterStructures} from '../../../../game/creation';
 
+const draftErrors:Record<DraftIssue,string>={
+ unavailable:'The AI storyteller is unavailable. Try again later or choose the built-in storyteller.',
+ incomplete:'The storyteller couldn’t finish this proposal. Try a shorter brief or ask for one change.',
+ too_large:'This draft is too large for one request. Shorten the brief or ask for a smaller change.',
+ allowance:'The shared AI allowance is busy or used up. Try later or choose the built-in storyteller.',
+ invalid_draft:'The proposal didn’t pass the game’s checks. Try describing one change at a time.',
+ in_progress:'The storyteller is still working on that request.',
+};
+
 export async function POST(request:Request){
  return handle(async()=>{
-  const input=parseCreationRequest(await body(request));
+  const input=parseCreationRequest(await body(request,'world'));
   if(!input)throw new RoomError('Check your creation details and keep each world message within 1,600 characters.');
   if((input.action==='story'||input.action==='guide'&&input.focus==='story')&&!gameMasterPolicy(input.guideNarrator??input.narrator))throw new RoomError('Choose the Game Master’s personality in quest setup.');
   if(env.DB)await throttle(request,'creator');
@@ -23,8 +32,15 @@ export async function POST(request:Request){
   }
   const allowed=input.enabled;
   const ai=new GameAI({mode:env.AI_MODE,enabled:allowed?env.AI_ENABLE_PAID:'DISABLED',key:env.OPENAI_API_KEY,outputTokens:aiOutputTokens(env)},new BudgetLedger(env.DB?new D1Ledger(env.DB):new MemoryLedger(),aiCaps(env)));
-  const result=await ai.createDraft(input);
-  if(allowed&&result.source==='fixture')throw new RoomError(requestedChapterStructures(input).length?'The narrator could not prepare the requested chapter structure. Your draft is unchanged.':'Live generation is unavailable or the shared allowance is reached. Your draft is unchanged. Try again or use built-in drafts.',503,'CREATION_UNAVAILABLE');
+  let message=draftErrors.unavailable;
+  const result=await ai.createDraft(input,issue=>{
+   message=issue==='invalid_draft'&&requestedChapterStructures(input).length
+    ?'The proposed rooms didn’t match your request. Specify a chapter and up to four rooms, including the entrance.'
+    :draftErrors[issue];
+  });
+  if(allowed&&result.source==='fixture'){
+   throw new RoomError(message+' Your draft is unchanged.',503,'CREATION_UNAVAILABLE');
+  }
   return result;
  });
 }

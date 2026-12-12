@@ -10,8 +10,18 @@ const STRUCTURE_WORDS = /\b(?:structures?|rooms?|doors?|trapdoors?|passages?|ent
 const LEAVE_OUT = /\b(?:no|without|remove|omit|skip|drop)\s+(?:the\s+|any\s+)?(?:structures?|entrances?)\b/i;
 const ROOT_DOORS = /\b(one|two|three|[1-3])\s+(?:(?:separate|distinct|different|nested|regular|ordinary)\s+)*(doors?|trapdoors?)\b/i;
 
+// Count rooms only when a single chapter has an explicit total. "Two doors"
+// describes branches, and "add two rooms" describes a change to a prior plan.
+function requestedRoomCount(clause:string){
+  const description=clause.replace(CHAPTER_NUMBER,'');
+  if(/\b(?:at least|at most|up to|or more|additional|extra|another|add|remove|plus|except)\b/i.test(description))return;
+  const counts=[...description.matchAll(/\b(one|two|three|four|[1-4])(?:[-‑]room|\s+rooms?)\b/gi)];
+  if(counts.length===1)return Number(counts[0][1])||NUMBERS.indexOf(counts[0][1].toLowerCase())+1;
+}
+
 export interface ChapterRequest {
   chapter: number;
+  roomCount?: number;
   rootDoors?: {kind: PassageKind; count: number};
 }
 
@@ -35,10 +45,11 @@ export function chapterStructureRequests(text: string): ChapterRequest[] {
     // An explicit count of ordinary doors in the first room fixes the shape of its branches.
     const doors = matches.length === 1 && /\b(?:first room|room (?:one|1)|(?:inside|in) (?:the )?hall)\b/i.test(detail)
       ? detail.match(ROOT_DOORS) : null;
+    const roomCount=matches.length===1?requestedRoomCount(clause):undefined;
     for (const match of matches) {
       const chapter = chapterNumber((match[1] ?? match[2]).toLowerCase());
       const earlier = chapters.get(chapter);
-      chapters.set(chapter, {chapter, ...earlier, ...(doors ? {rootDoors: {
+      chapters.set(chapter, {chapter, ...earlier, ...(roomCount ? {roomCount} : {}), ...(doors ? {rootDoors: {
         kind: doors[2].toLowerCase().startsWith('trapdoor') ? 'trapdoor' : 'door',
         count: Number(doors[1]) || NUMBERS.indexOf(doors[1].toLowerCase()) + 1,
       }} : {})});
@@ -66,9 +77,9 @@ export function reconcileChapterStructures(
     proposedByChapter.delete(item.chapter);
     proposedByChapter.set(requests[0].chapter, {...item, chapter: requests[0].chapter});
   }
-  for (const {chapter, rootDoors} of requests) {
+  for (const {chapter, rootDoors, roomCount} of requests) {
     const item = proposedByChapter.get(chapter);
-    if (!item) return null;
+    if (!item || (roomCount && item.recipe.rooms.length !== roomCount)) return null;
     if (rootDoors) {
       const branches = item.recipe.rooms.filter(room => room.parent === 0);
       if (branches.length !== rootDoors.count) return null;

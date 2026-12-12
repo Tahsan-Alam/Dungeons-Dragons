@@ -35,6 +35,11 @@ test('creator route enforces team access, player opt-out, origin and validation 
   await post({action:'disable'},cookie,'http://localhost','/api/ai/access');const disabled=await post(input,cookie);assert.equal(disabled.status,403);assert.equal((await disabled.json() as Reply).code,'AI_DISABLED');
   await post({action:'enable'},cookie,'http://localhost','/api/ai/access');
   assert.equal((await(await post({...input,enabled:false},cookie)).json() as Reply).source,'fixture');assert.equal(await db.prepare('SELECT payload FROM ai_ledger WHERE id=1').first(),null);
+  const longDraft={...input,enabled:false,prompt:'m'.repeat(1600),history:Array.from({length:5},()=>({role:'player',text:'a'.repeat(1500)}))};
+  assert.ok(Buffer.byteLength(JSON.stringify(longDraft))>8192);
+  assert.equal((await post(longDraft,cookie)).status,200);
+  assert.equal((await post({...longDraft,prompt:'x'.repeat(16384)},cookie)).status,413);
+  assert.equal((await post({action:'enable',unused:'x'.repeat(8192)},cookie,'http://localhost','/api/ai/access')).status,413);
   const result=await(await post(input,cookie)).json() as Reply&{story:StoryBlueprint};assert.equal(result.source,'openai');assert.equal(result.story.world,fixture.story!.world);assert.ok(!JSON.stringify(result).includes('creator-worker-only'));
   assert.deepEqual(await(await post(input,cookie)).json(),result);const failed=await post({...input,requestId:'two',message:'Bring the library closer to the sea.',story:result.story},cookie);assert.equal(failed.status,503);assert.match((await failed.json() as Reply).error??'',/draft is unchanged/);const ledger=JSON.parse((await db.prepare('SELECT payload FROM ai_ledger WHERE id=1').first<{payload:string}>())!.payload);assert.equal(Object.keys(ledger.entries).length,2);assert.deepEqual(sentLimits,[8000,8000]);
  }finally{await mf.dispose();}

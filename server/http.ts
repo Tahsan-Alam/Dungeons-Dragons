@@ -27,17 +27,19 @@ export function bearer(request:Request) {
   if(!value || !/^Bearer [a-f0-9]{64}$/.test(value))throw new RoomError('Reconnect to your room to continue.',401,'UNAUTHORIZED');
   return value.slice(7);
 }
-export async function body(request:Request):Promise<Record<string,unknown>> {
+// Only routes that carry a whole reviewed world need the larger envelope.
+export async function body(request:Request,kind:'command'|'world'='command'):Promise<Record<string,unknown>> {
+  const limit=kind==='world'?16_384:8_192;
   const origin=request.headers.get('origin');
   if(origin && origin!==new URL(request.url).origin)throw new RoomError('Use this game’s own page to make changes.',403,'ORIGIN_MISMATCH');
   if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))throw new RoomError('Send this request as JSON.',415,'INVALID_CONTENT_TYPE');
-  if(Number(request.headers.get('content-length')??0)>8192)throw new RoomError('This request is too large.',413,'BODY_TOO_LARGE');
+  if(Number(request.headers.get('content-length')??0)>limit)throw new RoomError('This request is too large.',413,'BODY_TOO_LARGE');
   if(!request.body)throw new RoomError('The request is empty.');
   const reader=request.body.getReader();const chunks:Uint8Array[]=[];let size=0;
   for(;;) {
     const part=await reader.read();if(part.done)break;
     size+=part.value.length;
-    if(size>8192) {await reader.cancel();throw new RoomError('This request is too large.',413,'BODY_TOO_LARGE');}
+    if(size>limit) {await reader.cancel();throw new RoomError('This request is too large.',413,'BODY_TOO_LARGE');}
     chunks.push(part.value);
   }
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}

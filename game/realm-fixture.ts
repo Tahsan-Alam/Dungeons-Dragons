@@ -34,14 +34,15 @@ function readEnemies(message: string, biome: Biome): RealmEnemy[] {
 
 function requestedStructures(text: string, previous: ChapterStructure[], biome: Biome): ChapterStructure[] {
   const mapped = new Map(previous.map(item => [item.chapter, item]));
-  for (const {chapter, rootDoors} of chapterStructureRequests(text)) {
+  for (const {chapter, rootDoors, roomCount} of chapterStructureRequests(text)) {
     const name = safeLine(/\b(?:structure|cave|tower|archive|dungeon|temple|crypt)\s+(?:named|called)\s+["“]?([^".,;\n”]+)/i.exec(text)?.[1] ?? '').slice(0, 48) || 'Chapter '+chapter+' refuge';
     const terrain: StructureRoom['terrain'] = biome === 'coast' ? 'cavern' : biome === 'woodland' ? 'timber' : 'stone';
     const entrance: StructureRoom['entrance'] = /\bcave\b/i.test(text) ? 'cave' : 'door';
     const rooms: StructureRoom[] = [{name: 'Entry Hall', description: 'A worn path leads in from the chapter board.', entrance, terrain, parent: -1, guarded: false}];
-    if (rootDoors) for (let i = 0; i < rootDoors.count; i++) rooms.push({
+    const children = rootDoors?.count ?? (roomCount ?? 1) - 1;
+    for (let i = 0; i < children; i++) rooms.push({
       name: 'Chamber '+(i + 1), description: 'A quiet chamber opens off the entry hall.',
-      entrance: rootDoors.kind, terrain, parent: 0, guarded: false,
+      entrance: rootDoors?.kind ?? 'door', terrain, parent: 0, guarded: false,
     });
     mapped.set(chapter, {chapter, recipe: {name, rooms}});
   }

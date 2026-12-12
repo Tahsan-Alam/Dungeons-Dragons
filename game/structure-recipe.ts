@@ -62,7 +62,7 @@ export const structureRecipeSchema = objectSchema({
   rooms: {type: 'array', minItems: 1, maxItems: MAX_STRUCTURE_ROOMS, items: objectSchema({
     name: plainText(48), description: plainText(200),
     entrance: {type: 'string', enum: PASSAGE_KINDS}, terrain: {type: 'string', enum: ROOM_TERRAINS},
-    parent: {type: 'integer'}, guarded: {type: 'boolean'},
+    parent: {type: 'integer', enum: [-1, 0, 1, 2]}, guarded: {type: 'boolean'},
   })},
 });
 export const chapterStructuresSchema = {
