@@ -98,7 +98,7 @@ export default function WorldCreation({scope,name,personality,initialBrief,appro
  }
  function leave(next:()=>void){version.current++;setArtWork('idle');creation.cancel();live.disconnect();next();}
  const lastReply=lines.filter(line=>line.role==='narrator').at(-1)?.text;
- return <main className="realm qs world-creation" aria-labelledby="world-title">
+ return <main className={`realm qs world-creation${voiceAvailable?" with-voice":""}`} aria-labelledby="world-title">
   <div className="qs-scroll">
   <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={1}/></div></header>
   <div className="world-columns">
@@ -118,13 +118,6 @@ export default function WorldCreation({scope,name,personality,initialBrief,appro
       {!creation.pending&&onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI Features</button>:null}
      </div>
     </form>
-    {voiceAvailable?<div className="world-voice">
-     <button type="button" className="world-voice-button" onClick={()=>{live.setSpeakerMuted(!live.speakerMuted);if(live.speakerMuted&&lastReply)void live.speak(lastReply);}} aria-pressed={!live.speakerMuted} aria-label={live.speakerMuted?`Unmute ${speaker}`:`Mute ${speaker}`}>{live.speakerMuted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
-     {liveActive?<><button type="button" className="world-voice-button" onClick={()=>void live.setMicMuted(!live.micMuted)} aria-pressed={!live.micMuted} aria-label={live.micMuted?'Unmute microphone':'Mute microphone'}>{live.micMuted?<MicOff size={17}/>:<Mic size={17}/>}</button>
-      <button type="button" className="qs-link" onClick={live.disconnect}><PhoneOff size={14}/> {live.status==='connecting'?'Cancel connection':'End call'}</button></>
-      :<button type="button" className="qs-link" onClick={()=>{live.setSpeakerMuted(false);void live.setMicMuted(false);}}>Talk to {speaker}</button>}
-     {live.error?<span role="status">{live.error}</span>:null}
-    </div>:null}
     {lines.length>1?<details className="world-history"><summary>Conversation</summary><ol>{lines.map((entry,index)=><li key={index}><strong>{entry.role==='player'?'You':speaker}</strong><p>{entry.text}</p></li>)}</ol></details>:null}
    </section>
    <section ref={review} tabIndex={-1} className="realm-panel world-review" aria-label={shown?`World preview, ${shown.title}`:'World preview'}>
@@ -151,8 +144,20 @@ export default function WorldCreation({scope,name,personality,initialBrief,appro
      </div>}
    </section>
   </div>
-  {liveActive||live.transcriptStarted?<LiveTranscript lines={live.transcript} active={liveActive} onClear={live.clearTranscript}/>:null}
   </div>
+  {voiceAvailable?<div className="world-voice-tray">
+   <div className="world-voice-controls">
+    <div className="world-voice" role="group" aria-label="Voice controls">
+     <button type="button" className="world-voice-button" onClick={()=>{live.setSpeakerMuted(!live.speakerMuted);if(!liveActive&&live.speakerMuted&&lastReply)void live.speak(lastReply);}} aria-pressed={!live.speakerMuted} aria-label={live.speakerMuted?`Unmute ${speaker}`:`Mute ${speaker}`}>{live.speakerMuted?<VolumeX size={17}/>:<Volume2 size={17}/>}</button>
+     {liveActive?<><button type="button" className="world-voice-button" onClick={()=>void live.setMicMuted(!live.micMuted)} aria-pressed={!live.micMuted} aria-label={live.micMuted?'Unmute microphone':'Mute microphone'}>{live.micMuted?<MicOff size={17}/>:<Mic size={17}/>}</button>
+      <button type="button" className="qs-link" onClick={live.disconnect}><PhoneOff size={14}/> {live.status==='connecting'?'Cancel connection':'End call'}</button></>
+      :<button type="button" className="qs-link" onClick={()=>void live.connect()}>Talk to {speaker}</button>}
+    </div>
+    {live.error?<p role="status">{live.error}</p>:null}
+   </div>
+   {liveActive||live.transcript.length>0?<LiveTranscript lines={live.transcript} active={liveActive} onClear={live.clearTranscript}/>
+    :<p className="world-voice-note">Voice uses the shared allowance. Calls send microphone audio to OpenAI.</p>}
+  </div>:null}
   <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}><span>Back<span className="qs-back-detail"> to personality</span></span></RealmButton>
    {proposal?<RealmButton onClick={reviewWorld}>Review world</RealmButton>
     :<RealmButton variant="primary" disabled={!approved||creation.pending||artWork!=='idle'} onClick={()=>leave(onContinue)}>Continue to hero</RealmButton>}</footer>
