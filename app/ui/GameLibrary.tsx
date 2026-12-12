@@ -49,7 +49,7 @@ function stateLine(g:SavedAdventure){
 function Road({g,big=false}:{g:SavedAdventure;big?:boolean}){
  const total=g.chapters??0;if(!total||g.status==='lobby'||g.status==='unavailable')return null;
  const reached=g.status==='victory'?total:g.scene;
- if(big)return <span className="adv-bigroad" role="img" aria-label={g.status==='victory'?`All ${total} chapters walked`:`Chapter ${g.scene+1} of ${total}`}>{Array.from({length:total},(_,i)=><span key={i} className="adv-stop-wrap">{i?<i className={i<=reached?'lit':''}/>:null}<span className={`adv-stop${i<reached?' done':''}${i===reached&&g.status==='playing'?' here':''}`}>{ROMAN[i]??i+1}</span></span>)}</span>;
+ if(big)return <span className="adv-bigroad" role="img" aria-label={g.status==='victory'?(total===1?'Chapter complete':`All ${total} chapters complete`):`Chapter ${g.scene+1} of ${total}`}>{Array.from({length:total},(_,i)=><span key={i} className="adv-stop-wrap">{i?<i className={i<=reached?'lit':''}/>:null}<span className={`adv-stop${i<reached?' done':''}${i===reached&&g.status==='playing'?' here':''}`}>{ROMAN[i]??i+1}</span></span>)}</span>;
  return <span className="adv-road" aria-hidden="true">{Array.from({length:total},(_,i)=><span key={i}>{i?<i className={i<=reached?'lit':''}/>:null}<b className={i<reached||(i===reached&&g.status==='playing')?'lit':''}/></span>)}</span>;
 }
 

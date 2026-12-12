@@ -74,6 +74,29 @@ async function checkLayout(page, selector, parts, action) {
   }
 }
 
+async function quickStart(page, origin) {
+  await page.setViewportSize({width:320,height:568});
+  await page.goto(origin);
+  await click(page,/New quest/i);
+  await click(page,/Quick start/i);
+  const short = page.getByRole('radio',{name:'Short',exact:true});
+  await short.waitFor();
+  assert.equal(await short.getAttribute('aria-checked'),'true');
+  const count = page.locator('.qs-party-options .qs-note');
+  assert.equal(await count.innerText(),'2 companions');
+  await click(page,/Advanced options/i);
+  const picker = page.getByRole('combobox',{name:'Companions',exact:true});
+  await picker.selectOption('0');
+  await page.locator('.qs-alone').waitFor();
+  assert.equal(await count.innerText(),'No companions');
+  await picker.selectOption('1');
+  assert.equal(await count.innerText(),'1 companion');
+  assert.equal(await page.locator('.qs-alone').count(),0);
+  await click(page,/Begin adventure/i);
+  await page.locator('.ph-end').waitFor({state:'attached'});
+  console.log('Short quest and solo companion choices passed');
+}
+
 async function solo(page, origin) {
   const posts = [];
   page.on('request', req=>{
@@ -177,6 +200,7 @@ try {
     });
     return page;
   }
+  await quickStart(await player(), origin);
   await solo(await player(), origin);
   await party(await player(), await player(), await player(), origin);
   assert.deepEqual(errors, []);

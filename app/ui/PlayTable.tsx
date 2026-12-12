@@ -133,6 +133,7 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
   return()=>clearTimeout(timer);
  },[playback?.playing,playback?.step,playback?.advance,playback?.speed,ownRoll,rollsPending,moving]);
  const spotlight=watching?allActors(table).find(a=>a.id===table.activeActorId&&!(a.playerId===me&&!a.bot)):undefined;
+ const movesLeft=actor?.movement??0,tileUnit=movesLeft===1?'tile':'tiles';
  // The tactics edition's once-per-chapter technique: free, and aimed at a foe, an ally or nobody.
  const technique=game.tactics&&mine?TECHNIQUE[mine.heroClass]:null,techniqueReady=!!technique&&myTurn&&!locked&&!!actor&&canUseTechnique(game,actor);
  const nearby=mine&&techniqueReady?areaTechniqueFoes(game,mine):null;
@@ -143,7 +144,7 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
  const showGift=!!offer?.length&&giftLater!==game.scene&&!sceneOpen;   // after the chapter's opening scene, not beneath it
  const shortcut=(action:ControlAction)=>bindingLabel(preferences.bindings[action][0]||preferences.bindings[action][1]);
  function actionTip(action:'move'|'attack'|'ability'|'guard'|'potion'|'end'){
-  const descriptions={move:'Choose a reachable tile, or use your movement keys.',attack:'Choose an enemy within range, then attack from its card.',ability:mine?`${CLASS_INFO[mine.heroClass].ability}. ${mine.abilityUses} uses left.`:'Use your class power.',guard:'Defend yourself until your next turn.',potion:'Drink a potion to restore health.',end:'Finish your turn and let the next character act.'};
+  const descriptions={move:'Choose a reachable tile, or use your movement keys.',attack:'Choose an enemy within range, then attack from its card.',ability:mine?`${CLASS_INFO[mine.heroClass].ability}. ${mine.abilityUses} ${mine.abilityUses===1?'use':'uses'} left.`:'Use your class power.',guard:'Defend yourself until your next turn.',potion:'Drink a potion to restore health.',end:'Finish your turn and let the next character act.'};
   const reason=!myTurn?'Wait for your turn.':busy?'Saving your action.':moving?'Movement is in progress.':action!=='move'&&action!=='end'&&actor?.actionUsed?'You have used your action.':action==='potion'&&!actor?.potions?'No potions remaining.':action==='potion'&&actor&&actor.hp>=actor.maxHp?'Your health is full.':action==='ability'&&!actor?.abilityUses?'No power uses remaining.':'';
   return `${descriptions[action]}${reason?' '+reason:''}`;
  }
@@ -269,10 +270,10 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
   <footer className="ph-dock ph-ui">
    {mine?<div className="ph-hero"><button type="button" className="ph-hero-face" aria-label={`Inspect ${mine.name}`} data-tooltip="Your character" onClick={()=>setDetailId(mine.id)}><ActorPortrait actor={mine} biome={game.options.biome}/></button>
     <div className="ph-hero-info"><strong>{mine.name}</strong><span className="ph-hero-hp"><span>HP</span><span className={`ph-bar health-${healthLevel(mine.hp,mine.maxHp)}`}><span style={{width:`${Math.max(0,mine.hp/mine.maxHp)*100}%`}}/></span><b>{mine.hp}/{mine.maxHp}</b></span>
-    <span className="ph-hero-stats">AC {mine.ac}{myTurn?<> · <b>{actor?.movement??0}</b> tiles · <b>{actor?.actionUsed?0:1}</b> action</>:<> · {actor?`${actor.name}’s turn`:'Waiting'}</>}</span></div></div>:null}
+    <span className="ph-hero-stats">AC {mine.ac}{myTurn?<> · <b>{movesLeft}</b> {tileUnit} · <b>{actor?.actionUsed?0:1}</b> {actor?.actionUsed?'actions':'action'}</>:<> · {actor?`${actor.name}’s turn`:'Waiting'}</>}</span></div></div>:null}
    <div className="ph-actions" role="group" aria-label="Actions">
     {passage?<button type="button" className={`ph-action passage${passage.id===PREVIOUS_CHAPTER?' quest':''}`} disabled={!myTurn||locked} aria-label={passage.label} data-tooltip={passage.label} onClick={()=>act({type:'passage',passageId:passage.id})}><Icon name={returning?'back':'passage'}/><span>{passage.id===PREVIOUS_CHAPTER?'Previous chapter':returning?'Return':'Enter'}</span></button>:null}
-    <button type="button" className={`ph-action ${tool==='move'?'chosen':''}`} disabled={!myTurn||locked} onClick={()=>setTool('move')} aria-pressed={tool==='move'} data-tooltip={actionTip('move')}><kbd>{shortcut('move')}</kbd>{myTurn?<small className="tiles">{actor?.movement??0} tiles</small>:null}<Icon name="move"/><span>Move</span></button>
+    <button type="button" className={`ph-action ${tool==='move'?'chosen':''}`} disabled={!myTurn||locked} onClick={()=>setTool('move')} aria-pressed={tool==='move'} data-tooltip={actionTip('move')}><kbd>{shortcut('move')}</kbd>{myTurn?<small className="tiles">{movesLeft} {tileUnit}</small>:null}<Icon name="move"/><span>Move</span></button>
     <button type="button" className={`ph-action ${tool==='attack'?'chosen':''}`} disabled={!myTurn||locked||actor?.actionUsed} onClick={()=>setTool('attack')} aria-pressed={tool==='attack'} data-tooltip={actionTip('attack')}><kbd>{shortcut('attack')}</kbd><Icon name="sword"/><span>Attack</span></button>
     <button type="button" className={`ph-action ${tool==='ability'?'chosen':''}`} disabled={!myTurn||locked||actor?.actionUsed||!actor?.abilityUses} onClick={()=>setTool('ability')} aria-pressed={tool==='ability'} data-tooltip={actionTip('ability')}><kbd>{shortcut('ability')}</kbd><small>×{mine?.abilityUses??0}</small><Icon name="spark"/><span>{mine?CLASS_INFO[mine.heroClass].ability:'Power'}</span></button>
     {technique?<button type="button" className={`ph-action technique ${tool==='technique'?'chosen':''}`} disabled={!techniqueReady||nearby?.length===0} onClick={startTechnique} aria-pressed={technique.target==='none'?undefined:tool==='technique'} data-tooltip={techniqueTip}><kbd>{shortcut('technique')}</kbd><small>{mine?.techniqueUsed?'used':nearby?nearby.length+' '+(nearby.length===1?'foe':'foes'):'free'}</small><Icon name="technique"/><span>{technique.name}</span></button>:null}

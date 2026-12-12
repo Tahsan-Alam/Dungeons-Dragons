@@ -28,9 +28,14 @@ type Props={mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:
 type Saved={v:2;step:number;gameMasterName:string;personality:GameMasterPersonality;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;storyHero?:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';difficulty:Difficulty;seed:string;companions:number};
 type Bench={kind:'own'}|{kind:'story';draft:OwnHeroInput};
 const ROLES:('All'|Role)[]=['All','Tank','Damage','Support','Control'];
-const LENGTHS=[['short','Short','1 chapter · about 30 minutes'],['standard','Standard','3 chapters · about 90 minutes'],['long','Long','5 chapters · an evening or two']] as const;
-const RULES=[['simple','Streamlined','Fewer rules: a downed hero waits for help, and guarding halves damage.'],['classic','Classic','Adds tougher armour and death saves for downed heroes.']] as const;
-const DIFFICULTY_CHOICES=[['story','Story','Gentle fights. Your blows land, and the lantern always revives the fallen.'],['adventurer','Adventurer','Foes hit back and outnumber you. Lantern light is limited.'],['heroic','Heroic','Tougher, more numerous foes and little light to spare.']] as const;
+const LENGTHS=[
+ ['short','Short','1 chapter · Face the Keeper in your first encounter.'],
+ ['standard','Standard','3 chapters · Choose gifts along the way to the Keeper.'],
+ ['long','Long','5 chapters · Follow a longer road with four chances to choose gifts.']
+] as const;
+const RULES=[['simple','Streamlined','Guard to halve damage. A fallen hero waits for help.'],['classic','Classic','Adds advantage, disadvantage and death saves for fallen heroes.']] as const;
+const DIFFICULTY_CHOICES=[['story','Story','Your party acts first. Fallen allies revive after a win.'],['adventurer','Adventurer','Heroes and foes take turns by initiative. Lantern light is limited.'],['heroic','Heroic','Tougher, more numerous foes and little light to spare.']] as const;
+function companionCount(n:number){return n===0?'No companions':n===1?'1 companion':`${n} companions`;}
 const Arrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M2 1l6 6-6 6"/></svg>;
 const BackArrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M7 1L1 7l6 6"/></svg>;
 const fresh=():Saved=>({v:2,step:0,gameMasterName:'',personality:DEFAULT_GAME_MASTER_PERSONALITY,world:null,brief:'',hero:'corin',ownHero:OWN_HERO_DEFAULT,length:'standard',rules:'simple',difficulty:'adventurer',seed:'quest-'+crypto.randomUUID().slice(0,8),companions:DEFAULT_OPTIONS.companions});
@@ -274,10 +279,14 @@ function SetOutStep({s,plan,storyOptions,hero,art,thumb,update,advanced,setAdvan
    </details>:null}
    {seg('Difficulty',s.difficulty,DIFFICULTY_CHOICES,v=>update({difficulty:v}))}
    {seg('Rules',s.rules,RULES,v=>update({rules:v}))}
-   <button type="button" className="qs-link" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced options</button>
+   <div className="qs-party-options">
+    <button type="button" className="qs-link" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>Advanced options</button>
+    {mode==='solo'?<span className="qs-note">{companionCount(s.companions)}</span>:null}
+   </div>
+   {mode==='solo'&&s.companions===0?<p className="qs-note qs-alone" role="status">You’re heading out alone. If you fall, the quest ends. Add companions in Advanced options for backup.</p>:null}
    {advanced?<div className="qs-advanced">
     <label>World seed<input value={s.seed} maxLength={48} onChange={e=>update({seed:e.target.value})}/></label>
-    {mode==='solo'?<label>Companions<select value={s.companions} onChange={e=>update({companions:Number(e.target.value)})}>{[0,1,2,3].map(n=><option key={n} value={n}>{n===0?'None':n===1?'1 companion':`${n} companions`}</option>)}</select></label>:null}
+    {mode==='solo'?<label>Companions<select value={s.companions} onChange={e=>update({companions:Number(e.target.value)})}>{[0,1,2,3].map(n=><option key={n} value={n}>{companionCount(n)}</option>)}</select></label>:null}
    </div>:null}
   </section>
  </div>;
