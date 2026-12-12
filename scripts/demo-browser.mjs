@@ -58,6 +58,10 @@ async function checkLayout(page, selector, parts, action) {
               Math.min(a.bottom,b.bottom) > Math.max(a.top,b.top)+1) errors.push(key+' overlaps '+other);
         }
       }
+      const title = root.querySelector('#jp-hero-title');
+      if (title && title.clientHeight > 2 * parseFloat(getComputedStyle(title).lineHeight)+1) {
+        errors.push('Join heading squeezed into more than two lines');
+      }
       const fire = root.querySelector('.camp-fire');
       if (fire && !fire.getBoundingClientRect().height) errors.push('camp illustration collapsed');
       const button = root.querySelector(action);
@@ -114,7 +118,10 @@ async function party(host, guest, phone, origin) {
   const code = await host.locator('.camp-code').innerText();
   const invite = origin+'/?room='+code;
   await guest.goto(invite);
-  for (const name of [/^Join party/i, /^Join as /i, /^Ready$/i]) await click(guest,name);
+  await click(guest,/^Join party/i);
+  await checkLayout(guest, 'main[aria-labelledby="jp-hero-title"]',
+    ['#jp-hero-title','.jp-joining','.realm-tools'],'.qs-footer button:last-child');
+  for (const name of [/^Join as /i, /^Ready$/i]) await click(guest,name);
   await guest.getByRole('button',{name:/Not ready yet/}).waitFor();
   const seats = host.locator('.camp-list li');
   await seats.nth(3).waitFor();

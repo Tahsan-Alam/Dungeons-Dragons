@@ -128,7 +128,11 @@ html:root[data-color-mode][data-theme] body .realm button.camp-remove:is(:hover,
 .jp-waiting{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;flex:1;text-align:center;padding:30px 0}
 .jp-waiting img{width:min(300px,80%)}
 .jp-waiting p{margin:0;max-width:340px;font:400 15px/1.5 Inter,system-ui,sans-serif;color:#d2cbbf}
-.jp-joining{margin:0;font:500 14px Inter,system-ui,sans-serif;color:#d2cbbf}
+.jp-joining{flex:1 1 18rem;min-width:0;margin:0;font:500 14px/1.4 Inter,system-ui,sans-serif;color:#d2cbbf;overflow-wrap:anywhere}
+/* Keep the title beside the tools, even when the party name and code are long. */
+@media (max-width:760px){
+ .jp-joining{order:1;flex-basis:100%}
+}
 .jp-joining strong{color:var(--realm-ink)}
 @media(max-width:900px){.jp-main{grid-template-columns:minmax(0,1fr)}.jp-boxes input{width:44px;height:54px;font-size:24px}.jp-fire{display:none}}
 .jp-boxes input{min-width:0;flex:1 1 0;max-width:56px}
