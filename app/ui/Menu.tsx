@@ -5,7 +5,7 @@ import {Icon} from './Art';
 import './realm-kit.css';
 import './setup-flow.css';
 import QuestSetup from './QuestSetup';
-import JoinParty from './JoinParty';
+import JoinParty,{type JoinOptions} from './JoinParty';
 import PartyCamp from './PartyCamp';
 
 export function Brand({onClick}:{onClick?:()=>void}) {
@@ -19,9 +19,9 @@ export function Menu({children}:{children?:ReactNode}) {
 }
 
 type SetupProps={mode:'solo'|'online'|'join';onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string)=>unknown;busy:boolean;initialCode?:string;onNavigationBlockChange?:(blocked:boolean)=>void;onAISettings?:()=>void;quick?:boolean};
-export function Setup({quick,...props}:SetupProps){
- return props.mode==='join'?<JoinParty onBack={props.onBack} onStart={props.onStart} busy={props.busy} initialCode={props.initialCode}/>:<QuestSetup mode={props.mode} onBack={props.onBack} onStart={props.onStart} busy={props.busy} quick={quick} onAISettings={props.onAISettings}/>;
+export function Setup({quick,join,...props}:SetupProps & {join:JoinOptions}){
+ return props.mode==='join'?<JoinParty {...join} onBack={props.onBack} onStart={props.onStart} busy={props.busy} initialCode={props.initialCode}/>:<QuestSetup mode={props.mode} onBack={props.onBack} onStart={props.onStart} busy={props.busy} quick={quick} onAISettings={props.onAISettings}/>;
 }
-export function Lobby(props:{room:RoomView;session:Session;busy:boolean;command:(c:unknown)=>unknown;onMenu:()=>void}) {
+export function Lobby(props:{room:RoomView;session:Session;busy:boolean;command:(c:unknown)=>unknown;onMenu:()=>void;reconnecting:boolean}) {
  return <PartyCamp {...props}/>;
 }

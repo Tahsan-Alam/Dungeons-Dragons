@@ -7,21 +7,31 @@ import type {Role} from '../../game/presets';
 import {normalizePartyCode,partyCodeComplete} from './party';
 import {RealmButton,RealmTools,Portrait,Check} from './RealmKit';
 import {HeroStep} from './QuestSetup';
+import {ReceiveHero,type ReceiveSeat} from './PartyDevices';
+import type {SavedAdventure} from '../../game/library';
 import {CUSTOM_FACE,customHeroArt} from './hero-figure';
 import './quest-setup.css';
 import './party-camp.css';
 
-type Props={onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string)=>unknown;busy:boolean;initialCode?:string};
+export type JoinOptions={
+ library:SavedAdventure[];
+ onResume:(id:string)=>void;
+ onReceive:ReceiveSeat;
+};
+type Props=JoinOptions & {onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string)=>unknown;busy:boolean;initialCode?:string};
 type Lookup={state:'idle'}|{state:'checking'}|{state:'found';preview:RoomPreview}|{state:'missing'}|{state:'error'};
 type Answer={code:string;result:Lookup};
 const Arrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 1l6 6-6 6"/></svg>;
 const BackArrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 1L1 7l6 6"/></svg>;
 
 /** Join a party: the code on the left, an invitation that opens on the right, then a hero from the roster. */
-export default function JoinParty({onBack,onStart,busy,initialCode=''}:Props){
+export default function JoinParty({onBack,onStart,busy,initialCode='',library,onResume,onReceive}:Props){
  const [code,setCode]=useState(()=>normalizePartyCode(initialCode)),[answer,setAnswer]=useState<Answer|null>(null);
  const [step,setStep]=useState<'code'|'hero'>('code'),[heroId,setHeroId]=useState(''),[role,setRole]=useState<'All'|Role>('All');
  const boxes=useRef<(HTMLInputElement|null)[]>([]);
+ const [moving,setMoving]=useState(false);
+ const [retry,setRetry]=useState(0);
+ const saved=library.find(g=>g.roomCode===code&&(g.status==='playing'||g.status==='lobby'));
 
  // The invitation is fetched once all six letters are in; a changed code starts over.
  useEffect(()=>{
@@ -31,7 +41,7 @@ export default function JoinParty({onBack,onStart,busy,initialCode=''}:Props){
    .then(async r=>settle(r.ok?{state:'found',preview:await r.json() as RoomPreview}:{state:r.status===404?'missing':'error'}))
    .catch(()=>{if(!controller.signal.aborted)settle({state:'error'});});
   return()=>controller.abort();
- },[code]);
+ },[code,retry]);
  // Until the server answers for exactly this code, the lookup is idle (code incomplete) or checking.
  const lookup:Lookup=!partyCodeComplete(code)?{state:'idle'}:answer?.code===code?answer.result:{state:'checking'};
 
@@ -49,7 +59,8 @@ export default function JoinParty({onBack,onStart,busy,initialCode=''}:Props){
   setCode(letters.join('').replace(/\s+$/,'').replace(/\s/g,''));
   if(typed&&i<5)boxes.current[i+1]?.focus();
  }
- const status=lookup.state==='found'?(preview!.started?<p className="jp-status bad" role="status">That adventure has already started.</p>:seatsLeft<1?<p className="jp-status bad" role="status">That party is full.</p>:<p className="jp-status ok" role="status"><Check size={13}/>Code verified</p>)
+ const status=saved?<p className="jp-status ok" role="status">You have a saved seat as {saved.heroName}.</p>
+  :lookup.state==='found'?(preview!.started?<p className="jp-status" role="status">The adventure is underway. Returning players can move their hero here.</p>:seatsLeft<1?<p className="jp-status bad" role="status">That party is full.</p>:<p className="jp-status ok" role="status"><Check size={13}/>Code verified</p>)
   :lookup.state==='checking'?<p className="jp-status" role="status">Looking for the party…</p>
   :lookup.state==='missing'?<p className="jp-status bad" role="status">No open party uses that code. Check the letters with your host.</p>
   :lookup.state==='error'?<p className="jp-status bad" role="status">Could not reach the party. Try again in a moment.</p>
@@ -60,7 +71,7 @@ export default function JoinParty({onBack,onStart,busy,initialCode=''}:Props){
   <HeroStep hero={hero} role={role} setRole={setRole} pick={setHeroId} sheet={false} openSheet={()=>{}} taken={taken}/>
   <footer className="qs-footer">
    <RealmButton onClick={()=>setStep('code')}><BackArrow/>Back</RealmButton>
-   <RealmButton variant="primary" minWidth={220} disabled={busy} onClick={async()=>{if(await onStart(hero.profile.name,hero.profile.heroClass,DEFAULT_OPTIONS,code,hero.id)===false)setStep('code');}}>{busy?'Joining…':`Join as ${hero.short}`}<Arrow/></RealmButton>
+   <RealmButton variant="primary" minWidth={220} disabled={busy} onClick={async()=>{if(await onStart(hero.profile.name,hero.profile.heroClass,DEFAULT_OPTIONS,code,hero.id)===false){setStep('code');setAnswer(null);setRetry(n=>n+1);}}}>{busy?'Joining…':`Join as ${hero.short}`}<Arrow/></RealmButton>
   </footer>
  </main>;
 
@@ -73,10 +84,12 @@ export default function JoinParty({onBack,onStart,busy,initialCode=''}:Props){
     <p>Enter the six letters from your host’s invite, or open the invite link they sent.</p>
     <div className="jp-boxes" role="group" aria-label="Party code">
      {Array.from({length:6},(_,i)=><input key={i} ref={el=>{boxes.current[i]=el;}} aria-label={`Letter ${i+1}`} value={code[i]??''} inputMode="text" autoComplete="off" autoCapitalize="characters" spellCheck={false}
-      className={i===Math.min(code.length,5)&&lookup.state!=='found'?'next':''} autoFocus={i===Math.min(code.length,5)}
+      className={i===Math.min(code.length,5)&&lookup.state!=='found'?'next':''} autoFocus={i===code.length}
       onChange={e=>setLetter(i,e.target.value)} onKeyDown={e=>{if(e.key==='Backspace'&&!code[i]&&i>0){e.preventDefault();setCode(code.slice(0,i-1));boxes.current[i-1]?.focus();}}}/>)}
     </div>
     {status}
+    {lookup.state==='error'?<RealmButton small onClick={()=>{setAnswer(null);setRetry(n=>n+1);}}>Retry connection</RealmButton>:null}
+    {joinable&&!saved?<RealmButton small disabled={busy} onClick={()=>setMoving(true)}>Move my hero here</RealmButton>:null}
    </section>
    <section className="jp-invite realm-panel" aria-label={preview?'Invitation':'Party preview'} aria-live="polite">
     <div className="jp-invite-frame">
@@ -88,14 +101,17 @@ export default function JoinParty({onBack,onStart,busy,initialCode=''}:Props){
        <Portrait art={h?.art??customHeroArt({name:p.name,heroClass:p.heroClass,color:'#a3bbf0'})} face={h?.face??CUSTOM_FACE} ratio={HERO_ART_RATIO} width={64} height={64} scale={1.6}/>
        <span>{p.name}</span></li>;})}</ul>
       <p className="jp-seats"><strong>{preview.players.length} of {preview.capacity} seats taken</strong> · {seatsLeft} open {seatsLeft===1?'seat':'seats'}</p>
-      <p className="qs-note">After joining, you choose your hero. Heroes already at the fire are marked taken.</p>
+      {joinable&&!saved?<p className="qs-note">Choose a hero on the next screen. Heroes already at the fire are marked taken.</p>:null}
      </>:<div className="jp-waiting"><img src="/art/scenes/join-lantern.svg" alt=""/><p>The host, tale and party appear here once the code matches an open party.</p></div>}
     </div>
    </section>
   </div>
   <footer className="qs-footer">
    <RealmButton onClick={onBack}><BackArrow/>Back</RealmButton>
-   <RealmButton variant="primary" minWidth={200} disabled={!joinable} onClick={()=>setStep('hero')}>Join Party<Arrow/></RealmButton>
+   {saved?<RealmButton variant="primary" disabled={busy} onClick={()=>onResume(saved.id)}>Resume as {saved.heroName}<Arrow/></RealmButton>
+    :preview&&!joinable?<RealmButton variant="primary" disabled={busy} onClick={()=>setMoving(true)}>Move my hero here<Arrow/></RealmButton>
+    :<RealmButton variant="primary" minWidth={200} disabled={busy||!joinable} onClick={()=>setStep('hero')}>Join Party<Arrow/></RealmButton>}
   </footer>
+  {moving?<ReceiveHero code={code} onClose={()=>setMoving(false)} onReceive={onReceive}/>:null}
  </main>;
 }

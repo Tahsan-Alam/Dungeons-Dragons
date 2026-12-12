@@ -1,6 +1,7 @@
 /* The table's pause menu: a dark panel in the realm kit, centred over the dimmed board. */
 .pause{margin:auto;padding:0;border:0;background:transparent;color:#F1E5CF;max-width:min(420px,calc(100vw - 32px));width:100%;overflow:visible}
 .pause::backdrop{background:rgba(5,8,12,.72)}
+.pause[open]{max-height:calc(100dvh - 24px);overflow-y:auto}
 .pause-panel{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:26px 28px 22px;background:#0f141b;border:1px solid #435263;
  clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,14px 100%,0 calc(100% - 14px),0 14px)}
 .pause-eyebrow{margin:0;font:600 12px Inter,system-ui,sans-serif;letter-spacing:.24em;text-transform:uppercase;color:#9fb3c8}

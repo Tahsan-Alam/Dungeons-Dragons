@@ -69,3 +69,19 @@ test('independent online records retain their exact session and cached replay af
  const first=store();const a=roomRecord(null,seat(0)),b=roomRecord(null,seat(1));a.game=game();a.replay=newReplay(a.game);
  await first.put(a,0);await first.put(b,0);const all=await store().all();assert.deepEqual(all.find(r=>r.meta.id===a.meta.id),a);assert.deepEqual(all.find(r=>r.meta.id===b.meta.id),b);
 });
+
+test('an approved return to this device can restore a deleted seat without accepting stale writes',async()=>{
+ const db=store(),prior=roomRecord(null,seat(0));
+ await db.put(prior,0);
+ await db.delete(prior.meta.id);
+ await assert.rejects(db.put(prior,0),/deleted/);
+ const replacement=roomRecord(null,{...seat(0),token:'a'.repeat(64)});
+ await db.put(replacement,0,true);
+ await assert.rejects(db.put(prior,0),/another tab/);
+ await assert.rejects(db.put({...prior,session:null,revision:prior.revision+1},prior.revision),/another tab/);
+ const restored=(await db.all())[0];
+ assert.equal(restored.session?.token,replacement.session?.token);
+ const refreshed=roomRecord(null,restored.session!,restored);
+ await db.put(refreshed,restored.revision);
+ assert.equal((await db.all())[0].revision,restored.revision+1);
+});

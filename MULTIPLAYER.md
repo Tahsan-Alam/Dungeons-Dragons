@@ -14,6 +14,20 @@ All requests use same-origin URLs. POST requests require JSON, at most 8 KiB. Su
 | `POST /api/rooms/join` | `{code, name, heroClass, requestId}` | `{session, room}` |
 | `GET /api/rooms/:code?version=N` | `Authorization: Bearer <session.token>` | `{room}` or `{unchanged:true, version, players, hostId}` |
 | `POST /api/rooms/:code` | Same authorization, `{requestId,version,command}` | `{room}` or `{left:true}` |
+| `POST /api/rooms/:code/transfer` | New device sends `{action,requestId}` with `begin`, `collect` or `cancel` | Pairing digits and expiry, waiting status, cancellation, or `{session,room}` after collection |
+| `POST /api/rooms/:code/transfer` | Current seat sends its bearer token and `{action:"approve",pairingCode}` | `{approved:true}` |
+
+## Invitations and device changes
+
+The locally generated QR and shared link contain only the site root and `?room=ABCDEF`. A saved seat on the same browser can resume from the invitation or by typing the code. On a new device, a player can join an open lobby or request a move, including during play or when all seats are taken.
+
+1. The receiving tab generates a private random UUID and keeps it in session storage. The server supplies eight digits scoped to the room for three minutes. Only enter digits displayed on your own new device.
+2. The device controlling the hero approves the digits. A newer approval for that hero supersedes an earlier pending one. The original device retains control until collection. Cancelling before collection, leaving the room, removal or expiry invalidates the request.
+3. The receiving tab polls with the private UUID. Collection atomically replaces the seat's token hash and preserves the player ID, host role, turn, game version and replay. The previous device receives `SEAT_MOVED`. If a response is lost, a retry with the same UUID returns the same seat while its new token is valid. Keep that UUID private like an admission request ID.
+
+This moves one online seat at a time. It requires access to the original seat. It does not synchronize solo saves, settings or the rest of the library. An explicit transfer back can restore a locally deleted seat. Ordinary background saves cannot restore it.
+
+## Retries and persistence
 
 Create/join use a fresh client-generated random UUID (`crypto.randomUUID()`) per new intention. Keep the pending UUID if a response is lost and retry with the **same ID and parameters**: the server recovers the same seat and credentials, even after another server instance handles the request. These admission request IDs act as recovery secrets; do not share or log them. The server stores only hashes. Replaying an admission cannot restore a removed or departed seat. If no request ID is supplied, creation is intentionally a new non-recoverable request.
 
@@ -22,6 +36,8 @@ Commands likewise use a fresh UUID request ID for a new user intention. Retry an
 Commands: `ready` with `ready`; `options` with complete `options`; `addBot` with optional `heroClass`; `remove` with `playerId`; `start`; `action` with `action`; `skip`; `leave`. Host-only commands are options, addBot, remove, start, and skip. Settings and roster changes are lobby-only. A departing human's character becomes a scripted companion during play. A passage action sends `{type:'passage',passageId}` from a board marker. The server checks the active hero, the marker on the current board, adjacency, and the encounter state before moving the whole party.
 
 Poll about once per second during an active game and more slowly in the lobby. Presence writes happen at most every 15 seconds per seat. Unchanged responses omit the full board and history. A host may skip a current player's turn after that player has not polled for 45 seconds. After 90 seconds without host presence, an active human becomes host. Closing a tab does not remove a seat; explicitly Leave to release it.
+
+Visible sessions retry network failures with increasing delays up to 15 seconds. Returning to the tab or regaining connectivity triggers a fresh check, subject to the server's rate limit. Transfer requests use the join limit for new requests, command limits for approvals and the read limit for collection or cancellation. Each room holds at most 20 active requests.
 
 The Games screen checks one unarchived waiting room every 2.5 seconds, rotating through saved seats. These reads use `background=1`, which does not heartbeat, transfer hosts, or extend expiration. Archiving stops these checks. Background checks stop when the page is hidden or a game is open. Human turns are never automatically submitted while away.
 

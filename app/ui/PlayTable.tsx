@@ -74,7 +74,7 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
  const[roadOpen,setRoadOpen]=useState(false),roadOpener=useRef<HTMLElement|null>(null);
  const route=useMemo(()=>game.status==='playing'?routeView(game):null,[game]);
  const openRoad=()=>{roadOpener.current=document.activeElement as HTMLElement;setRoadOpen(true)};
- const tableDialogOpen=!!detail||confirmEnd||noteShown||roadOpen;
+ const tableDialogOpen=!!detail||confirmEnd||noteShown||roadOpen||paused;
  useEffect(()=>{onTableDialogChange(tableDialogOpen);return()=>onTableDialogChange(false)},[tableDialogOpen,onTableDialogChange]);
  const myTurn=!!actor&&!actor.bot&&actor.playerId===me&&game.status==='playing';
  const clear=encounterCleared(game),quest=getQuestAction(game,mine),target=game.actors.find(a=>a.id===selectedId);
@@ -236,7 +236,7 @@ export default function PlayTable({game:table,room,session,busy,connection,onAct
   {journal?<JournalDrawer game={game} entries={entries} thread={thread} narratorName={narratorName} host={host} tab={journal} onTab={setJournal} onClose={closeJournal} onAsk={onAI} onNarrate={onNarrate} onSteer={onSteer} busy={busy}/>:null}
   <div className={`game-connection ${connection==='reconnecting'?'connection-warning':''}`} aria-live="polite">{connection==='reconnecting'?'Reconnecting… Your game is saved.':null}</div>
 
-  {paused?<PauseMenu title={boardName(game)||game.options.creation?.story.title||'The adventure'} onResume={()=>setPaused(false)} onSettings={onSettings} onHelp={onHelp} onAdventures={onMenu} onTitle={onTitle??onMenu}/>:null}
+  {paused?<PauseMenu session={session} heroName={mine?.name} title={boardName(game)||game.options.creation?.story.title||'The adventure'} onResume={()=>setPaused(false)} onSettings={onSettings} onHelp={onHelp} onAdventures={onMenu} onTitle={onTitle??onMenu}/>:null}
   {showGift?<Modal title="A gift from the lantern" onClose={()=>setGiftLater(game.scene)}><div className="gift-choice"><p>The road behind you glows. Choose one gift to carry into {game.sceneName}. It is free and lasts the whole adventure.</p><div className="gift-options">{offer!.map(id=><button key={id} type="button" className="gift-option" onClick={()=>{setGiftLater(null);act({type:'boon',boon:id})}}><Icon name={BOON_ICON[id]} size={26}/><strong>{BOON[id].name}</strong><span>{BOON[id].text}</span></button>)}</div></div></Modal>:null}
   {confirmEnd?<Modal title="End this turn?" onClose={()=>setConfirmEnd(false)}><div className="confirm-turn"><p>You still have an action available.</p><div><button className="button paper" onClick={()=>setConfirmEnd(false)}>Keep playing</button><button className="button primary" onClick={()=>{setConfirmEnd(false);act({type:'end'})}}>End turn</button></div></div></Modal>:null}
   {noteShown&&note?<SealedNote game={game} heroName={note.hero.name} gmId={note.gm.id} gmName={note.gm.title} gmRealName={note.gm.realName} gmArt={note.gm.art} secret={note.secret} opened={noteOpened} onClose={closeNote}/>:null}

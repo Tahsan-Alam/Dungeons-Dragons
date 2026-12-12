@@ -23,18 +23,21 @@ html:root[data-color-mode][data-theme] body .realm button.camp-remove{position:a
 .camp-title{position:absolute;left:3.75%;top:4%;max-width:52%}
 .camp-title h1{margin:4px 0 4px;font-size:clamp(26px,2.8vw,36px);line-height:1.1;text-shadow:0 2px 12px rgba(0,0,0,.7)}
 .camp-meta{margin:0;font:500 14px Inter,system-ui,sans-serif;color:#d2cbbf;text-shadow:0 1px 6px #000}
-.camp-leave-row{margin-top:10px}
+.camp-leave-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .camp-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px;padding:10px 12px}
 .camp-confirm span{flex:1 1 200px;font:500 14px Inter,system-ui,sans-serif}
 .camp-invite,.camp-seats{position:absolute;right:3.2%;width:232px;box-sizing:border-box;padding:14px;display:flex;flex-direction:column;gap:9px}
 .camp-invite{top:4%}
-.camp-seats{top:31%}
+.camp-seats{bottom:18%}
 .camp-code{font:700 28px/1 var(--realm-serif);letter-spacing:.18em;color:var(--realm-ink)}
 .camp-invite-actions{display:flex;flex-wrap:wrap;gap:8px}
+.camp-invite-actions .realm-btn{flex:1 0 auto}
+.camp-invite-actions .realm-btn-face{width:100%}
+.camp-invite-actions .realm-btn.realm-small .realm-btn-inner{padding:0 10px}
 .camp-seat-count{margin:0;display:flex;flex-direction:column;font:500 13.5px Inter,system-ui,sans-serif;color:#d2cbbf}
 .camp-seat-count strong{font-size:16px;color:var(--realm-ink)}
-.camp-pips{display:flex;flex-wrap:wrap;gap:6px}
-.camp-pips span{width:18px;height:18px;box-sizing:border-box;border-radius:50%;border:1.5px dashed #5c6a79}
+.camp-pips{display:flex;flex-wrap:wrap;gap:4px}
+.camp-pips span{width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:1.5px dashed #5c6a79}
 .camp-pips span.taken{background:#3c4a5b;border:1.5px solid #6a7d92}
 .camp-note{margin:0;font:400 12.5px/1.4 Inter,system-ui,sans-serif;color:var(--realm-muted)}
 .camp-gm{position:absolute;left:3.75%;bottom:3.5%;width:min(44%,520px);box-sizing:border-box;padding:7px 14px 7px 8px;display:flex;align-items:center;gap:12px}
@@ -44,7 +47,7 @@ html:root[data-color-mode][data-theme] body .realm button.camp-remove{position:a
 .camp-action p{margin:0;display:flex;flex-direction:column;align-items:flex-end;font:500 13px Inter,system-ui,sans-serif;color:#d2cbbf}
 .camp-action strong{font-size:14px;color:var(--realm-ink)}
 .camp-list{display:none}
-@media(max-width:900px){
+@media(max-width:960px),(max-height:620px){
  .camp-frame{width:100%}
  .camp-plates{display:none}
  .camp-ui{position:static;display:flex;flex-direction:column;gap:12px;padding:14px 16px}
@@ -62,11 +65,11 @@ html:root[data-color-mode][data-theme] body .realm button.camp-remove{position:a
 }
 
 /* ---- Join a party: the code on a compact panel, an invitation that opens in place, the camp behind. ---- */
-.jp{position:relative;isolation:isolate;overflow:hidden}
+.qs.jp{position:relative;isolation:isolate;grid-template-rows:auto minmax(0,1fr) auto}
 .jp-scene{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:30% 100%}
 .jp-fire{position:absolute;z-index:-1;left:16%;bottom:7%;width:clamp(70px,8vw,120px)}
 .jp-steps-hidden{display:none}
-.jp-main{display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:28px;align-items:start}
+.jp-main{display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:28px;align-items:start;align-content:start;overflow-y:auto}
 .jp-code{display:flex;flex-direction:column;gap:12px;padding:22px 24px}
 .jp-code h1{margin:0;font-size:30px;line-height:1.1}
 .jp-code p{margin:0;font:400 14.5px/1.5 Inter,system-ui,sans-serif;color:#d2cbbf}
@@ -97,3 +100,15 @@ html:root[data-color-mode][data-theme] body .realm button.camp-remove{position:a
 .jp-joining{margin:0;font:500 14px Inter,system-ui,sans-serif;color:#d2cbbf}
 .jp-joining strong{color:var(--realm-ink)}
 @media(max-width:900px){.jp-main{grid-template-columns:minmax(0,1fr)}.jp-boxes input{width:44px;height:54px;font-size:24px}.jp-fire{display:none}}
+.jp-boxes input{min-width:0;flex:1 1 0;max-width:56px}
+@media(max-width:520px){
+ .jp-main{gap:14px}
+ .jp-code{padding:16px;gap:10px}
+ .jp-banner{height:96px}
+ .jp-invite{min-height:0}
+ .jp-invite-frame{padding:12px}
+ .jp .qs-footer .realm-primary,.jp .qs-footer .realm-primary .realm-btn-face{min-width:0}
+ .jp .qs-footer .realm-primary .realm-btn-face{padding:6px 14px}
+ .jp .qs-footer .realm-primary .realm-btn-label{white-space:normal;overflow-wrap:anywhere;font-size:14px}
+}
+@media(max-height:480px){.qs.jp{grid-template-rows:auto max-content auto}.jp-main{overflow:visible}}
