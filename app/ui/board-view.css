@@ -17,6 +17,7 @@
 .board-container:has(.tile-hit:focus-visible) .board-keyboard-help{display:block}
 .game-board:focus-visible{outline:2px solid var(--forest);outline-offset:-3px}
 .board-tools button{flex-shrink:0}
+.board-tools .camera-toggle{display:none}
 @container board-surface (max-width:340px){
  .board-container .board-tools{right:7px;bottom:7px;max-width:calc(100% - 14px);gap:2px;padding:4px}
  .board-tools>i{margin:0 1px}

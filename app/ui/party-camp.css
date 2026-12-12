@@ -65,11 +65,11 @@ html:root[data-color-mode][data-theme] body .realm button.camp-remove{position:a
 }
 
 /* ---- Join a party: the code on a compact panel, an invitation that opens in place, the camp behind. ---- */
-.qs.jp{position:relative;isolation:isolate;grid-template-rows:auto minmax(0,1fr) auto}
+.qs.jp{position:relative;isolation:isolate;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;overflow-wrap:anywhere}
 .jp-scene{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:30% 100%}
 .jp-fire{position:absolute;z-index:-1;left:16%;bottom:7%;width:clamp(70px,8vw,120px)}
 .jp-steps-hidden{display:none}
-.jp-main{display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:28px;align-items:start;align-content:start;overflow-y:auto}
+.jp-main{min-height:0;display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:28px;align-items:start;align-content:start;overflow-y:auto}
 .jp-code{display:flex;flex-direction:column;gap:12px;padding:22px 24px}
 .jp-code h1{margin:0;font-size:30px;line-height:1.1}
 .jp-code p{margin:0;font:400 14.5px/1.5 Inter,system-ui,sans-serif;color:#d2cbbf}
@@ -111,4 +111,17 @@ html:root[data-color-mode][data-theme] body .realm button.camp-remove{position:a
  .jp .qs-footer .realm-primary .realm-btn-face{padding:6px 14px}
  .jp .qs-footer .realm-primary .realm-btn-label{white-space:normal;overflow-wrap:anywhere;font-size:14px}
 }
-@media(max-height:480px){.qs.jp{grid-template-rows:auto max-content auto}.jp-main{overflow:visible}}
+@media(max-height:480px){
+ .qs.jp{padding:8px 12px;gap:8px}
+ .jp .qs-footer{padding-top:8px}
+ .jp-main{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .jp-code{gap:8px;padding:14px}
+ .jp-code h1{font-size:24px}
+ .jp-code p{font-size:13px}
+ .jp-boxes{gap:5px}
+ .jp-boxes input{height:44px;font-size:20px;padding:2px}
+ .jp-invite-frame{padding:8px}
+ .jp-invite{min-height:0}
+ .jp-waiting{padding:0}
+}
+@media(max-width:500px){.jp-main{grid-template-columns:minmax(0,1fr)}}

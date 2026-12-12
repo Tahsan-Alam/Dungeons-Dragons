@@ -100,8 +100,8 @@ export default function GuideBook({onClose,onCustomize,moveKeys,panKeys}:Props){
    </div>
    <span className="gb-corner c1" aria-hidden="true"/><span className="gb-corner c2" aria-hidden="true"/><span className="gb-corner c3" aria-hidden="true"/><span className="gb-corner c4" aria-hidden="true"/>
    <div className="gb-pages" role="tabpanel" aria-label={RIBBONS.find(([key])=>key===ribbon)?.[1]} key={spread}>
-    <section className="gb-page left">{pages[spread][0]}<span className="gb-folio">{folio(spread*2)}</span>{turn('left')}</section>
-    <section className="gb-page right">{pages[spread][1]}<span className="gb-folio">{folio(spread*2+1)}</span>{turn('right')}</section>
+    <section className="gb-page left"><div className="gb-reading">{pages[spread][0]}</div><span className="gb-folio">{folio(spread*2)}</span>{turn('left')}</section>
+    <section className="gb-page right"><div className="gb-reading">{pages[spread][1]}</div><span className="gb-folio">{folio(spread*2+1)}</span>{turn('right')}</section>
    </div>
   </div>
  </Modal>;

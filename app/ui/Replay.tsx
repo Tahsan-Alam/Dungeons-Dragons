@@ -12,7 +12,7 @@ import {actionForKey,bindingLabel,eventBinding,type ControlAction} from './contr
 import {Chooser,KeyHints} from './MenuKit';
 import './replay.css';
 import './realm-shell.css';
-const NARROW='(max-width:850px)',NO_FRAMES:GameState[]=[];
+const NARROW='(max-width:960px), (max-height:540px)',NO_FRAMES:GameState[]=[];
 const subscribeNarrow=(change:()=>void)=>{const query=matchMedia(NARROW);query.addEventListener('change',change);return()=>query.removeEventListener('change',change)};
 export default function Replay({archive,title,onBack,onSettings,onHelp,suspended=false}:{archive:ReplayArchive;title:string;onBack:()=>void;onSettings:()=>void;onHelp:()=>void;suspended?:boolean}){
  const {preferences}=useControls();
@@ -49,7 +49,7 @@ export default function Replay({archive,title,onBack,onSettings,onHelp,suspended
   return [{index:i,scene:f.scene,name:f.sceneName}];
  });
  const key=(action:ControlAction)=>bindingLabel(preferences.bindings[action].find(Boolean)??null);
- const top=<header className="rp-top game-menu"><button type="button" className="rp-back" onClick={onBack}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Adventures</button><div className="rp-corner"><button type="button" className="rp-word" onClick={onHelp}><Icon name="book" size={18}/><span>Guide</span></button><button type="button" className="rp-word" onClick={()=>{setPlaying(false);onSettings()}}><Icon name="gear" size={18}/><span>Settings</span></button></div></header>;
+ const top=<header className="rp-top game-menu" inert={compact&&panel}><button type="button" className="rp-back" onClick={onBack}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Adventures</button><div className="rp-corner">{game&&compact?<button type="button" className="rp-word" onClick={togglePanel} aria-expanded={panel} aria-label="The party & the tale"><Icon name="people" size={18}/></button>:null}<button type="button" className="rp-word" onClick={onHelp}><Icon name="book" size={18}/><span>Guide</span></button><button type="button" className="rp-word" onClick={()=>{setPlaying(false);onSettings()}}><Icon name="gear" size={18}/><span>Settings</span></button></div></header>;
  if(!game)return <div className="replay-screen rp-theatre">{top}<main className="rp-waiting game-menu"><p role={result.error?'alert':'status'}>{result.loading?'Setting the stage…':result.error||'No replay recorded yet.'}</p>{!result.loading?<button type="button" className="mk-link" onClick={onBack}>Back to adventures</button>:null}</main></div>;
  const actor=game.actors.find(a=>a.id===game.activeActorId),selected=game.actors.find(a=>a.id===selectedId),event=game.events.at(-1);
  const ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX','X'];
@@ -57,9 +57,9 @@ export default function Replay({archive,title,onBack,onSettings,onHelp,suspended
  return <div className="replay-screen rp-theatre" aria-label={`Replay of ${title}`}>
  {top}
  <div className="replay-layout"><main className="replay-main" inert={compact&&panel}>
-  <div className="replay-scene game-menu"><div className="rp-title"><span className="rp-eyebrow">Replay · Chapter {ROMAN[game.scene]??game.scene+1} · Round {game.round}</span><h1>{title}</h1><span className="rp-place">{boardName(game)}</span></div><button type="button" className="mk-link replay-details-button" onClick={togglePanel} aria-expanded={panel}>The party &amp; the tale</button></div>
+  <div className="replay-scene game-menu"><div className="rp-title"><span className="rp-eyebrow">Replay · Chapter {ROMAN[game.scene]??game.scene+1} · Round {game.round}</span><h1>{title}</h1><span className="rp-place">{boardName(game)}</span></div></div>
   <Board game={game} actor={actor} tool="move" myTurn={false} selectedId={selectedId} onTile={()=>{}} onActor={a=>setSelectedId(a.id)} controlsRef={board} caption="Replay" animateMovement={playing} motionResetKey={seekVersion}/>
-  <p className="replay-event" aria-live={playing?'off':'polite'}>{game.story?.narrations.find(n=>n.eventId===game.eventSequence)?.caption||event?.text||'The tale begins.'}</p>
+  <p key={index} className="replay-event" aria-live={playing?'off':'polite'}>{game.story?.narrations.find(n=>n.eventId===game.eventSequence)?.caption||event?.text||'The tale begins.'}</p>
   <div className="replay-controls game-menu">
    <div className="rp-road">
     <input className="rp-range" type="range" min={0} max={Math.max(0,last)} value={index} onChange={e=>seek(Number(e.target.value))} aria-label="Replay position" aria-valuetext={`Step ${index+1} of ${frames.length}, chapter ${game.scene+1}, round ${game.round}`} style={{'--rp-at':`${pct(index)}%`} as CSSProperties}/>

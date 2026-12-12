@@ -81,6 +81,7 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
  function leave(next:()=>void){version.current++;setArtWork('idle');creation.cancel();live.disconnect();next();}
  const lastReply=lines.filter(line=>line.role==='narrator').at(-1)?.text;
  return <main className="realm qs world-creation" aria-labelledby="world-title">
+  <div className="qs-scroll">
   <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={1}/></div></header>
   <div className="world-columns">
    <section className="realm-panel world-conversation" aria-label="World prompt and conversation">
@@ -132,7 +133,8 @@ export default function WorldCreation({name,personality,initialBrief,approved,on
    </section>
   </div>
   {liveActive||live.transcriptStarted?<LiveTranscript lines={live.transcript} active={liveActive} onClear={live.clearTranscript}/>:null}
-  <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}>Back to personality</RealmButton>
+  </div>
+  <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}><span>Back<span className="qs-back-detail"> to personality</span></span></RealmButton>
    <RealmButton variant="primary" disabled={!approved||!!proposal||creation.pending||artWork!=='idle'} onClick={()=>leave(onContinue)}>Continue to hero</RealmButton></footer>
  </main>;
 }

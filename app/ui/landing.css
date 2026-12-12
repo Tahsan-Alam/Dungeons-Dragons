@@ -3,7 +3,7 @@
    under the pointer or focus.
    The scene, wash and text colours are fixed, so the menu reads the same in light and dark mode. */
 @font-face{font-family:'Cinzel';src:url('/fonts/cinzel-latin-600.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap}
-.title-screen{--title-font:var(--heading);--title-ink:#efe6d2;--title-dim:#efe6d2c7;--title-bar:#f4f6f138;position:relative;display:flex;min-height:100dvh;overflow:hidden;background:#141a23;color:var(--title-ink)}
+.title-screen{--title-font:var(--heading);--title-ink:#efe6d2;--title-dim:#efe6d2ed;--title-bar:#f4f6f138;position:relative;display:flex;min-height:100dvh;overflow:hidden;background:#141a23;color:var(--title-ink)}
 .title-art{position:absolute;inset:0;overflow:hidden}
 /* The art covers the frame from its top left corner, so the painted logo is never cropped; the castle on the right goes first.
    Scaled to cover, the art is max(100vw, 179vh) wide and max(100vh, 55.8vw) tall; the logo spans about 10-42% across and ends 47% down. */
@@ -27,23 +27,27 @@ html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-me
 html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item:active:not(:disabled){background:#f4f6f157}
 .title-screen .title-item:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .title-item-label{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
-.title-item-label small{font-size:12px;font-weight:400;line-height:1.4;letter-spacing:0;text-transform:none;color:var(--title-dim);overflow-wrap:anywhere}
+.title-item-label small{font:400 14px/1.45 var(--body);letter-spacing:0;text-transform:none;color:var(--title-dim);overflow-wrap:anywhere}
 .title-menu .title-back{margin-top:10px}
 /* On phones the art is drawn wider than the screen so the logo fills the top, then fades into the screen colour behind the menu. */
 @media(max-width:650px){
  .title-art>img{inset:0 auto auto -7vw;width:220vw;height:auto;object-fit:fill;-webkit-mask-image:linear-gradient(180deg,#000 62%,transparent 100%);mask-image:linear-gradient(180deg,#000 62%,transparent 100%)}
  .title-art::after{background:linear-gradient(0deg,#141a23 0%,#141a23cc 30%,#141a2300 55%)}
- .title-panel{padding:min(66vw,46dvh) 14px 22px}
- .title-nav{margin-top:auto;width:100%}
+ .title-panel{padding:min(68vw,46dvh) clamp(12px,5vw,32px) max(20px,env(safe-area-inset-bottom))}
+ .title-nav{margin-block:auto;width:min(100%,410px);align-self:center}
+ .title-menu{gap:5px}
+ .title-item-label small{font-size:13px;line-height:1.45}
  html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item{min-height:46px;font-size:18px}
 }
 /* Short landscape screens have no room under the logo, so the menu moves to the right of it over a darker wash. */
-@media(max-height:560px) and (orientation:landscape){
+@media(max-height:580px) and (orientation:landscape),(min-aspect-ratio:2/1){
+ .title-art>img{inset:50% auto auto 0;transform:translateY(-28%);width:min(112vw,300dvh);height:auto;mask-image:linear-gradient(transparent,#000 10%,#000 94%,transparent)}
  .title-art::after{background:linear-gradient(90deg,#0b0f1600 38%,#0b0f16b0 52%,#0b0f16c8 100%)}
  .title-panel{justify-content:center;padding:12px clamp(16px,4vw,40px) 12px 50vw}
- .title-nav{width:min(320px,100%)}
- html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item{min-height:34px;padding:4px 12px;font-size:15px}
- .title-item-label small{font-size:11px}
+ .title-nav{width:min(360px,100%);margin:0;align-self:flex-start}
+ .title-menu{gap:2px}
+ html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item{min-height:clamp(36px,10dvh,48px);padding:4px 10px;font-size:clamp(15px,3.5dvh,19px)}
+ .title-item-label small{font-size:13px;line-height:1.35}
  .title-menu .title-back{margin-top:4px}
 }
 /* The title screen carries its own logo and every destination, so Camp has no app header. */

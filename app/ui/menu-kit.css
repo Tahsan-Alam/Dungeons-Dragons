@@ -49,11 +49,11 @@
 .mk-link.danger{color:#e3a08c!important}
 .mk-link:disabled{opacity:.45}
 
-@media (max-width:600px){
+@media (max-width:760px){
  .mk-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'name control' 'why why';align-items:center;row-gap:4px;column-gap:10px;margin:0 -16px;padding:14px 16px;min-height:0}
  .mk-text{display:contents}
- .mk-name{grid-area:name;font-size:19px}
- .mk-why{grid-area:why;font-size:15px}
+ .mk-name{grid-area:name;font-size:19px;line-height:1.14;text-wrap:balance}
+ .mk-why{grid-area:why;font-size:16px;line-height:1.35}
  .mk-control{grid-area:control}
  .mk-row:has(.mk-bars),.mk-row:has(.mk-gems),.mk-row.wide{grid-template-areas:'name name' 'why why' 'control control'}
  .mk-row:has(.mk-bars) .mk-control,.mk-row:has(.mk-gems) .mk-control,.mk-row.wide .mk-control{justify-content:flex-start;margin-top:6px;flex-wrap:wrap}
