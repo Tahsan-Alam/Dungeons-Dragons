@@ -3,12 +3,12 @@ import {playSound} from './sound/engine';
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import type {GameEvent,GameState} from '../../game/types';
 import {useTheme} from './Theme';
+import type {TurnSpeed} from './controls';
+import {ROLL_TUMBLE_MS,ROLL_LINGER_MS,sharedRollTiming} from './turn-playback';
 import './roll-card.css';
 
 /* The dice, without covering the board: a compact card above the action bar. The board itself shows the outcome
    (the target's flash, the damage number and its health). Watching or dismissing a roll never sends an action. */
-
-export const ROLL_TUMBLE_MS=800,ROLL_LINGER_MS=2200;
 
 export function Die({value,size=48,tone='ally',big=false,rolling=false}:{value?:number;size?:number;tone?:'ally'|'foe'|'crit';big?:boolean;rolling?:boolean}){
  return <svg className={`rc-die ${tone}${big?' big':''}${rolling?' rolling':''}`} width={size} height={size} viewBox="-4 -4 62 62" aria-hidden="true">
@@ -42,36 +42,40 @@ export function OwnRoll({label,result,onShown,onDone}:{label:string;result?:Game
  useEffect(()=>{if(shown)announced.current?.()},[shown]);
  useEffect(()=>{if(!shown||held)return;const t=setTimeout(()=>done.current(),ROLL_LINGER_MS);return()=>clearTimeout(t)},[shown,held]);
  const outcome=shown?rollOutcome(shown):undefined,crit=shown?.roll===20;
- return <div className={`roll-card ally${crit?' big crit':''}`} role="status" aria-live="polite" aria-atomic="true" onPointerEnter={()=>setHeld(true)} onPointerLeave={()=>setHeld(false)}>
+ return <div className={`roll-card ally${crit?' big crit':''}`} role="status" aria-live="polite" aria-atomic="true" onPointerMove={e=>{if(e.pointerType==='mouse')setHeld(true)}} onPointerLeave={()=>setHeld(false)}>
   <Die value={shown?.roll} rolling={!shown} tone={crit?'crit':'ally'} big={crit} size={crit?68:48}/>
   <div className="roll-lines"><span className="roll-label">{label}</span>
    {crit?<strong className="roll-moment">Natural 20 · Critical hit</strong>:null}
    <span className="roll-sum">{shown?rollSum(shown):'Rolling…'}</span>
-   {outcome?<span className={`roll-outcome ${outcome.tone}`}>{outcome.text}</span>:null}
+   {outcome?<><span className={`roll-outcome ${outcome.tone}`}>{outcome.text}</span>
+    <span className="roll-queue"><button type="button" className="next" onFocus={()=>setHeld(true)} onBlur={()=>setHeld(false)} onClick={onDone}>Continue</button></span></>:null}
   </div>
  </div>;
 }
 
 export type SharedRollItem={event:GameEvent;actorName:string;targetName?:string;description:string;foe:boolean};
 /** Other players', companions' and enemies' rolls, one at a time, advancing on their own. */
-export function SharedRollCard({roll,remaining,paused,big,onPausedChange,onDone}:{roll:SharedRollItem;remaining:number;paused:boolean;big:boolean;onPausedChange:(paused:boolean)=>void;onDone:()=>void}){
- const{reducedMotion}=useTheme();
+export function SharedRollCard({roll,remaining,paused,big,onPausedChange,onDone,speed,onSkip}:{speed:TurnSpeed;onSkip?:()=>void;roll:SharedRollItem;remaining:number;paused:boolean;big:boolean;onPausedChange:(paused:boolean)=>void;onDone:()=>void}){
+ const{reducedMotion}=useTheme(),{tumble,linger}=sharedRollTiming(speed,!!roll.event.attack,big);
  const[tumbled,setTumbled]=useState(reducedMotion),[held,setHeld]=useState(false),[visible,setVisible]=useState(()=>typeof document==='undefined'||!document.hidden),done=useRef(onDone);
  useLayoutEffect(()=>{done.current=onDone});
  useEffect(()=>{const changed=()=>setVisible(!document.hidden);document.addEventListener('visibilitychange',changed);return()=>document.removeEventListener('visibilitychange',changed)},[]);
- useEffect(()=>{if(reducedMotion||!visible)return;const t=setTimeout(()=>setTumbled(true),ROLL_TUMBLE_MS);return()=>clearTimeout(t)},[reducedMotion,visible]);
- useEffect(()=>{if(!tumbled||paused||held||!visible)return;const t=setTimeout(()=>done.current(),roll.event.attack?ROLL_LINGER_MS:ROLL_LINGER_MS*2);return()=>clearTimeout(t)},[tumbled,paused,held,visible,roll.event.attack]);
+ useEffect(()=>{if(reducedMotion||!visible)return;const t=setTimeout(()=>setTumbled(true),tumble);return()=>clearTimeout(t)},[reducedMotion,visible,tumble]);
+ useEffect(()=>{if(!tumbled||paused||held||!visible)return;const t=setTimeout(()=>done.current(),linger);return()=>clearTimeout(t)},[tumbled,paused,held,visible,linger]);
  const crit=tumbled&&roll.event.roll===20,outcome=tumbled?rollOutcome(roll.event):undefined;
  const label=`${roll.actorName} · ${roll.description}${roll.targetName?` → ${roll.targetName}`:''}`;
- return <div className={`roll-card ${roll.foe?'foe':'ally'}${big&&tumbled?' big':''}${crit?' crit':''}`} role="status" aria-live="polite" aria-atomic="true" onPointerEnter={()=>setHeld(true)} onPointerLeave={()=>setHeld(false)}>
+ return <div className={`roll-card ${roll.foe?'foe':'ally'}${big&&tumbled?' big':''}${crit?' crit':''}`} role="status" aria-live="polite" aria-atomic="true" onPointerMove={e=>{if(e.pointerType==='mouse')setHeld(true)}} onPointerLeave={()=>setHeld(false)}>
   <Die value={roll.event.roll} rolling={!tumbled} tone={crit?'crit':roll.foe?'foe':'ally'} big={crit} size={crit?68:48}/>
   <div className="roll-lines"><span className="roll-label">{label}</span>
    {crit?<strong className="roll-moment">Natural 20 · Critical hit</strong>:null}
    <span className="roll-sum">{tumbled?(roll.event.attack?rollSum(roll.event):<>Rolled {roll.event.roll}</>):`${roll.actorName} is rolling…`}</span>
    {outcome?<span className={`roll-outcome ${outcome.tone}`}>{roll.event.attack?outcome.text:roll.event.text}</span>:null}
-   {remaining>1||paused?<span className="roll-queue"><span>{remaining>1?`${remaining-1} more ${remaining===2?'roll':'rolls'}`:'Paused'}</span>
-    <button type="button" onClick={()=>onPausedChange(!paused)}>{paused?'Resume':'Pause'}</button>
-    <button type="button" className="next" onClick={()=>done.current()}>{remaining>1?'Next ›':'Done'}</button></span>:null}
+   <span className="roll-queue" onFocus={e=>{if(e.target.matches(':focus-visible'))setHeld(true)}} onBlur={()=>setHeld(false)}>
+    {remaining>1?<span>{remaining-1} more</span>:null}
+    <button type="button" aria-label={paused?'Resume auto-advance':'Pause auto-advance'} onClick={()=>{setHeld(false);onPausedChange(!paused)}}>{paused?'Resume':'Pause'}</button>
+    <button type="button" className="next" onClick={()=>done.current()}>{remaining>1?'Next roll':'Continue'}</button>
+    {onSkip?<button type="button" aria-label="Skip playback" onClick={onSkip}>Skip</button>:null}
+   </span>
   </div>
  </div>;
 }

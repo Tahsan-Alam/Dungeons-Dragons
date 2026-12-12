@@ -47,6 +47,15 @@ export function dismissSharedRoll(feed:RollFeed,eventId:number):RollFeed {
  return feed.queue[0]?.event.id===eventId?{...feed,queue:feed.queue.slice(1)}:feed;
 }
 
+/** Jump to a confirmed snapshot. Intermediate playback frames may not have reached
+    its rolls yet. A late click must still leave later incoming commands alone. */
+export function skipRollPlayback(feed:RollFeed,gameId:string|null,final:GameState):RollFeed {
+ if(feed.gameId!==gameId)return feed;
+ const next=dismissSharedRollsThrough(feed,gameId,final.eventSequence);
+ if(next.seen>=final.eventSequence)return next;
+ return {...next,seen:final.eventSequence,actors:{...next.actors,...actorsById(final)}};
+}
+
 /** Dismiss only the batch the player saw, retaining rolls arriving in the meantime. */
 export function dismissSharedRollsThrough(feed:RollFeed,gameId:string|null,eventId:number):RollFeed {
  if(feed.gameId!==gameId||!feed.queue.some(roll=>roll.event.id<=eventId))return feed;

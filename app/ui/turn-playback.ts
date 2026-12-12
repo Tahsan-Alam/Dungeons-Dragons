@@ -1,11 +1,21 @@
 /* Turn playback: the steps between the state a player saw and the next one, so companions', other players' and enemies'
    turns play out on the table instead of arriving all at once. Presentation only: the steps come from the engine
    (game/replay.ts framesAfter, or the solo session's own run), and the table always ends on the authoritative state. */
+import type {TurnSpeed} from './controls';
 import {framesAfter} from '../../game/replay.ts';
 import type {GameState,ReplayCommand} from '../../game/types';
 
 /** Milliseconds each step stays on the table, by speed. */
-export const TURN_STEP_MS = {watch: 850, fast: 380} as const;
+export const TURN_STEP_MS = {watch: 850, fast: 160} as const;
+export const ROLL_TUMBLE_MS=800,ROLL_LINGER_MS=2200;
+
+/** Shared rolls reveal confirmed values sooner at Fast speed. The longer beats are
+    reserved for criticals, falls and death saves. The player's own die keeps its timing. */
+export function sharedRollTiming(speed:TurnSpeed,attack:boolean,big:boolean){
+ if(speed==='skip')return {tumble:0,linger:0};
+ if(speed==='watch')return {tumble:ROLL_TUMBLE_MS,linger:attack?ROLL_LINGER_MS:2*ROLL_LINGER_MS};
+ return {tumble:240,linger:!attack?2200:big?1550:1000};
+}
 /** A very long sequence (a party down for several rounds) is trimmed to its last steps. */
 export const MAX_TURN_STEPS = 48;
 
