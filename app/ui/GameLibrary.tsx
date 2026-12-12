@@ -57,7 +57,7 @@ export default function GameLibrary({games,ready,busy,onOpen,onReplay,onUpdate,o
  const[filter,setFilter]=useState<Filter>('active'),[search,setSearch]=useState(''),[edit,setEdit]=useState<SavedAdventure|null>(null),[title,setTitle]=useState(''),[remove,setRemove]=useState<SavedAdventure|null>(null),[saving,setSaving]=useState(false),[notice,setNotice]=useState(''),[picked,setPicked]=useState('');
  const[narrow,setNarrow]=useState(false);
  const panelId=useId();
- useEffect(()=>{const media=window.matchMedia('(max-width:760px)');const sync=()=>setNarrow(media.matches);sync();media.addEventListener('change',sync);return()=>media.removeEventListener('change',sync)},[]);
+ useEffect(()=>{const media=window.matchMedia('(max-width:980px)');const sync=()=>setNarrow(media.matches);sync();media.addEventListener('change',sync);return()=>media.removeEventListener('change',sync)},[]);
  const filtered=useMemo(()=>games.filter(g=>(filter==='archived'?g.archived:!g.archived&&(filter==='finished'?finished(g):!finished(g)))&&`${g.title} ${g.heroName} ${g.taleTitle??''} ${g.roomCode||''}`.toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updatedAt-a.updatedAt),[games,filter,search]);
  const counts={active:games.filter(g=>!g.archived&&!finished(g)).length,finished:games.filter(g=>!g.archived&&finished(g)).length,archived:games.filter(g=>g.archived).length};
  const selected=filtered.find(g=>g.id===picked)??filtered[0];

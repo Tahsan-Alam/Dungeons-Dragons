@@ -24,6 +24,10 @@ html[data-color-mode][data-theme] dialog.modal.options-menu .modal-head h2{font-
 
 .options-menu .settings-content{padding:10px 34px 18px;scrollbar-color:#435263 transparent}
 .options-menu .settings-content:focus{outline:none}
+.options-menu .settings-content .mk-row{margin-inline:0;padding-inline:0}
+.options-menu .settings-content .mk-row:focus-within{box-shadow:none}
+.options-menu .settings-navigation{overflow:auto;scrollbar-width:thin}
+.options-menu .mk-row .mk-text{overflow-wrap:anywhere}
 .mk-group{margin:18px 0 0;font:600 12px Inter,system-ui,sans-serif!important;letter-spacing:.2em!important;text-transform:uppercase;color:#9CC9EA!important}
 .mk-group:first-child{margin-top:8px}
 .mk-aside{margin:18px 0 0;font:italic 400 16px/1.45 'EB Garamond',Georgia,serif;color:#a9a395}
@@ -58,21 +62,30 @@ html[data-color-mode][data-theme] dialog.modal.options-menu .modal-head h2{font-
 .options-foot{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 30px;border-top:1px solid #2f3946}
 .options-kept{margin-left:auto;font:500 12.5px Inter,system-ui,sans-serif;color:#75818e}
 
-@media (max-width:650px){
+@media (max-width:900px){
  html[data-color-mode][data-theme] dialog.modal.options-menu{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0}
  dialog.modal.options-menu::before,dialog.modal.options-menu::after{display:none}
  html[data-color-mode][data-theme] dialog.modal.options-menu .modal-head{padding:14px 16px 12px}
  html[data-color-mode][data-theme] dialog.modal.options-menu .modal-head h2{font-size:22px}
  .modal-esc{display:none}
  .options-menu .settings-shell{display:flex;flex-direction:column;height:calc(100dvh - 70px)}
- .options-menu .settings-navigation{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:0 4px;border-right:0;border-bottom:1px solid #2f3946;flex:none}
- .options-menu .settings-navigation>button{justify-content:center;min-height:48px;padding:3px;font-size:clamp(10px,2.8vw,12.5px);line-height:1.2;letter-spacing:.06em;text-align:center}
+ .options-menu .settings-navigation{overflow:visible;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:0 4px;border-right:0;border-bottom:1px solid #2f3946;flex:none}
+ .options-menu .settings-navigation>button{justify-content:center;min-height:48px;padding:4px;font:600 clamp(12px,3.25vw,14px)/1.2 var(--body);letter-spacing:0;text-transform:none;text-wrap:balance;text-align:center}
  .options-menu .settings-navigation>button[aria-selected=true]::before{left:50%;top:auto;bottom:-5px;margin:0 0 0 -4px;width:8px;height:8px}
  .options-menu .settings-navigation>button[aria-selected=true]::after{left:12px;right:12px;bottom:0}
  .options-menu .settings-content{padding:4px 16px 20px;flex:1}
  .options-foot{padding:10px 16px}
+ .mk-gems{gap:clamp(8px,2.5vw,12px)}
+ .mk-gem-name{min-width:0}
+ .options-menu .settings-navigation>button[aria-selected=true]::before{bottom:0;width:6px;height:6px}
 }
-@media (max-height:500px) and (min-width:651px){.options-menu .settings-shell{height:calc(100dvh - 120px)}.options-foot{padding:8px 30px}}
+@media (max-height:540px) and (max-width:900px){
+ html[data-color-mode][data-theme] dialog.modal.options-menu .modal-head{padding-block:6px}
+ .options-menu .settings-shell{height:calc(100dvh - 57px)}
+ .options-menu .settings-navigation>button{min-height:38px}
+ .options-foot{padding:6px 16px}
+}
+@media (max-height:500px) and (min-width:901px){.options-menu .settings-shell{height:calc(100dvh - 120px)}.options-foot{padding:8px 30px}}
 
 /* AI Features access, device settings and shared limits. */
 .ai-status{font:600 15.5px Cinzel,'EB Garamond',Georgia,serif;letter-spacing:.1em;text-transform:uppercase;color:#8d99a6;padding-right:36px}
@@ -83,4 +96,4 @@ html[data-color-mode][data-theme] dialog.modal.options-menu .modal-head h2{font-
 .options-menu .ai-unlock-form>label{font:500 21px 'EB Garamond',Georgia,serif;color:#F1E5CF}
 .options-menu .ai-unlock-fields input{background:#121820;border:1px solid #435263;border-radius:2px;color:#F1E5CF}
 .options-menu .ai-device-actions{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;margin-top:8px}
-@media (max-width:650px){.ai-limits{gap:12px;flex-wrap:wrap}.ai-status{padding-right:0}}
+@media (max-width:900px){.ai-limits{gap:12px;flex-wrap:wrap}.ai-status{padding-right:0}}

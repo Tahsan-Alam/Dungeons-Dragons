@@ -9,14 +9,16 @@
 .game-menu :is(.rp-back,.rp-word):hover{color:#fff}
 .rp-waiting{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font:italic 400 19px 'EB Garamond',Georgia,serif;color:#c9c3b8}
 
-.rp-theatre .replay-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:0;flex:1}
-.rp-theatre .replay-main{display:flex;flex-direction:column;min-height:0;min-width:0;padding:0 24px 14px 28px}
+.rp-theatre .replay-layout{display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) 300px;min-height:0;flex:1}
+.rp-theatre .replay-main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;min-height:0;min-width:0;padding:0 24px 14px 28px}
 .rp-theatre .replay-scene{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;height:auto;padding:2px 0 12px;flex:none}
 .rp-title{display:flex;flex-direction:column;gap:2px;min-width:0}
 .rp-eyebrow{font:600 11px Inter,system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;color:#e9b35a}
 .rp-theatre .replay-scene h1{margin:0;font:600 clamp(24px,2.6vw,32px)/1.1 Cinzel,'EB Garamond',Georgia,serif;letter-spacing:.03em;color:#F1E5CF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rp-place{font:italic 400 17px 'EB Garamond',Georgia,serif;color:#c9c3b8}
-.rp-theatre .replay-event{min-height:52px;display:flex;align-items:center;justify-content:center;margin:0;padding:10px 12px;text-align:center;font:italic 400 18px/1.45 'EB Garamond',Georgia,serif;color:#e8dcc4}
+.rp-place{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:italic 400 17px 'EB Garamond',Georgia,serif;color:#c9c3b8}
+.app-content .rp-theatre .replay-main>.board-container{height:100%;min-height:0;min-width:0}
+.rp-theatre .board-caption{display:none}
+.rp-theatre .replay-event{min-height:0;max-height:clamp(66px,12dvh,128px);overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin;margin:0;padding:9px 12px;text-align:center;font:italic 400 18px/1.45 'EB Garamond',Georgia,serif;color:#e8dcc4}
 
 /* The road: the timeline track, lit up to where the replay stands, with a waymark per chapter. */
 .rp-theatre .replay-controls{flex:none;padding:10px 4px 0;border-top:1px solid #2f3946}
@@ -57,7 +59,7 @@ html[data-color-mode][data-theme] body .replay-screen.rp-theatre input.rp-range:
 
 /* The party and the tale so far. */
 .rp-theatre .replay-sidebar{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:12px 20px 14px;border-left:1px solid #2f3946;background:#0f141bcc}
-.rp-theatre .rail-heading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:8px 0 10px}
+.rp-theatre .rail-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:10px;margin:8px 0 10px}
 .replay-screen.rp-theatre .rail-heading h2{white-space:nowrap;margin:0;font:600 13px Cinzel,'EB Garamond',Georgia,serif;letter-spacing:.18em;text-transform:uppercase;color:#F1E5CF}
 .replay-screen.rp-theatre .rail-heading>span{white-space:nowrap;font:600 11px Inter,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#e9b35a}
 .rp-theatre .replay-party{display:flex;flex-direction:column;gap:6px;max-height:42%;overflow:auto;flex-shrink:0;margin-bottom:12px}
@@ -76,16 +78,15 @@ html[data-color-mode][data-theme] body .replay-screen.rp-theatre input.rp-range:
 .rp-theatre .replay-log p{margin:0;padding:9px 0;border-bottom:1px dashed #2f3946;font:400 15px/1.4 'EB Garamond',Georgia,serif;color:#a9a395}
 .rp-theatre .replay-log .story{font:italic 400 17px/1.45 'EB Garamond',Georgia,serif;color:#e8dcc4}
 .rp-theatre .replay-legacy{margin-top:12px;font:italic 400 14px 'EB Garamond',Georgia,serif;color:#8d99a6}
-.replay-details-button,.replay-scrim,.rp-theatre .replay-sidebar:not(.open) .replay-close{display:none}
+.replay-scrim,.rp-theatre .replay-sidebar:not(.open) .replay-close{display:none}
 
-@media(max-width:850px){
+@media(max-width:960px),(max-height:540px){
  .rp-theatre .replay-layout{grid-template-columns:minmax(0,1fr)}
  .rp-theatre .replay-main{padding:0 14px 12px}
- .rp-theatre .replay-details-button{display:inline-flex;flex:none}
  .rp-theatre .replay-sidebar{display:none}
- .rp-theatre .replay-sidebar.open{display:flex;position:fixed;right:0;top:0;bottom:0;width:min(330px,88vw);z-index:45;background:#0f141b;box-shadow:-8px 0 35px #000a}
+ .app-content .rp-theatre .replay-sidebar.open{display:flex;position:fixed;right:0;top:0;bottom:0;width:min(330px,88vw);z-index:45;background:#0f141b;box-shadow:-8px 0 35px #000a}
  .replay-sidebar.open .replay-close{display:grid}
- .replay-scrim{display:block;position:fixed;inset:0;background:#05080cb0;z-index:44;border:0;cursor:default}
+ .app-content .rp-theatre .replay-scrim{display:block;position:fixed;inset:0;background:#05080cb0;z-index:44;border:0;cursor:default}
  .rp-corner{gap:8px}
  .game-menu .rp-word{justify-content:center;width:44px;height:44px;border:1px solid #435263;background:#121820b3}
  .rp-word span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -95,11 +96,63 @@ html[data-color-mode][data-theme] body .replay-screen.rp-theatre input.rp-range:
  .rp-theatre .replay-scene{flex-wrap:wrap;align-items:flex-end}
  .rp-theatre .replay-scene h1{font-size:22px}
  .rp-place{font-size:15px}
- .rp-theatre .replay-event{font-size:16px;min-height:60px}
+ html[data-color-mode][data-theme] .rp-theatre .replay-event{font-size:16px;line-height:1.32;max-height:76px;padding:6px 4px}
  .rp-theatre .replay-transport{gap:8px 10px;justify-content:space-between}
- .rp-theatre .transport-group{width:100%;justify-content:center}
+ .rp-theatre .transport-group{width:100%;justify-content:space-between;gap:2px}
+ .rp-theatre .replay-transport{padding-top:0;gap:4px}
+ .rp-theatre .replay-progress em{display:none}
+ .rp-theatre .rp-play{min-width:88px;margin:0 2px;padding-inline:10px}
  .game-menu .rp-btn{width:44px;height:44px}
  .rp-speed{margin-left:0}
- .rp-theatre .board-container{min-height:140px}
+ .rp-theatre .replay-main{padding:0 10px max(6px,env(safe-area-inset-bottom))}
+ .rp-theatre .replay-controls{padding:2px 0 0}
+ .rp-theatre .replay-scene{padding-bottom:6px}
+ .rp-theatre .rp-road{height:39px}
+ .rp-theatre .rp-speed .rp-label{display:none}
+}
+@media (max-width:960px),(max-height:540px){
+ html[data-color-mode][data-theme] .rp-theatre .board-tools{gap:3px;right:5px;bottom:5px;left:auto;max-width:calc(100% - 10px);padding:3px}
+ .rp-theatre .board-tools :is(i,span){display:none}
+ .rp-theatre .board-tools button.view-toggle{width:auto;min-width:48px;padding:0 6px}
+ .rp-theatre .board-tools button.camera-toggle{display:grid}
+ .rp-theatre .board-tools[data-expanded=false] button:not(.camera-toggle,.view-toggle),
+ .rp-theatre .board-tools[data-expanded=true] .view-toggle{display:none}
+ .rp-theatre .replay-transport{gap:6px;justify-content:space-between}
+ .rp-theatre .replay-progress em{display:none}
+ .rp-theatre .replay-sidebar{padding:8px 14px}
+}
+@media(max-width:365px){
+ .game-menu .rp-btn{width:38px}
+ html[data-color-mode][data-theme] .rp-theatre .board-tools button{min-width:38px}
+ .rp-theatre .rp-corner{gap:5px}
+}
+@media(max-height:540px) and (min-width:500px){
+ .rp-top{padding:3px 10px}
+ .rp-theatre .replay-main{
+  grid-template-columns:minmax(0,1fr) clamp(172px,30vw,300px);
+  grid-template-areas:"board title" "board prose" "controls controls";
+  grid-template-rows:auto minmax(0,1fr) auto;column-gap:12px;padding:0 10px 6px
+ }
+ .rp-theatre .board-container{grid-area:board}
+ .rp-theatre .replay-scene{grid-area:title;height:auto;align-self:start;padding-bottom:4px}
+ .rp-theatre .rp-eyebrow{letter-spacing:.025em}
+ .rp-theatre .replay-scene h1{font-size:18px;line-height:1.14;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+ html[data-color-mode][data-theme] .rp-theatre .replay-event{grid-area:prose;max-height:none;min-height:0;padding:4px 0 0;text-align:left;font-size:16px;line-height:1.3}
+ .rp-theatre .replay-controls{grid-area:controls;padding:0;border:0}
+ .rp-theatre .rp-road{height:38px}
+ .rp-theatre .replay-transport{flex-wrap:nowrap;padding:0}
+ .rp-theatre .transport-group{width:auto}
+ .rp-theatre .replay-progress{font-size:12px}
+ .rp-theatre .rp-label,.rp-theatre .mk-keys{display:none}
+ .rp-theatre .rp-speed{margin:0}
+ .rp-theatre .rp-speed .mk-pick{grid-template-columns:32px 40px 32px}
+ .rp-theatre .rp-speed .mk-arrow{height:34px}
+ .rp-theatre .rp-btn{width:36px}
+ .rp-theatre .rp-play{min-width:92px}
+}
+@media(max-height:360px) and (min-width:500px){
+ .rp-theatre .rp-place{display:none}
+ .rp-theatre .rp-eyebrow{font-size:11px}
+ .rp-theatre .replay-scene h1{font-size:17px}
 }
 @media(prefers-reduced-motion:reduce){html:not([data-motion="full"]) .replay-sidebar.open{animation:none}}
