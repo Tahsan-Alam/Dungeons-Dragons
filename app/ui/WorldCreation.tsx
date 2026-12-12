@@ -46,7 +46,8 @@ export default function WorldCreation({scope,name,personality,initialBrief,appro
  useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
  useEffect(()=>{if(access)adoptLegacyAIUnlock(access.unlocked);},[access]);
 
- const aiBlocked=savedAI&&!!access&&(!access.unlocked||!access.configured?.adventures);
+ const checkingAI=savedAI&&access===undefined;
+ const aiBlocked=savedAI&&(!access?.unlocked||!access.configured?.adventures);
  const voiceAvailable=savedAI&&!aiBlocked&&!!access?.audioAvailable;
  const shown=proposal??approved,paintArt=!!access?.worldArtAvailable;
  const preview=useWorldScene(shown??undefined,shown?.biome??'woodland','preview');
@@ -103,18 +104,18 @@ export default function WorldCreation({scope,name,personality,initialBrief,appro
   <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={1}/></div></header>
   <div className="world-columns">
    <section className="realm-panel world-conversation" aria-label="World prompt and conversation">
-    <div className="world-speaker"><img src={GAME_MASTER_ART} alt={GAME_MASTER_ART_DESCRIPTION}/><div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}<span>{GAME_MASTER_PERSONALITIES[personality].label} · {aiBlocked?'AI unavailable':savedAI?'AI storyteller':'Built-in storyteller'}</span></div></div>
+    <div className="world-speaker"><img src={GAME_MASTER_ART} alt={GAME_MASTER_ART_DESCRIPTION}/><div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}<span>{GAME_MASTER_PERSONALITIES[personality].label} · {checkingAI?'Checking AI…':aiBlocked?'AI unavailable':savedAI?'AI storyteller':'Built-in storyteller'}</span></div></div>
     <p className="world-reply" role="status">{creation.pending?`${speaker} is shaping your world…`:lastReply}</p>
     <form className="world-form" onSubmit={event=>{event.preventDefault();void send();}}>
      <label htmlFor="world-message">{shown?'What would you change?':'Describe the world you want to play in'}</label>
      <textarea ref={prompt} id="world-message" maxLength={WORLD_PROMPT_LIMIT} value={message} rows={5} onChange={e=>setMessage(e.target.value)}
       placeholder={shown?'Ask a question or describe a change to the draft.':'A coastal city named Veyra. Chapter 1 has a tower called the Bellhouse. Monsters: glass wolves. Event: a sudden storm.'}
       onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();void send();}}}/>
-     {aiBlocked?<p role="status">AI adventures are unavailable here. Use the built-in storyteller or check AI Features. Your message stays here.</p>
+     {checkingAI?null:aiBlocked?<p role="status">AI adventures are unavailable here. Use the built-in storyteller or check AI Features. Your message stays here.</p>
       :creation.error?<p role="alert">{creation.error}</p>:null}
      <div className="world-actions"><RealmButton type="submit" variant="primary" disabled={creation.pending||aiBlocked||artWork!=='idle'||!message.trim()}>{shown?'Send message':'Create world'}</RealmButton>
       {creation.pending?<button type="button" className="qs-link" onClick={creation.cancel}>Cancel</button>:null}
-      {savedAI&&!creation.pending&&(aiBlocked||creation.error)?<button type="button" className="qs-link" onClick={()=>{creation.setError('');setSavedAI(false);}}>Use built-in storyteller</button>:null}
+      {savedAI&&!checkingAI&&!creation.pending&&(aiBlocked||creation.error)?<button type="button" className="qs-link" onClick={()=>{creation.setError('');setSavedAI(false);}}>Use built-in storyteller</button>:null}
       {!creation.pending&&onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI Features</button>:null}
      </div>
     </form>

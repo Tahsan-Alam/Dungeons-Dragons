@@ -1,38 +1,55 @@
 'use client';
 import {useEffect,useId,useRef,useState} from 'react';
-import {AI_ACCESS_CHANGE,useAIPreference,type AIAccess} from './ai-preferences';
+import {AI_ACCESS_CHANGE,AI_ACCESS_UNCONFIRMED,readAIStatus,useAIPreference,type AIAccess} from './ai-preferences';
 import {MenuRow,OnOff} from './MenuKit';
 type AccessChange={action:'unlock'|'enable'|'disable'|'forget'}|{action:'feature';feature:'voice'|'paint'|'world';enabled:boolean};
 const dollars=(micro:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(micro/1_000_000);
 export default function AISettings({generatedEffects,onGeneratedEffects}:{generatedEffects:boolean;onGeneratedEffects:(enabled:boolean)=>void}){
  const [access,setAccess]=useState<AIAccess|null>(null),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [aiAdventures,setAIAdventures]=useAIPreference();
+ const [offline,setOffline]=useState(false),[retrying,setRetrying]=useState(false);
  const pending=useRef(false),checking=useRef<AbortController|null>(null),id=useId();
  useEffect(()=>{
   async function refresh(){
    if(pending.current)return;
    checking.current?.abort();const controller=new AbortController();checking.current=controller;
-   try{
-    const response=await fetch('/api/ai/access',{cache:'no-store',signal:controller.signal});
-    if(!response.ok)throw new Error();
-    const result=await response.json() as AIAccess;
-    if(!controller.signal.aborted){setAccess(result);setError('');}
-   }catch{if(!controller.signal.aborted)setError('Could not check AI access. Reopen settings to try again.');}
+   const result=await readAIStatus(controller.signal);
+   if(controller.signal.aborted)return;
+   setRetrying(false);setOffline(!result);setAccess(result);
+   if(result)setError('');
+   else window.dispatchEvent(new Event(AI_ACCESS_UNCONFIRMED));
   }
-  void refresh();window.addEventListener('focus',refresh);return()=>{checking.current?.abort();window.removeEventListener('focus',refresh);};
+  const events=[AI_ACCESS_CHANGE,'focus','online'];
+  void refresh();for(const event of events)window.addEventListener(event,refresh);
+  return()=>{checking.current?.abort();for(const event of events)window.removeEventListener(event,refresh);};
  },[]);
  async function change(input:AccessChange){
   if(pending.current)return;pending.current=true;checking.current?.abort();setBusy(true);setError('');
   try{
-   const response=await fetch('/api/ai/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input.action==='unlock'?{...input,password}:input)});
+   const response=await fetch('/api/ai/access',{method:'POST',signal:AbortSignal.timeout(12000),headers:{'Content-Type':'application/json'},body:JSON.stringify(input.action==='unlock'?{...input,password}:input)});
    const result=await response.json() as AIAccess&{error?:string};
    if(!response.ok)throw new Error(result.error||'Could not update AI settings. Try again.');
    setAccess(result);
    if(input.action!=='feature')setAIAdventures(result.unlocked);
    window.dispatchEvent(new Event(AI_ACCESS_CHANGE));
-  }catch(error){setError(error instanceof Error?error.message:'Could not update AI settings. Try again.');}
+  }catch(error){
+   if(error instanceof TypeError||error instanceof SyntaxError||(error instanceof DOMException&&error.name==='TimeoutError')){
+    setOffline(true);setAccess(null);setError('That change could not be confirmed. Check again before retrying.');
+    window.dispatchEvent(new Event(AI_ACCESS_UNCONFIRMED));
+   }else setError(error instanceof Error?error.message:'Could not update AI settings. Try again.');
+  }
   finally{setPassword('');pending.current=false;setBusy(false);}
  }
+ if(offline)return <div className="team-ai-settings">
+  <MenuRow name="Team AI" why={<span role="status">{error||'Could not check AI access. You can still play a built-in solo quest.'}</span>}>
+   <button type="button" className="mk-link ai-retry" disabled={retrying} onClick={()=>{
+    setRetrying(true);window.dispatchEvent(new Event(AI_ACCESS_CHANGE));
+   }}>{retrying?'Checking…':'Check again'}</button>
+  </MenuRow>
+  {aiAdventures?<MenuRow name="AI adventures" why="Turn off on this device to keep playing with the built-in storyteller.">
+   <OnOff label="AI adventures" on={aiAdventures} onChange={setAIAdventures}/>
+  </MenuRow>:null}
+ </div>;
  const configured=access?.configured;
  const on=!!(access?.enabled&&access.available);
  const status=!access?'Checking…':!access.available?'Unavailable':on?'On':access.remembered?'Off':'Locked';

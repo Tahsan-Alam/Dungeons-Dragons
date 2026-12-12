@@ -74,6 +74,46 @@ async function checkLayout(page, selector, parts, action) {
   }
 }
 
+async function recoverAI(page, origin) {
+  // A player who had opted in should keep their draft when the server goes away.
+  await page.addInitScript(()=>{
+    localStorage.setItem('painted-realms.ai-enabled.v1','true');
+    localStorage.setItem('painted-realms.ai-preference-revision','2');
+  });
+  let online = false;
+  const posts = [];
+  await page.route('**/api/**', route=>{
+    const request = route.request();
+    if (request.method()!=='GET') posts.push(new URL(request.url()).pathname);
+    if (online && request.method()==='GET' && request.url().endsWith('/api/ai/access')) {
+      return route.fulfill({json:{
+        available:true, enabled:true, unlocked:true, remembered:true,
+        configured:{adventures:true}, limits:{campaign:1,day:2,month:3},
+      }});
+    }
+    return route.fulfill({status:503,json:{error:'Simulated connection loss'}});
+  });
+  await page.goto(origin);
+  for (const name of [/New quest/i, /Create your own/i, /Continue to world/i]) await click(page,name);
+  const draft = 'Keep Mira as the lighthouse keeper.';
+  const field = page.locator('#world-message');
+  await field.fill(draft);
+  await page.getByRole('button',{name:/Use built-in storyteller/i}).waitFor();
+  assert.ok(await page.locator('.world-form button[type=submit]').isDisabled());
+  await field.press('Control+Enter');
+  await click(page,/^AI Features$/i);
+  const retry = page.getByRole('button',{name:/Check again/i});
+  await retry.waitFor();
+  online = true;
+  await retry.click();
+  await page.getByText('Shared limits',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.world-form button[type=submit]:enabled').waitFor();
+  assert.equal(await field.inputValue(),draft);
+  assert.deepEqual(posts,[]);
+  console.log('AI connection recovery kept the draft without posting it');
+}
+
 async function quickStart(page, origin) {
   await page.setViewportSize({width:320,height:568});
   await page.goto(origin);
@@ -200,6 +240,7 @@ try {
     });
     return page;
   }
+  await recoverAI(await player(), origin);
   await quickStart(await player(), origin);
   await solo(await player(), origin);
   await party(await player(), await player(), await player(), origin);

@@ -90,6 +90,7 @@ html[data-color-mode][data-theme] dialog.modal.options-menu .modal-head h2{font-
 /* AI Features access, device settings and shared limits. */
 .ai-status{font:600 15.5px Cinzel,'EB Garamond',Georgia,serif;letter-spacing:.1em;text-transform:uppercase;color:#8d99a6;padding-right:36px}
 .ai-status.on{color:#8FD18B}
+.options-menu .ai-retry{min-height:44px}
 .ai-limits{display:flex;gap:18px;font:500 13px Inter,system-ui,sans-serif;color:#a9b3be;white-space:nowrap}
 .ai-limits b{display:block;font:600 18px Cinzel,'EB Garamond',Georgia,serif;color:#F1E5CF}
 .options-menu .ai-unlock-form{padding:16px 0;border-bottom:1px solid #2a333f}
