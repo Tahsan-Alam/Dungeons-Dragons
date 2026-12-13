@@ -17,7 +17,7 @@ import {isGuise,nextRoll,pickGuise,INSPIRATIONS} from '../../game/creator-rolls'
 import HeroGenerator,{type HeroDraft} from './HeroGenerator';
 import QuickGuide from './QuickGuide';
 import QuestDraftTools from './QuestDraftTools';
-import GameMasterStep,{masterProfile,type MasterDraft} from './GameMasterStep';
+import GameMasterStep,{masterName,masterProfile,type MasterDraft} from './GameMasterStep';
 import HeroIdeas from './HeroIdeas';
 import {Icon} from './Art';
 import {GameMasterPortrait,gameMasterLabel} from './GameMasterArt';
@@ -122,7 +122,11 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
  const [summoning,setSummoning]=useState(false);
  const [showIdeas,setShowIdeas]=useState(false);
  const [savedAI]=useAIPreference();
- const access=useAIAvailability(!quick&&savedAI&&s.step===3);
+ // Keep an existing guide in the draft while browsing other tabs. Only an
+ // explicit replacement or reset may discard that guide.
+ const [resumeStep,setResumeStep]=useState<number|null>(null);
+ const master=resumeStep===null?s:blankMaster();
+ const access=useAIAvailability(!quick);
  const aiEnabled=!quick&&savedAI&&!useBuiltIn;
  const aiBlocked=aiEnabled&&(!access?.configured?.adventures||!access.unlocked);
  const storyteller=useRef<HTMLDivElement>(null);
@@ -130,22 +134,33 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
  const [creationScope]=useState(()=>crypto.randomUUID());
  const heading=useRef<HTMLHeadingElement>(null);
  const update=(patch:Partial<Saved>)=>setS(current=>({...current,...patch}));
+ function updateMaster(patch:Partial<MasterDraft>){
+  update(resumeStep===null?patch:{...blankMaster(),...patch});
+  setResumeStep(null);
+ }
  const setBench=(bench:Bench|null)=>update({bench});
 
  useEffect(()=>{
   let next=fresh();
   if(quick)next={...next,step:3,length:'short',...rollQuest(recent)};
   else try{next=restoreDraft(JSON.parse(localStorage.getItem(key)??localStorage.getItem('painted-realms-setup-v1-'+mode)??'null'),next);}catch{/* Setup works without storage. */}
+  // A new visit starts in the ether. Reloading the same history entry restores the editor in place.
+  const entering=!history.state?.editingQuest;
+  const savedStep=entering?next.step:history.state?.resumeStep;
+  const resume=!quick&&next.masterReady&&[0,1,2,3].includes(savedStep);
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  setS(next);setReady(true);
+  setResumeStep(resume?savedStep:null);
+  setS(resume&&entering?{...next,step:0,bench:null}:next);setReady(true);
  },[key,mode,quick,recent]);
  useEffect(()=>{
   if(!ready||quick)return;
+  if(!history.state?.editingQuest||history.state.resumeStep!==resumeStep)
+   history.replaceState({...history.state,editingQuest:true,resumeStep},'');
   let failed=false;
   try{localStorage.setItem(key,JSON.stringify(s));}catch{failed=true;}
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reflect storage errors only when a write fails or recovers
   setSaveFailed(failed);
- },[ready,quick,key,s]);
+ },[ready,quick,key,s,resumeStep]);
  useEffect(()=>{
   heading.current?.closest('.qs-scroll')?.scrollTo(0,0);
   heading.current?.focus({preventScroll:true});
@@ -168,8 +183,8 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
  const art={scene:sceneView.src,thumb:sceneView.painted?sceneView.src:curated.thumb};
  const length=s.length,plan=questPlan(story,length);
  const nameValid=!s.gameMasterName.trim()||!!normalizeGameMasterName(s.gameMasterName);
- const narrator=masterProfile(s);
- const done=[s.masterReady&&nameValid,!!s.world&&!s.worldDraft.proposal,s.heroChosen&&heroReady];
+ const narrator=masterProfile(master);
+ const done=[master.masterReady&&nameValid,!!s.world&&!s.worldDraft.proposal,s.heroChosen&&heroReady];
  const complete=quick||done.every(Boolean);
  function visit(step:number){
   setSheet(false);update({bench:null,step});
@@ -177,12 +192,13 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
  function go(step:number){if(step!==3||complete)visit(step);}
  function reset(all:boolean){
   setSheet(false);setShowIdeas(false);
+  if(all||s.step===0)setResumeStep(null);
   if(all)setS(fresh());
   else update([blankMaster,blankWorld,blankHero,blankOptions][s.step]());
   // Drop child editor state (including errors and in-flight work) along with the cleared fields.
   setRevision(value=>value+1);
  }
- const draftControls={step:s.step,disabled:busy||!ready||summoning,saveFailed,onReset:reset};
+ const draftControls={access,enabled:savedAI&&!(s.step===3&&useBuiltIn),onAISettings,step:s.step,disabled:busy||!ready||summoning,saveFailed,onReset:reset};
  const navigation={current:s.step,done,onGo:go,busy:busy||summoning};
  const next=[1,2].map(offset=>(s.step+offset)%3).find(index=>!done[index])??3;
  const nextLabel=next===3?'Review quest':'Continue to '+(next===0?'Game Master':QUEST_STEPS[next].toLowerCase());
@@ -196,15 +212,15 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
   if(busy||!complete||!s.world||!heroReady)return;
   if(aiBlocked){storyteller.current?.focus({preventScroll:true});storyteller.current?.scrollIntoView({block:'center'});return;}
   const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,difficulty:s.difficulty,seed:s.seed.trim()||fresh().seed,duration:length,companions:s.companions,aiEnabled,...(quick?{builtInOnly:true}:{}),
-   narrator:narratorTone(narrator),biome:story.biome,narratorPrompt:GAME_MASTER_PERSONALITIES[s.personality].direction,
+   narrator:narratorTone(narrator),biome:story.biome,narratorPrompt:[GAME_MASTER_PERSONALITIES[s.personality].direction,s.masterPrompt.trim()].filter(Boolean).join(' ').slice(0,400),
    creation:{narrator,story:plan.story,hero:hero.profile}};
   playSound('ui-confirm');
   void onStart(hero.profile.name,hero.profile.heroClass,options,'',hero.id==='own'||hero.id==='story'?undefined:hero.id);
  }
 
- if(ready&&s.step===1)return <WorldCreation key={revision} controls={draftControls} scope={creationScope} profile={narrator} personality={s.personality} navigation={navigation} nextLabel={nextLabel}
+ if(ready&&s.step===1)return <WorldCreation key={revision} controls={draftControls} scope={creationScope} profile={narrator} personality={master.personality} navigation={navigation} nextLabel={nextLabel}
   draft={s.worldDraft} update={patch=>setS(current=>({...current,worldDraft:{...current.worldDraft,...patch}}))} initialBrief={s.brief} approved={s.world}
-  onApprove={(world,brief)=>update({world,brief,ideas:null})} onBack={onBack} onContinue={confirmStep} onAISettings={onAISettings}/>;
+  onApprove={(world,brief)=>update({world,brief,ideas:null})} onBack={onBack} onContinue={confirmStep}/>;
 
  const title=bench?(editingStory?'Edit story hero':'Make your hero'):['Shape your Game Master','Create your world',sheet?hero.name:'Who will you be?','Ready to set out?'][s.step];
  const openBench=()=>{setSheet(false);setBench({kind:'own'})};
@@ -225,29 +241,32 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
   </div>
  </div>:<div className="qs-storyteller" ref={storyteller} tabIndex={-1}>
   <div role="status">
-   <strong>{!aiEnabled?'Built-in storyteller':aiBlocked?'AI connection unconfirmed':'AI adventures on'}</strong>
-   <span className="qs-note">{!aiEnabled?mode==='solo'?'Saves on this device. No AI needed to play.':'Shared party room. No AI needed to play.':
-    aiBlocked?'Check AI Features or play with the built-in storyteller. Your world and hero stay the same.':
+   <strong>{!aiEnabled?'Built-in storyteller':aiBlocked?'AI connection unconfirmed':'Live storyteller'}</strong>
+   <span className="qs-note">{!aiEnabled?mode==='solo'?'Saves on this device.':'Shared party room.':
+    aiBlocked?'Check the connection or switch to built-in. Your world and hero stay the same.':
     'Uses a server room and the shared AI budget for narration and advice.'}</span>
   </div>
   <div className="qs-story-actions">
-   {savedAI?<button type="button" className="qs-link" onClick={()=>update({useBuiltIn:!useBuiltIn})}>{useBuiltIn?'Use AI for this quest':'Use built-in for this quest'}</button>:null}
-   {onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI Features</button>:null}
+   {savedAI?<button type="button" className="qs-link" onClick={()=>update({useBuiltIn:!useBuiltIn})}>{useBuiltIn?'Use live storyteller':'Use built-in storyteller'}</button>:null}
   </div>
  </div>;
  const forward=bench?<RealmButton variant="primary" minWidth={190} disabled={!heroDone} onClick={saveHero}>{heroDone?(editingStory?'Save story hero':'Done'):wait}<Arrow/></RealmButton>
   :s.step===0?<RealmButton variant="primary" minWidth={190} disabled={!ready||!done[0]||summoning} onClick={confirmStep}>{nextLabel}<Arrow/></RealmButton>
   :s.step===2?<RealmButton variant="primary" minWidth={220} disabled={!heroReady} onClick={confirmStep}>{heroReady?<>Play as {hero.short}</>:wait}<Arrow/></RealmButton>
-  :<RealmButton variant="primary" minWidth={240} disabled={busy||!complete||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':aiBlocked?'Review storyteller':<>{mode==='online'?'Gather the Party':'Begin Adventure'}{aiEnabled?' · AI':''}</>}<Arrow/></RealmButton>;
+  :<RealmButton variant="primary" minWidth={240} disabled={busy||!complete||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':aiBlocked?'Review storyteller':<>{mode==='online'?'Gather the Party':'Begin Adventure'}</>}<Arrow/></RealmButton>;
 
  return <main key={revision} className="realm qs" aria-labelledby="qs-title">
   <div className="qs-scroll">
    <header className="qs-top"><h1 id="qs-title" ref={heading} tabIndex={-1}>{title}</h1>{quick?<RealmTools/>:<QuestDraftTools {...draftControls}/>}{quick||bench?null:<QuestSteps {...navigation}/>}</header>
    {!ready?null:bench?<OwnHeroBench hero={hero} own={draft} setOwn={next=>editingStory?setBench({kind:'story',draft:next}):update({ownHero:next})}
     replaces={editingStory&&s.storyHero?s.storyHero.name:undefined}/>
-    :s.step===0?<GameMasterStep summoning={summoning} setSummoning={setSummoning} draft={s} update={update} scope={creationScope} onAISettings={onAISettings}/>
+    :s.step===0?<GameMasterStep summoning={summoning} setSummoning={setSummoning} draft={master} update={updateMaster} scope={creationScope} access={access}
+     resume={resumeStep===null?undefined:{name:masterName(s),run:()=>{
+      setResumeStep(null);
+      if(resumeStep!==3||done[1]&&done[2])visit(resumeStep);
+     }}}/>
     :s.step===2?<HeroStep hero={hero} role={role} setRole={role=>update({role})} pick={id=>update({hero:id,heroChosen:true})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
-     generator={<HeroGenerator scope={creationScope} onAISettings={onAISettings} story={s.world} narrator={narrator} draft={s} update={update} previous={s.storyHero}
+     generator={<HeroGenerator scope={creationScope} access={access} story={s.world} narrator={narrator} draft={s} update={update} previous={s.storyHero}
       onHero={(storyHero,heroRoll)=>{update({hero:'story',heroChosen:true,storyHero,heroRoll});heading.current?.closest('.qs-scroll')?.scrollTo(0,0);}}/>}
      own={{saved:handmade?ownHeroPreset(s.ownHero,handmade,handmadeArt):null,open:openBench,story:savedIdea,
       editStory:()=>{if(s.storyHero)editIdea(s.storyHero)},ideas:s.world?()=>setShowIdeas(true):undefined}}/>

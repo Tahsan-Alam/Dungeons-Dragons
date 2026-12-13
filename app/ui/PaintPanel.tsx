@@ -67,6 +67,6 @@ export function ModeSwitch({mode,setMode,canPaint,drawHint}:{mode:'draw'|'paint'
  if(!canPaint&&mode!=='paint')return null;
  return <div className="qs-mode" role="radiogroup" aria-label="How to make them">
   <button type="button" role="radio" aria-checked={mode==='draw'} className="realm-choice qs-mode-pick" onClick={()=>setMode('draw')}><strong>Draw them</strong><span>{drawHint}</span></button>
-  <button type="button" role="radio" aria-checked={mode==='paint'} className="realm-choice qs-mode-pick" onClick={()=>setMode('paint')}><strong>Paint them with AI</strong><span>Describe them in your own words</span></button>
+  <button type="button" role="radio" aria-checked={mode==='paint'} className="realm-choice qs-mode-pick" onClick={()=>setMode('paint')}><strong>Paint a portrait</strong><span>Describe them in your own words</span></button>
  </div>;
 }

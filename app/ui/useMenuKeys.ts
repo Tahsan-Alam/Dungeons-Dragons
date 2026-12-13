@@ -1,4 +1,4 @@
-﻿import {useEffect,useEffectEvent,useRef} from 'react';
+﻿import {useLayoutEffect,useEffectEvent,useRef} from 'react';
 
 /** A menu is playable as soon as it opens, even before the first Tab or click. */
 export function useMenuKeys(handle:(event:KeyboardEvent,menu:HTMLElement,target:HTMLElement)=>void){
@@ -11,7 +11,7 @@ export function useMenuKeys(handle:(event:KeyboardEvent,menu:HTMLElement,target:
   if(target.isContentEditable||target.closest('input,textarea,select,[role=slider]'))return;
   handle(event,menu,target);
  });
- useEffect(()=>{
+ useLayoutEffect(()=>{
   const listener=(event:KeyboardEvent)=>onKey(event);
   window.addEventListener('keydown',listener);
   return()=>window.removeEventListener('keydown',listener);

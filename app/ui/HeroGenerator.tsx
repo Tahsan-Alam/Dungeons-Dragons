@@ -7,7 +7,7 @@ import {useCreation} from './useCreation';
 import {CreatorActions,type GeneratorProps} from './CreatorActions';
 
 export type HeroDraft={heroPrompt:string;heroRoll?:number};
-export default function HeroGenerator({scope,onAISettings,story,narrator,draft,update,onHero,previous}:GeneratorProps&{
+export default function HeroGenerator({scope,access,story,narrator,draft,update,onHero,previous}:GeneratorProps&{
  story:StoryBlueprint|null;narrator:NarratorProfile;draft:HeroDraft;update:(patch:Partial<HeroDraft>)=>void;
  onHero:(hero:OwnHeroInput,roll:number)=>void;previous?:OwnHeroInput;
 }){
@@ -26,6 +26,6 @@ export default function HeroGenerator({scope,onAISettings,story,narrator,draft,u
   <label htmlFor="hero-brief">Describe a hero <small>(optional)</small></label>
   <input id="hero-brief" value={draft.heroPrompt} maxLength={240} placeholder="A runaway mage named Rook…" disabled={creation.pending}
    onChange={e=>update({heroPrompt:e.target.value})}/>
-  <CreatorActions creation={creation} label="Generate hero" onGenerate={generate} onAISettings={onAISettings}/>
+  <CreatorActions creation={creation} label="Generate hero" onGenerate={generate} access={access}/>
  </div>;
 }

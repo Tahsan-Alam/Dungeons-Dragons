@@ -105,3 +105,38 @@ html:root[data-color-mode][data-theme] body .realm .gm-setup-options button[aria
  .gm-medallion{width:min(100% - 120px,36dvh)}
  .gm-setup-panel.realm-panel{gap:10px;padding:12px}
 }
+.gm-setup-panel.realm-panel{padding:clamp(18px,2.5vw,36px);gap:clamp(14px,2.3dvh,23px)}
+.gm-pick-actions,.gm-save{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}
+html:root[data-color-mode][data-theme] body .realm .gm-pick-actions button.qs-link{display:inline-flex;align-items:center;gap:8px}
+.gm-pick-actions{justify-content:space-between;border-bottom:1px solid #475568;padding-bottom:9px}
+.gm-pick-actions .qs-link,.gm-save .qs-link,.gm-setup-panel .gm-resume{min-height:36px}
+.gm-save{color:#acdbca;font:500 14px var(--body)}
+.gm-save:empty{display:none}
+.gm-setup-panel .gm-setup-options{grid-template-columns:repeat(5,auto)}
+.gm-setup-stage figcaption strong{overflow-wrap:anywhere}
+.gm-setup-panel .gm-resume{justify-self:start;color:#ffdba0}
+html:root[data-color-mode][data-theme] body .realm button.realm-tool.draft-status{
+ display:inline-flex;align-items:center;justify-content:center;width:auto;gap:7px;padding-inline:12px;color:#dfebf6;font:600 13px var(--body);white-space:nowrap
+}
+.draft-status i{display:block;border-radius:50%;width:8px;height:8px;background:#acbed1}
+.draft-status[data-status="AI ready"] i{background:#92ddb8;box-shadow:0 0 7px #98f0c377}
+.draft-status[data-status="AI unavailable"] i{background:#efba75}
+@media(max-width:1080px){
+ .gm-setup-panel .gm-setup-options{grid-template-columns:repeat(6,1fr)}
+ .gm-setup-options button{grid-column:span 2}
+ .gm-setup-options button:nth-last-child(-n+2){grid-column:span 3}
+}
+@media(max-width:610px){
+ .qs .qs-top:has(.draft-status)>h1{width:100%}
+ .qs .draft-tools{justify-content:flex-end;width:100%;align-items:center;flex-wrap:wrap}
+ html:root[data-color-mode][data-theme] body .realm button.realm-tool.draft-status{margin-right:auto;font-size:12px;padding-inline:6px}
+ .gm-pick-actions{gap:5px 14px}
+ .gm-pick-actions .qs-link{font-size:13px}
+ .gm-pick-actions{gap:4px}
+ .gm-pick-actions .qs-link svg{display:none}
+}
+@media(max-width:440px){
+ .gm-setup-panel .gm-setup-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .gm-setup-options button:nth-child(n){grid-column:auto}
+ .gm-setup-options button:first-child{grid-column:1/-1}
+}

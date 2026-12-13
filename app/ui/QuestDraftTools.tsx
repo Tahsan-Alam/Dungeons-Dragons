@@ -2,6 +2,7 @@
 import {useState} from 'react';
 import {RotateCcw} from 'lucide-react';
 import {RealmTools,QUEST_STEPS} from './RealmKit';
+import type {AIAccess} from './ai-preferences';
 import Modal from './Modal';
 
 const DETAILS=[
@@ -11,14 +12,17 @@ const DETAILS=[
  'Restore the quest settings and roll a fresh map seed.'
 ];
 
-export type DraftControls={step:number;disabled:boolean;onReset:(all:boolean)=>void;saveFailed:boolean};
+export type DraftControls={access:AIAccess|null|undefined;enabled:boolean;onAISettings?:()=>void;step:number;disabled:boolean;onReset:(all:boolean)=>void;saveFailed:boolean};
 
-export default function QuestDraftTools({step,disabled,onReset,saveFailed}:DraftControls){
+export default function QuestDraftTools({step,disabled,onReset,saveFailed,access,enabled,onAISettings}:DraftControls){
+ const status=!enabled?'Built-in':access===undefined?'Checking…':access?.unlocked&&access.configured?.adventures?'AI ready':'AI unavailable';
+ const note=!enabled?'Built-in storyteller · open settings':status==='AI ready'?'Generation uses the shared allowance · open settings':status==='Checking…'?'Checking storyteller access':'Check storyteller settings or switch to built-in';
  const [open,setOpen]=useState(false);
  const [all,setAll]=useState(false);
  const tab=QUEST_STEPS[step];
  return <>
   <div className="draft-tools">
+   {onAISettings?<button type="button" className="realm-tool draft-status" data-status={status} data-tooltip={note} aria-label={`Storyteller settings · ${status}`} aria-haspopup="dialog" onClick={onAISettings}><i/>{status}</button>:null}
    <button className="realm-tool draft-reset" type="button" aria-haspopup="dialog" aria-label="Reset draft" data-tooltip="Reset this tab or start over"
     disabled={disabled} onClick={()=>{setAll(false);setOpen(true);}}><RotateCcw size={16} aria-hidden="true"/>Reset</button>
    <RealmTools/>

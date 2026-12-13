@@ -1,6 +1,6 @@
 'use client';
 import {PresenceMark} from './Presence';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useMenuKeys} from './useMenuKeys';
 import {SlidersHorizontal,ChevronRight} from 'lucide-react';
 import type {SavedAdventure,SavedHero} from '../../game/library';
@@ -41,7 +41,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
   document.addEventListener('pointerdown',outside);
   return()=>{window.clearTimeout(hoverTimer.current);document.removeEventListener('pointerdown',outside)};
  },[]);
- useEffect(()=>{
+ useLayoutEffect(()=>{
   if(!menu.focus)return;
   const selector=menu.view==='main'?`[data-opens="${menu.focus}"]`:'.title-branch button:not(:disabled)';
   nav.current?.querySelector<HTMLButtonElement>(selector)?.focus();
@@ -101,7 +101,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
   event.preventDefault();
   group[index]?.focus();
  });
- return <main className="title-screen" ref={root}>
+ return <main className="title-screen" ref={root} aria-busy={disabled}>
   <div className="title-art" aria-hidden="true"><img src="/art/title/painted-realms-title.webp" alt="" width={1678} height={937} decoding="async" draggable={false}/></div>
   <div className="title-audio" role="group" aria-label="Quick sound controls" data-ui-sound="off">
    <button type="button" data-quiet-start={muted?undefined:''} aria-label={muted?'Unmute game sounds':'Mute game sounds'} data-tooltip={muted?'Restore your sound mix':'Mute music, effects and menu sounds'} onClick={onMute}><Icon name={muted?'mute':'sound'} size={20}/>{muted?'Unmute':'Mute'}</button>
