@@ -1,0 +1,50 @@
+/* Quick start Game Master row and its optional guide chooser. Everything is scoped under .quick-guide. */
+.quick-guide{min-width:0;container-type:inline-size;padding:12px 14px}
+.quick-guide-row{display:flex;align-items:center;gap:12px;min-width:0}
+.quick-guide-face{flex:none;width:52px;height:52px;border-radius:50%;object-fit:cover;object-position:center 27%;background:#0b111b;box-shadow:0 0 0 1px #e9c288,0 0 0 3px #111923,0 0 0 4px #90744d}
+.quick-guide-text{flex:1 1 auto;min-width:0;margin:0;font:400 16px/1.35 var(--realm-prose,Georgia,serif);color:var(--realm-ink)}
+.quick-guide-text .realm-eyebrow{display:block;margin-bottom:3px}
+.quick-guide-text strong{display:block;margin-bottom:2px;font:600 17px/1.3 var(--realm-serif,Georgia,serif);color:#efd097}
+.quick-guide-text strong em{font:italic 400 15px var(--realm-prose,Georgia,serif);color:var(--realm-muted,#a9b3be)}
+.quick-guide-text q{display:block;font-style:italic;color:var(--realm-dim,#c9c3b8);overflow-wrap:anywhere}
+
+/* The app styles every button heavily, so overrides use its selector prefix. */
+html:root[data-color-mode][data-theme] body .realm .quick-guide button{box-shadow:none;transform:none;font-family:var(--body);cursor:pointer}
+html:root[data-color-mode][data-theme] body .realm .quick-guide .quick-guide-toggle{flex:none;align-self:center;min-height:36px;padding:6px 12px;border:1px solid #6a5a3e;border-radius:2px;background:#1d1912;color:#ecd6a6;font-weight:600;font-size:13.5px;letter-spacing:.02em}
+html:root[data-color-mode][data-theme] body .realm .quick-guide .quick-guide-toggle:hover:not(:disabled){background:#382b19;border-color:#e4bf7c;color:#fff0c8}
+html:root[data-color-mode][data-theme] body .realm .quick-guide .quick-guide-toggle[aria-expanded=true]{background:linear-gradient(135deg,#59401e,#382b19);border-color:#e4bf7c;color:#ffe5ae}
+html:root[data-color-mode][data-theme] body .realm .quick-guide .quick-guide-toggle:disabled{opacity:.5;cursor:not-allowed}
+
+.quick-guide-panel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid #3a4655}
+.quick-guide-mood{display:flex;flex-direction:column;min-width:0;margin:0;padding:0;border:0}
+.quick-guide-mood legend{padding:0 0 6px;font:600 13px/1.3 var(--realm-serif,Georgia,serif);letter-spacing:.06em;color:var(--realm-ink)}
+.quick-guide-mood legend small{display:block;margin-top:2px;font:400 12px/1.35 var(--body);letter-spacing:0;color:var(--realm-muted,#a9b3be)}
+.quick-guide-options{display:grid;margin-top:auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+html:root[data-color-mode][data-theme] body .realm .quick-guide .quick-guide-option{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;min-height:44px;padding:6px 4px;border:1px solid #3f4d5d;border-radius:2px;background:#17222f;color:var(--realm-ink);font-size:13px;font-weight:600}
+html:root[data-color-mode][data-theme] body .realm .quick-guide .quick-guide-option:hover{border-color:#d3bb8e;background:#223041}
+html:root[data-color-mode][data-theme] body .realm .quick-guide .quick-guide-option[aria-pressed=true]{background:linear-gradient(135deg,#59401e,#382b19);border-color:#e4bf7c;color:#ffe5ae;box-shadow:inset 0 0 0 2px #483a23}
+.quick-guide-option img{display:block;width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:center 27%;background:#0b111b;box-shadow:0 0 0 1px #90744d}
+.quick-guide-option[aria-pressed=true] img{box-shadow:0 0 0 2px #e9c288}
+.quick-guide-option span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+@container(max-width:670px){
+ .quick-guide-panel{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(max-width:445px){
+ .quick-guide-row{flex-wrap:wrap;gap:10px}
+ .quick-guide-face{width:44px;height:44px}
+ .quick-guide-text{flex-basis:calc(100% - 54px);font-size:15px}
+ .quick-guide-text strong{font-size:16px}
+ html:root[data-color-mode][data-theme] body .realm .quick-guide .quick-guide-toggle{width:100%;min-height:44px}
+ .quick-guide-panel{grid-template-columns:minmax(0,1fr);gap:8px}
+ .quick-guide-mood legend small{font-size:12px}
+ .quick-guide-options{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .quick-guide-option img{width:36px;height:36px}
+}
+@container(max-width:300px){
+ html:root[data-color-mode][data-theme] body .realm .quick-guide .quick-guide-option{padding-inline:1px;font-size:12px}
+ .quick-guide-options{gap:4px}
+}
+@media(pointer:coarse){
+ html:root[data-color-mode][data-theme] body .realm .quick-guide .quick-guide-toggle{min-height:44px}
+}

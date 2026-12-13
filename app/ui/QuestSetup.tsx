@@ -7,7 +7,7 @@ import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME,TALES,type HeroPreset,type Role} f
 import {settingLine} from '../../game/lore';
 import {questPlan} from '../../game/quest-plan';
 import {narratorTone,parseStory,WORLD_PROMPT_LIMIT,type HeroProfile,type StoryBlueprint} from '../../game/creation';
-import {DEFAULT_GAME_MASTER_PERSONALITY,isGameMasterPersonality,GAME_MASTER_PERSONALITIES,gameMasterProfile,normalizeGameMasterName} from '../../game/game-master';
+import {DEFAULT_GAME_MASTER_PERSONALITY,isGameMasterPersonality,GAME_MASTER_PERSONALITIES,normalizeGameMasterName} from '../../game/game-master';
 import {useAIAvailability,useAIPreference} from './ai-preferences';
 import {RealmButton,RealmTools,QuestSteps,QUEST_STEPS,Portrait,Diamond,CheckBadge} from './RealmKit';
 import WorldCreation,{restoreWorldDraft,type WorldDraft} from './WorldCreation';
@@ -15,6 +15,7 @@ import {curatedSceneOf,useWorldScene} from './world-art-view';
 import {CURATED_SCENES} from '../../game/world-art';
 import {isGuise,nextRoll,pickGuise,INSPIRATIONS} from '../../game/creator-rolls';
 import HeroGenerator,{type HeroDraft} from './HeroGenerator';
+import QuickGuide from './QuickGuide';
 import GameMasterStep,{masterProfile,type MasterDraft} from './GameMasterStep';
 import HeroIdeas from './HeroIdeas';
 import {Icon} from './Art';
@@ -41,7 +42,7 @@ const DIFFICULTY_CHOICES=[['story','Story','Your party acts first. Fallen allies
 function companionCount(n:number){return n===0?'No companions':n===1?'1 companion':`${n} companions`;}
 const Arrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M2 1l6 6-6 6"/></svg>;
 const BackArrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M7 1L1 7l6 6"/></svg>;
-const fresh=():Saved=>({v:2,step:0,masterReady:false,masterPaintings:[],masterPrompt:'',guise:pickGuise('steady',nextRoll()),worldDraft:{message:''},heroChosen:false,heroPrompt:'',gameMasterName:'',personality:DEFAULT_GAME_MASTER_PERSONALITY,world:null,brief:'',hero:'corin',ownHero:OWN_HERO_DEFAULT,length:'standard',rules:'simple',difficulty:'adventurer',seed:'quest-'+crypto.randomUUID().slice(0,8),companions:DEFAULT_OPTIONS.companions});
+const fresh=():Saved=>({v:2,step:0,masterReady:false,masterPaintings:[],masterPrompt:'',guise:'wizard',worldDraft:{message:''},heroChosen:false,heroPrompt:'',gameMasterName:'',personality:DEFAULT_GAME_MASTER_PERSONALITY,world:null,brief:'',hero:'corin',ownHero:OWN_HERO_DEFAULT,length:'standard',rules:'simple',difficulty:'adventurer',seed:'quest-'+crypto.randomUUID().slice(0,8),companions:DEFAULT_OPTIONS.companions});
 
 function restoreDraft(raw: unknown, defaults: Saved): Saved {
  if(!raw||typeof raw!=='object')return defaults;
@@ -82,15 +83,12 @@ function restoreDraft(raw: unknown, defaults: Saved): Saved {
 /** Roll only from authored content. A reroll always changes both the story and hero. */
 function rollQuest(recent:SavedAdventure[],previous?:Saved){
  const pick=<T,>(choices:readonly T[])=>choices[Math.floor(Math.random()*choices.length)];
+ const personality=pick(Object.keys(GAME_MASTER_PERSONALITIES).filter(isGameMasterPersonality).filter(p=>p!==previous?.personality));
  const exclude=[previous?.world?.title,...recent.map(g=>g.taleTitle)].filter(Boolean).slice(0,TALES.length-1);
  return {world:pick(TALES.filter(t=>!exclude.includes(t.title))).story,
   hero:pick(HEROES.filter(h=>h.id!==previous?.hero&&!recent.some(g=>g.heroName===h.profile.name))).id,
-  personality:pick(Object.keys(GAME_MASTER_PERSONALITIES).filter(isGameMasterPersonality).filter(p=>p!==previous?.personality)),
+  personality,guise:pickGuise(personality,nextRoll()),masterReady:true,
   seed:'quest-'+crypto.randomUUID().slice(0,8)};
-}
-
-function narratorFor(s:Saved,quick:boolean){
- return quick?gameMasterProfile(s.personality):masterProfile(s);
 }
 
 export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false,onAISettings}:Props){
@@ -99,7 +97,7 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
  const [recent]=useState(()=>library.filter(g=>g.kind==='solo'&&g.taleTitle).sort((a,b)=>b.createdAt-a.createdAt).slice(0,2));
  const [s,setS]=useState<Saved>(fresh),[ready,setReady]=useState(false);
  const [role,setRole]=useState<'All'|Role>('All'),[sheet,setSheet]=useState(false),[advanced,setAdvanced]=useState(false);
- const [painting,setPainting]=useState(false);
+ const [summoning,setSummoning]=useState(false);
  const visited=useRef<number[]>([]);
  const [bench,setBench]=useState<Bench|null>(null);
  const [showIdeas,setShowIdeas]=useState(false),[ideas,setIdeas]=useState<HeroProfile[]|null>(null);
@@ -144,7 +142,7 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
  const art={scene:sceneView.src,thumb:sceneView.painted?sceneView.src:curated.thumb};
  const length=s.length,plan=questPlan(story,length);
  const nameValid=!s.gameMasterName.trim()||!!normalizeGameMasterName(s.gameMasterName);
- const narrator=narratorFor(s,quick);
+ const narrator=masterProfile(s);
  const done=[s.masterReady&&nameValid,!!s.world&&!s.worldDraft.proposal,s.heroChosen&&heroReady];
  const complete=quick||done.every(Boolean);
  function visit(step:number){
@@ -158,11 +156,11 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
   if(step===undefined){if(s.step===0||quick)onBack();else update({step:0});}
   else update({step});
  }
- const navigation={current:s.step,done,onGo:go,busy:busy||painting};
+ const navigation={current:s.step,done,onGo:go,busy:busy||summoning};
  const next=[1,2].map(offset=>(s.step+offset)%3).find(index=>!done[index])??3;
  const nextLabel=next===3?'Review quest':'Continue to '+(next===0?'Game Master':QUEST_STEPS[next].toLowerCase());
  function confirmStep(){
-  if(s.step===0)update({masterReady:true});
+  if(s.step===0&&!done[0])return;
   if(s.step===2)update({heroChosen:true});
   visit(next);
  }
@@ -196,7 +194,7 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
    <span className="qs-note">{hero.short} in {story.title}. Built-in story and artwork. Saves on this device.</span></div>
   <div className="qs-story-actions">
    <button type="button" className="qs-link" disabled={busy} onClick={()=>update(rollQuest(recent,s))}><Icon name="dice" size={17}/> Roll again</button>
-   <button type="button" className="qs-link" disabled={busy} onClick={()=>update({hero:'corin',world:TALES[0].story,personality:DEFAULT_GAME_MASTER_PERSONALITY,seed:fresh().seed})}>Use starter quest</button>
+   <button type="button" className="qs-link" disabled={busy} onClick={()=>update({hero:'corin',world:TALES[0].story,personality:DEFAULT_GAME_MASTER_PERSONALITY,guise:'wizard',seed:fresh().seed})}>Use starter quest</button>
   </div>
  </div>:<div className="qs-storyteller" ref={storyteller} tabIndex={-1}>
   <div role="status">
@@ -211,7 +209,7 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
   </div>
  </div>;
  const forward=bench?<RealmButton variant="primary" minWidth={190} disabled={!heroDone} onClick={saveHero}>{heroDone?(editingStory?'Save story hero':'Done'):wait}<Arrow/></RealmButton>
-  :s.step===0?<RealmButton variant="primary" minWidth={190} disabled={!ready||!nameValid||painting} onClick={confirmStep}>{nextLabel}<Arrow/></RealmButton>
+  :s.step===0?<RealmButton variant="primary" minWidth={190} disabled={!ready||!done[0]||summoning} onClick={confirmStep}>{nextLabel}<Arrow/></RealmButton>
   :s.step===2?<RealmButton variant="primary" minWidth={220} disabled={!heroReady} onClick={confirmStep}>{heroReady?<>Play as {hero.short}</>:wait}<Arrow/></RealmButton>
   :<RealmButton variant="primary" minWidth={240} disabled={busy||!complete||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':aiBlocked?'Review storyteller':<>{mode==='online'?'Gather the Party':'Begin Adventure'}{aiEnabled?' · AI':''}</>}<Arrow/></RealmButton>;
 
@@ -220,15 +218,16 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
    <header className="qs-top"><h1 id="qs-title" ref={heading} tabIndex={-1}>{title}</h1><RealmTools/>{quick||bench?null:<QuestSteps {...navigation}/>}</header>
    {!ready?null:bench?<OwnHeroBench hero={hero} own={draft} setOwn={next=>editingStory?setBench({kind:'story',draft:next}):update({ownHero:next})}
     replaces={editingStory&&s.storyHero?s.storyHero.name:undefined}/>
-    :s.step===0?<GameMasterStep painting={painting} setPainting={setPainting} draft={s} update={update} scope={creationScope} onAISettings={onAISettings}/>
+    :s.step===0?<GameMasterStep summoning={summoning} setSummoning={setSummoning} draft={s} update={update} scope={creationScope} onAISettings={onAISettings}/>
     :s.step===2?<HeroStep hero={hero} role={role} setRole={setRole} pick={id=>update({hero:id,heroChosen:true})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
      generator={<HeroGenerator scope={creationScope} onAISettings={onAISettings} story={s.world} narrator={narrator} draft={s} update={update} previous={s.storyHero}
       onHero={(storyHero,heroRoll)=>{update({hero:'story',heroChosen:true,storyHero,heroRoll});heading.current?.closest('.qs-scroll')?.scrollTo(0,0);}}/>}
      own={{saved:handmade?ownHeroPreset(s.ownHero,handmade,handmadeArt):null,open:openBench,story:savedIdea,
       editStory:()=>{if(s.storyHero)editIdea(s.storyHero)},ideas:s.world?()=>setShowIdeas(true):undefined}}/>
-    :<SetOutStep narrator={narrator} s={s} plan={plan} storyOptions={storyOptions} hero={hero} art={art.scene} thumb={art.thumb} update={update} advanced={advanced} setAdvanced={setAdvanced} mode={mode}/>}
+    :<SetOutStep narrator={narrator} quickGuide={quick?<QuickGuide guise={s.guise} personality={s.personality} disabled={busy}
+     onPick={(guise,personality)=>update({guise,personality})}/>:null} s={s} plan={plan} storyOptions={storyOptions} hero={hero} art={art.scene} thumb={art.thumb} update={update} advanced={advanced} setAdvanced={setAdvanced} mode={mode}/>}
   </div>
-  <footer className="qs-footer"><RealmButton disabled={painting} onClick={back}><BackArrow/><span>Back<span className="qs-back-detail">{bench?' to the list':sheet?' to heroes':''}</span></span></RealmButton>{quick||bench||sheet?null:<span className="creator-progress">{complete?'Ready to set out':'Choose in any order'} · {done.filter(Boolean).length} / 3</span>}{forward}</footer>
+  <footer className="qs-footer"><RealmButton disabled={summoning} onClick={back}><BackArrow/><span>Back<span className="qs-back-detail">{bench?' to the list':sheet?' to heroes':''}</span></span></RealmButton>{quick||bench||sheet?null:<span className="creator-progress">{complete?'Ready to set out':'Choose in any order'} · {done.filter(Boolean).length} / 3</span>}{forward}</footer>
   {showIdeas?<HeroIdeas scope={creationScope} story={story} narrator={narrator} generated={ideas} onGenerate={setIdeas} onEdit={editIdea} onClose={()=>setShowIdeas(false)}/>:null}
  </main>;
 }
@@ -308,8 +307,8 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
  </div>;
 }
 
-type SetOutProps={s:Saved;narrator:ReturnType<typeof masterProfile>;plan:ReturnType<typeof questPlan>;storyOptions:ReactNode;hero:HeroPreset;art:string;thumb:string;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
-function SetOutStep({s,narrator,plan,storyOptions,hero,art,thumb,update,advanced,setAdvanced,mode}:SetOutProps){
+type SetOutProps={s:Saved;quickGuide:ReactNode;narrator:ReturnType<typeof masterProfile>;plan:ReturnType<typeof questPlan>;storyOptions:ReactNode;hero:HeroPreset;art:string;thumb:string;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
+function SetOutStep({s,narrator,quickGuide,plan,storyOptions,hero,art,thumb,update,advanced,setAdvanced,mode}:SetOutProps){
  const {story,summary}=plan;
  const personality=GAME_MASTER_PERSONALITIES[s.personality];
  const label=gameMasterLabel(narrator);
@@ -324,7 +323,7 @@ function SetOutStep({s,narrator,plan,storyOptions,hero,art,thumb,update,advanced
     <span className="qs-setout-shadow" style={{left:'68%'}} aria-hidden="true"/>
     <img className="qs-setout-hero" src={hero.art} alt=""/>
    </section>
-   <div className="qs-line realm-panel"><GameMasterPortrait profile={narrator}/><p><span className="realm-eyebrow">Game Master · {personality.label}</span><strong>{label}</strong>“{personality.opening}”</p></div>
+   {quickGuide??<div className="qs-line realm-panel"><GameMasterPortrait profile={narrator}/><p><span className="realm-eyebrow">Game Master · {personality.label}</span><strong>{label}</strong>“{personality.opening}”</p></div>}
    {storyOptions}
   </div>
   <section className="qs-summary realm-panel" aria-label="Your quest">

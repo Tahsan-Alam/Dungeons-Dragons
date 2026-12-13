@@ -109,9 +109,15 @@ async function freeformQuest(page, origin) {
   await page.locator('#game-master-name').fill('Pip');
   await page.locator('#master-direction').fill('A funny, annoying clown in a velvet hat');
   const portraits=new Set();
+  let previous=null;
   for(let i=0;i<4;i++){
     await click(page,/^Generate$/i);
-    portraits.add(await page.locator('.gm-setup-art').getAttribute('src'));
+    const art=previous
+      ?page.locator(`.gm-setup-stage[data-phase="ready"] .gm-setup-art:not([src="${previous}"])`)
+      :page.locator('.gm-setup-stage[data-phase="ready"] .gm-setup-art');
+    await art.waitFor({state:'visible'});
+    previous=await art.getAttribute('src');
+    portraits.add(previous);
   }
   assert.equal(portraits.size,4);
   assert.ok(await review.isDisabled());
@@ -136,7 +142,7 @@ async function freeformQuest(page, origin) {
   console.log('Any-order setup, repeated prompts, draft recovery and portrait continuity passed');
 }
 
-async function assistedQuest(page,origin){
+async function enableMockAI(page){
   await page.addInitScript(()=>{
     localStorage.setItem('painted-realms.ai-enabled.v1','true');
     localStorage.setItem('painted-realms.ai-preference-revision','2');
@@ -145,6 +151,10 @@ async function assistedQuest(page,origin){
     available:true,enabled:true,unlocked:true,remembered:true,imagesAvailable:true,imagesPerDay:4,
     configured:{adventures:true},limits:{campaign:1,day:2,month:3},
   }}));
+}
+
+async function assistedQuest(page,origin){
+  await enableMockAI(page);
   const id='a'.repeat(32),paints=[];
   await page.route('**/api/ai/paint',route=>{
     paints.push(route.request().postDataJSON());
@@ -209,7 +219,7 @@ async function recoverAI(page, origin) {
     return route.fulfill({status:503,json:{error:'Simulated connection loss'}});
   });
   await page.goto(origin);
-  for (const name of [/New quest/i, /Create your own/i, /Continue to world/i]) await click(page,name);
+  for (const name of [/New quest/i, /Create your own/i, /Next portrait/i, /Continue to world/i]) await click(page,name);
   const draft = 'Keep Mira as the lighthouse keeper.';
   const field = page.locator('#world-message');
   await field.fill(draft);
@@ -254,6 +264,7 @@ async function titleAudio(page,origin){
 }
 
 async function quickStart(page, origin) {
+  const ai=await mockMasterAI(page);
   await page.setViewportSize({width:320,height:568});
   await page.goto(origin);
   await click(page,/New quest/i);
@@ -261,11 +272,31 @@ async function quickStart(page, origin) {
   const roll=()=>page.locator('.qs-summary-row strong').allTextContents();
   await page.getByText('Quick start · No live AI',{exact:true}).waitFor();
   const first=await roll();
+  const change=page.getByRole('button',{name:'Change guide'});
+  const choices=page.getByRole('group',{name:'Choose a Game Master'});
+  await change.click();
+  assert.equal(await choices.getByRole('button').count(),16);
+  const current=choices.getByRole('button',{pressed:true});
+  assert.equal(await current.count(),1);
+  await page.keyboard.press('Escape');
+  assert.equal(await change.getAttribute('aria-expanded'),'false');
+  assert.ok(await change.evaluate(el=>document.activeElement===el));
+  await change.click();
+  const next=await current.innerText()==='Pip'?'Lyra':'Pip';
+  await choices.getByRole('button',{name:next,exact:true}).click();
+  assert.deepEqual(await roll(),first);
+  assert.equal(await change.getAttribute('aria-expanded'),'false');
+  await change.click();
+  assert.equal(await current.innerText(),next);
+  await page.keyboard.press('Escape');
   await click(page,/Roll again/i);
   const second=await roll();
   assert.equal(second.length,2);
   assert.ok(second.every((label,i)=>label!==first[i]));
   await click(page,/Use starter quest/i);
+  await change.click();
+  assert.equal(await current.innerText(),'Alden');
+  await choices.getByRole('button',{name:'Pip',exact:true}).click();
   const short = page.getByRole('radio',{name:'Short',exact:true});
   await short.waitFor();
   assert.equal(await short.getAttribute('aria-checked'),'true');
@@ -283,11 +314,14 @@ async function quickStart(page, origin) {
   assert.equal(await page.locator('.qs-alone').count(),0);
   await click(page,/Begin adventure/i);
   await page.locator('.ph-end').waitFor({state:'attached'});
-  console.log('Short quest and solo companion choices passed');
   const proceed=page.getByRole('button',{name:/^Continue$/i});
   const enter=page.getByRole('button',{name:/^Enter /i});
   await proceed.or(enter).first().waitFor();
   if(await proceed.isVisible())await proceed.click();
+  await page.locator('.gm-opening .gm-figure img[src="/art/guides/jester.webp"]').waitFor();
+  assert.deepEqual(ai.calls,[]);
+  assert.deepEqual(ai.paints,[]);
+  console.log('Quick Start guide, built-in story and solo companion choices passed');
   await enter.click();
   const later=page.getByRole('button',{name:/^Later$/i});
   if(await later.isVisible())await later.click();
@@ -445,7 +479,7 @@ async function solo(page, origin) {
     if (url.startsWith('/api/')) posts.push([url, req.postDataJSON()?.generate]);
   });
   await page.goto(origin);
-  for (const name of [/New quest/i, /Create your own/i, /Continue to world/i]) await click(page,name);
+  for (const name of [/New quest/i, /Create your own/i, /Next portrait/i, /Continue to world/i]) await click(page,name);
   await page.locator('#world-message').fill('On the fogbound coast, find Mira in a flooded signal tower. Save a stranded ferry.');
   for (const name of [/^Create world$/i, /Approve world/i, /Continue to hero/i, /Heroes from this world/i]) await click(page,name);
   const ideas = page.locator('dialog.hero-ideas .idea-card');
@@ -487,7 +521,7 @@ async function solo(page, origin) {
 
 async function party(host, guest, phone, origin) {
   await host.goto(origin);
-  for (const name of [/Play with friends/i, /Gather party/i, /Continue to world/i,
+  for (const name of [/Play with friends/i, /Gather party/i, /Next portrait/i, /Continue to world/i,
     /Preview starter world/i, /Approve world/i, /Continue to hero/i, /Play as /i, /Gather the Party/i]) {
     await click(host,name);
   }
@@ -545,6 +579,199 @@ async function party(host, guest, phone, origin) {
   console.log('Approved device transfer and resume passed');
 }
 
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return {promise, resolve};
+}
+
+async function mockMasterAI(page) {
+  await enableMockAI(page);
+  const calls = [], paints = [], paintId = 'b'.repeat(32);
+  let createPlan = null, paintPlan = null;
+  await page.route('**/api/quest/create', async route => {
+    calls.push(route.request().postDataJSON());
+    const plan = createPlan;
+    createPlan = null;
+    if (plan?.gate) await plan.gate.promise;
+    try { await route.fulfill(plan?.reply ?? {status: 500, json: {error: 'Unexpected create request'}}); } catch { /* Browser aborted on cancel. */ }
+  });
+  await page.route('**/api/ai/paint', async route => {
+    paints.push(route.request().postDataJSON());
+    const plan = paintPlan;
+    paintPlan = null;
+    if (plan?.gate) await plan.gate.promise;
+    try { await route.fulfill(plan?.reply ?? {status: 500, json: {error: 'Unexpected paint request'}}); } catch { /* Browser aborted on cancel. */ }
+  });
+  await page.route('**/api/ai/image/' + paintId, route =>
+    route.fulfill({path: 'public/art/guides/jester.webp', contentType: 'image/webp'}));
+  return {
+    calls, paints, paintId,
+    planCreate(reply, delayed = true) {
+      createPlan = {arrived: page.waitForRequest('**/api/quest/create'), gate: delayed ? deferred() : null, reply};
+      return createPlan;
+    },
+    planPaint(reply, delayed = true) {
+      paintPlan = {arrived: page.waitForRequest('**/api/ai/paint'), gate: delayed ? deferred() : null, reply};
+      return paintPlan;
+    },
+  };
+}
+
+async function gameMasterReveal(page, reducedPage, origin) {
+  const guideNames = /\b(?:Pip|Moxie|Bumbles|Finch|Alden|Lyra|Vael|Hazel|Rowan|Briar|Russet|Moss|Hollow|Vesper|Flint|Veil|Ever-Speaking One)\b/i;
+  const ai = await mockMasterAI(page);
+  await page.goto(origin);
+  for (const step of [/New quest/i, /Create your own/i]) await click(page, step);
+  const stage = page.locator('.gm-setup-stage');
+  const ether = page.locator('.gm-medallion .gm-ether');
+  const art = page.locator('.gm-setup-art');
+  const next = page.getByRole('button', {name: /Continue to world/i});
+  const review = page.getByRole('button', {name: 'Set Out', exact: true});
+
+  await ether.waitFor();
+  assert.equal(await art.count(), 0);
+  assert.equal(await stage.locator('blockquote').count(), 0);
+  assert.doesNotMatch(await stage.innerText(), guideNames);
+  assert.ok(await next.isDisabled());
+  assert.ok(await review.isDisabled());
+
+  // Typing fields and picking a personality keep ether and trigger no automatic requests.
+  await page.locator('#game-master-name').fill('Sable');
+  await page.locator('#master-direction').fill('A sharp-tongued lantern keeper');
+  const mischievous = page.getByRole('button', {name: 'Mischievous', exact: true});
+  await mischievous.click();
+  assert.equal(await mischievous.getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', {name: /^Generate with AI$/i}).waitFor();
+  assert.ok(await ether.isVisible());
+  assert.equal(await art.count(), 0);
+  assert.equal(await stage.locator('blockquote').count(), 0);
+  assert.ok(await next.isDisabled());
+  assert.ok(await review.isDisabled());
+  assert.deepEqual(ai.calls, []);
+  assert.deepEqual(ai.paints, []);
+
+  // Cancelling or failing from ether restores ether and leaves Continue locked.
+  const cancelledFromEther = ai.planCreate({json: {source: 'openai', reply: 'Cancelled.', master: {name: 'Ghost', disposition: 'severe', guise: 'skull'}}});
+  await click(page, /^Generate with AI$/i);
+  await cancelledFromEther.arrived;
+  await page.locator('.gm-setup-stage[data-phase="summoning"]').waitFor();
+  assert.ok(await ether.isVisible());
+  assert.equal(await art.count(), 0);
+  await click(page, /^Cancel$/i);
+  cancelledFromEther.gate.resolve();
+  await page.locator('.gm-setup-stage:not([data-phase="summoning"])').waitFor();
+  assert.ok(await ether.isVisible());
+  assert.equal(await art.count(), 0);
+  assert.ok(await next.isDisabled());
+
+  const failedFromEther = ai.planCreate({status: 503, json: {error: 'Simulated guide outage'}}, false);
+  await click(page, /^Generate with AI$/i);
+  await failedFromEther.arrived;
+  await page.locator('.gm-setup-panel [role="alert"]').filter({hasText: /Simulated guide outage/}).waitFor();
+  await page.locator('.gm-setup-stage:not([data-phase="summoning"])').waitFor();
+  assert.ok(await ether.isVisible());
+  assert.equal(await art.count(), 0);
+  assert.ok(await next.isDisabled());
+
+  // Delayed mocked AI response summons with ether, then reveals the portrait and unlocks Continue.
+  const firstAI = ai.planCreate({json: {source: 'openai', reply: 'Keep your lantern close.', master: {name: 'Bells', disposition: 'mischievous', guise: 'jester'}}});
+  await click(page, /^Generate with AI$/i);
+  await firstAI.arrived;
+  await page.locator('.gm-setup-stage[data-phase="summoning"]').waitFor();
+  assert.ok(await ether.isVisible());
+  assert.equal(await art.count(), 0);
+  firstAI.gate.resolve();
+  await page.locator('.gm-setup-stage[data-phase="ready"] .gm-setup-art').waitFor({state: 'visible'});
+  assert.ok(await next.isEnabled());
+  assert.match(await stage.locator('blockquote').innerText(), /Keep your lantern close\./);
+  const firstSrc = await art.getAttribute('src');
+  assert.match(firstSrc, /^\/art\/guides\/[a-z]+\.webp$/);
+
+  // Explicit portrait stepping and built-in rerolls work cleanly.
+  await click(page, /^Next portrait$/i);
+  await page.locator(`.gm-setup-stage[data-phase="ready"] .gm-setup-art:not([src="${firstSrc}"])`).waitFor({state: 'visible'});
+  await click(page, /^Previous portrait$/i);
+  await page.locator(`.gm-setup-stage[data-phase="ready"] .gm-setup-art[src="${firstSrc}"]`).waitFor({state: 'visible'});
+  await click(page, /^Generate$/i);
+  await page.locator(`.gm-setup-stage[data-phase="ready"] .gm-setup-art:not([src="${firstSrc}"])`).waitFor({state: 'visible'});
+  const rolledSrc = await art.getAttribute('src');
+  await click(page, /^Generate$/i);
+  await page.locator(`.gm-setup-stage[data-phase="ready"] .gm-setup-art:not([src="${rolledSrc}"])`).waitFor({state: 'visible'});
+  const acceptedSrc = await art.getAttribute('src');
+
+  // Cancelled or failed requests after acceptance restore the last accepted selection.
+  const cancelledReroll = ai.planCreate({json: {source: 'openai', reply: 'Ignored reroll.', master: {name: 'Vex', disposition: 'mischievous', guise: 'fool'}}});
+  await click(page, /^Generate with AI$/i);
+  await cancelledReroll.arrived;
+  await page.locator('.gm-setup-stage[data-phase="summoning"]').waitFor();
+  assert.ok(await ether.isVisible());
+  assert.ok(!(await art.isVisible()));
+  await click(page, /^Cancel$/i);
+  cancelledReroll.gate.resolve();
+  await page.locator(`.gm-setup-stage[data-phase="ready"] .gm-setup-art[src="${acceptedSrc}"]`).waitFor({state: 'visible'});
+
+  const failedReroll = ai.planCreate({status: 500, json: {error: 'Simulated reroll outage'}}, false);
+  await click(page, /^Generate with AI$/i);
+  await failedReroll.arrived;
+  await page.locator('.gm-setup-panel [role="alert"]').filter({hasText: /Simulated reroll outage/}).waitFor();
+  await page.locator(`.gm-setup-stage[data-phase="ready"] .gm-setup-art[src="${acceptedSrc}"]`).waitFor({state: 'visible'});
+
+  // Delayed Paint portrait with AI transitions summoning -> ready and restores from draft after reload.
+  const painted = ai.planPaint({json: {images: [ai.paintId]}});
+  await click(page, /^Paint portrait with AI$/i);
+  await painted.arrived;
+  await page.locator('.gm-setup-stage[data-phase="summoning"]').waitFor();
+  assert.ok(await ether.isVisible());
+  assert.ok(!(await art.isVisible()));
+  painted.gate.resolve();
+  const paintedSrc = '/api/ai/image/' + ai.paintId;
+  await page.locator(`.gm-setup-stage[data-phase="ready"] .gm-setup-art[src="${paintedSrc}"]`).waitFor({state: 'visible'});
+  assert.equal(ai.paints.length, 1);
+
+  const beforeReload = {calls: ai.calls.length, paints: ai.paints.length};
+  await page.reload();
+  for (const step of [/New quest/i, /Create your own/i]) await click(page, step);
+  await page.locator(`.gm-setup-stage[data-phase="ready"] .gm-setup-art[src="${paintedSrc}"]`).waitFor({state: 'visible'});
+  assert.ok(await next.isEnabled());
+  assert.equal(ai.calls.length, beforeReload.calls);
+  assert.equal(ai.paints.length, beforeReload.paints);
+  await page.close();
+
+  // Reduced-motion mode keeps static ether and pending feedback without motion animations.
+  const reducedAI = await mockMasterAI(reducedPage);
+  await reducedPage.goto(origin);
+  for (const step of [/New quest/i, /Create your own/i]) await click(reducedPage, step);
+  const rStage = reducedPage.locator('.gm-setup-stage');
+  const rEther = reducedPage.locator('.gm-medallion .gm-ether');
+  const rArt = reducedPage.locator('.gm-setup-art');
+  const rNext = reducedPage.getByRole('button', {name: /Continue to world/i});
+  const isStatic = loc => loc.evaluate(el =>
+    getComputedStyle(el).animationName === 'none' && el.getAnimations({subtree: true}).length === 0
+  );
+  await rEther.waitFor();
+  assert.ok(await isStatic(rEther));
+  const staticSky=await rEther.evaluate(canvas=>canvas.toDataURL());
+  assert.equal(await rArt.count(), 0);
+  assert.ok(await rNext.isDisabled());
+
+  const reducedPending = reducedAI.planCreate({json: {source: 'openai', reply: 'Steady on the road.', master: {name: 'Lyra', disposition: 'steady', guise: 'stargazer'}}});
+  await click(reducedPage, /^Generate with AI$/i);
+  await reducedPending.arrived;
+  await reducedPage.getByRole('button', {name: /^Cancel$/i}).waitFor();
+  await reducedPage.getByRole('status').filter({hasText: /Creating with AI/i}).waitFor();
+  assert.ok(await rEther.isVisible());
+  assert.ok(await isStatic(rEther));
+  assert.equal(await rArt.count(), 0);
+  assert.equal(await rEther.evaluate(canvas=>canvas.toDataURL()),staticSky);
+  reducedPending.gate.resolve();
+  await reducedPage.locator('.gm-setup-stage[data-phase="ready"] .gm-setup-art').waitFor({state: 'visible'});
+  assert.ok(await rNext.isEnabled());
+  assert.equal(await rStage.evaluate(el => el.getAnimations({subtree: true}).length), 0);
+  await reducedPage.close();
+  console.log('Custom Game Master reveal, cancellation, failure recovery, draft restore and reduced motion passed');
+}
+
 const worker = localWorker();
 let browser;
 try {
@@ -552,8 +779,8 @@ try {
   await prepareDatabase(worker);
   browser = await browserType.launch(engine==='chromium'?{channel:'chromium',executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{});
   const errors = [];
-  async function player() {
-    const page = await browser.newPage({reducedMotion:'reduce', viewport:{width:1366,height:820}});
+  async function player(reducedMotion='reduce') {
+    const page = await browser.newPage({reducedMotion, viewport:{width:1366,height:820}});
     page.setDefaultTimeout(15000);
     page.on('pageerror',error=>errors.push(error.message));
     await page.addInitScript(()=>{
@@ -564,6 +791,7 @@ try {
   }
   await titleAudio(await browser.newPage({reducedMotion:'reduce'}),origin);
   await recoverAI(await player(), origin);
+  await gameMasterReveal(await player('no-preference'), await player('reduce'), origin);
   await freeformQuest(await player(),origin);
   await assistedQuest(await player(),origin);
   await quickStart(await player(), origin);

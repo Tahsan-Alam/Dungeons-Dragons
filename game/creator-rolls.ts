@@ -26,11 +26,11 @@ export type Guise=keyof typeof GUIDES;
 export const GUISES=Object.keys(GUIDES) as Guise[];
 export function isGuise(value:unknown):value is Guise{return typeof value==='string'&&Object.hasOwn(GUIDES,value);}
 export type MasterDesign={name:string;disposition:GameMasterPersonality;guise:Guise};
-const groups:Record<GameMasterPersonality,Guise[]>={
+export const GUIDE_GROUPS:Record<GameMasterPersonality,Guise[]>={
  steady:['wizard','stargazer','elf','witch'],compassionate:['druid','warden','fox','sprite'],
  severe:['skull','queen','pirate','oracle'],mischievous:['jester','clown','ringmaster','fool'],
 };
-const moods=Object.keys(groups) as GameMasterPersonality[];
+const moods=Object.keys(GUIDE_GROUPS) as GameMasterPersonality[];
 const cues:[RegExp,GameMasterPersonality][]=[
  [/clown|funny|jester|fool|silly|joke|prank|annoying|chaos|sarcastic|playful|mischievous|comed/i,'mischievous'],
  [/stern|scary|cruel|grim|evil|severe|dark|skull|pirate|queen|haunt/i,'severe'],
@@ -38,7 +38,7 @@ const cues:[RegExp,GameMasterPersonality][]=[
  [/wise|wizard|steady|calm|witch|mage|quiet|star/i,'steady'],
 ];
 export function pickGuise(mood:GameMasterPersonality,seed:number,previous?:Guise){
- const choices=groups[mood].filter(id=>id!==previous);
+ const choices=GUIDE_GROUPS[mood].filter(id=>id!==previous);
  return choices[seed%choices.length];
 }
 export function rollMaster(name:string,prompt:string,roll:number,chosen?:GameMasterPersonality,previous?:Guise):MasterDesign{
@@ -46,7 +46,7 @@ export function rollMaster(name:string,prompt:string,roll:number,chosen?:GameMas
  const match=cues.find(([pattern])=>pattern.test(clue))?.[1];
  const exact=GUISES.find(id=>new RegExp('\\b'+id+'\\b','i').test(clue));
  const disposition=chosen??match??moods[seed%moods.length];
- const pool=groups[match??disposition];
+ const pool=GUIDE_GROUPS[match??disposition];
  // Cycle through the matching set before repeating a face, including for an explicit clown.
  const index=previous?pool.indexOf(previous):-1;
  const guise=index>=0?pool[(index+1)%pool.length]:exact??pool[seed%pool.length];

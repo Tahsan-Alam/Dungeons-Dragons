@@ -125,7 +125,7 @@ export default function WorldCreation({scope,profile,navigation,nextLabel,draft,
   <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><RealmTools/><QuestSteps {...navigation} busy={artWork!=='idle'} onGo={step=>{if(step!==1)leave(()=>navigation.onGo(step));}}/></header>
   <div className="world-columns">
    <section className="realm-panel world-conversation" aria-label="World prompt and conversation">
-    <div className="world-speaker"><GameMasterPortrait profile={profile} size={56}/><div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}<span>{GAME_MASTER_PERSONALITIES[personality].label} · {checkingAI?'Checking AI…':aiBlocked?'AI unavailable':savedAI?'AI storyteller':'Built-in storyteller'}</span></div></div>
+    <div className="world-speaker">{profile.guise?<GameMasterPortrait profile={profile} size={56}/>:<span className="gm-unformed" aria-hidden="true">✦</span>}<div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}<span>{GAME_MASTER_PERSONALITIES[personality].label} · {checkingAI?'Checking AI…':aiBlocked?'AI unavailable':savedAI?'AI storyteller':'Built-in storyteller'}</span></div></div>
     <p className="world-reply" role="status">{creation.pending?`${speaker} is shaping your world…`:lastReply}</p>
     <form className="world-form" onSubmit={event=>{event.preventDefault();void send();}}>
      <label htmlFor="world-message">{shown?'What would you change?':'Describe your world (optional)'}</label>
