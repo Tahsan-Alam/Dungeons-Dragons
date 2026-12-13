@@ -1,4 +1,8 @@
 import {BOON_IDS,DIFFICULTIES} from '../game/tactics.ts';
+import {isRelic} from '../game/relics.ts';
+import {isLandmark} from '../game/landmarks.ts';
+import {isRune} from '../game/waystones.ts';
+import {isDecision} from '../game/decisions.ts';
 import {NARRATION_LIMIT} from '../game/campaign.ts';
 import { ADVENTURE_CHAPTERS, DEFAULT_OPTIONS, HERO_COLORS } from '../game/types.ts';
 import {gameMasterDisposition,gameMasterStoryProfile} from '../game/game-master.ts';
@@ -14,7 +18,8 @@ import {appendReplay,newReplay} from '../game/replay.ts';
 import type { RoomStore, StoredRoom } from './room-store.ts';
 import {cleanPrompt,installCampaign,acceptNarration,narrationFixture,applyStoryDirection} from '../game/campaign.ts';
 import {guidanceFixture} from '../game/guidance.ts';
-import {legalChoices,fixtureChoice} from '../game/legal-actions.ts';
+import {legalChoices,fixtureChoice,trialChoices} from '../game/legal-actions.ts';
+import {isSkill} from '../game/trials.ts';
 import type {GameAI} from './ai-service.ts';
 import {MAX_STRUCTURE_ROOMS} from '../game/structure-recipe.ts';
 
@@ -92,6 +97,27 @@ function validateAction(input: unknown): GameAction {
   if (a.type === 'attack' || a.type === 'ability') {
     if (typeof a.targetId !== 'string' || a.targetId.length > 100) return reject('Choose a valid target.');
     return {type:a.type,targetId:a.targetId};
+  }
+  if (a.type === 'break') return {type:'break'};
+  if (a.type === 'trial') {
+    if(!isSkill(a.skill)||typeof a.subjectId!=='string'||!a.subjectId||a.subjectId.length>100)return reject('Choose an available skill and target.');
+    return {type:'trial',skill:a.skill,subjectId:a.subjectId};
+  }
+  if (a.type === 'decide') {
+    if(!isDecision(a.choice))return reject('Choose one of the Game Master’s options.');
+    return {type:'decide',choice:a.choice};
+  }
+  if (a.type === 'equip') {
+    if (!isRelic(a.relic)) return reject('Choose an available relic.');
+    return {type:'equip',relic:a.relic};
+  }
+  if (a.type === 'activate') {
+    if (!isLandmark(a.site)) return reject('Choose a landmark.');
+    return {type:'activate',site:a.site};
+  }
+  if (a.type === 'attune') {
+    if (!isRune(a.rune)) return reject('Choose a rune at the waystone.');
+    return {type:'attune',rune:a.rune};
   }
   if (a.type === 'boon') {
     if (typeof a.boon !== 'string' || !(BOON_IDS as readonly string[]).includes(a.boon)) return reject('Choose one of the gifts on offer.');
@@ -389,7 +415,7 @@ export class RoomService {
     return reject('The room is busy. Please try again.',503,'BUSY');
   }
 
-  async assist(codeInput:unknown,token:string,input:{version:unknown;text?:unknown;audio?:unknown;guidance?:unknown},signal?:AbortSignal){
+  async assist(codeInput:unknown,token:string,input:{version:unknown;text?:unknown;audio?:unknown;guidance?:unknown;idea?:unknown},signal?:AbortSignal){
     const code=this.code(codeInput),record=await this.load(code),playerId=this.authenticate(record,await hash(token)),room=record.room;
     if(input.version!==room.version)throw new RoomError('The room changed. Try again.',409,'STALE_VERSION',publicView(record));
     if(!room.game)return reject('Start the adventure first.');
@@ -408,9 +434,9 @@ export class RoomService {
       if(latest.room.version!==room.version)throw new RoomError('The room changed. Ask about the current moment.',409,'STALE_VERSION',publicView(latest));
       return {...reply,version:room.version};
     }
-    const choices=legalChoices(room.game,playerId);
+    const choices=input.idea===true?trialChoices(room.game,playerId):legalChoices(room.game,playerId);
     if(!choices.length)return reject('Wait for your turn.');
-    const choiceId=this.ai?await this.ai.choose(code,room.game,playerId,input.text):fixtureChoice(input.text,choices);
+    const choiceId=this.ai?await this.ai.choose(code,room.game,playerId,input.text,input.idea===true):fixtureChoice(input.text,choices);
     const latest=await this.load(code);
     this.authenticate(latest,await hash(token));
     if(latest.room.version!==room.version)throw new RoomError('The room changed. Request a new suggestion.',409,'STALE_VERSION',publicView(latest));

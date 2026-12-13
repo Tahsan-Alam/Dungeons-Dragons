@@ -3,8 +3,17 @@ import assert from 'node:assert/strict';
 import {createGame} from '../../game/engine.ts';
 import {DEFAULT_OPTIONS} from '../../game/types.ts';
 import type {GameState} from '../../game/types.ts';
-import {collectBoardFeedback} from './board-feedback.ts';
+import {collectBoardFeedback,visibleFeedback,type BoardFeedback} from './board-feedback.ts';
 import {upcomingTurns} from './turn-order.ts';
+
+test('a fast round shows one readable result per cluster and preserves the source events',()=>{
+ const hit:BoardFeedback={key:'1',actorId:'ren',x:2,y:2,kind:'damage',text:'−4'};
+ const more={...hit,key:'2',text:'−5'};
+ const distant={...hit,key:'3',actorId:'luc',x:5};
+ const items:BoardFeedback[]=[hit,more,distant,{...hit,key:'4',actorId:'foe',x:3,kind:'effect',text:'Wary'}];
+ assert.deepEqual(visibleFeedback(items),[more,distant]);
+ assert.deepEqual(items.map(a=>a.key),['1','2','3','4']);
+});
 
 function fixture(){
  const game=createGame([{id:'you',name:'Tester',heroClass:'ranger',color:'#abc',bot:false},{id:'pal',name:'Pal',heroClass:'knight',color:'#cba',bot:true}],{...DEFAULT_OPTIONS,companions:1});
@@ -13,6 +22,16 @@ function fixture(){
 }
 function after(game:GameState,change:(next:GameState)=>void){const next=structuredClone(game);change(next);return next}
 const foe=(game:GameState)=>game.actors.find(a=>a.enemy)!,hero=(game:GameState)=>game.actors.find(a=>!a.enemy)!;
+
+test('a new rune floats once and Bloom shares the healing result',()=>{
+ const game=fixture();
+ hero(game).hp-=4;
+ const charged=after(game,g=>{hero(g).runes=[{scene:g.scene,rune:'ember',rank:1}];g.eventSequence++});
+ assert.deepEqual(collectBoardFeedback(game,charged).map(item=>item.text),['Ember']);
+ assert.deepEqual(collectBoardFeedback(charged,after(charged,g=>{g.eventSequence++})),[]);
+ const healed=after(game,g=>{hero(g).runes=[{scene:g.scene,rune:'bloom',rank:1}];hero(g).hp+=4;g.eventSequence++});
+ assert.deepEqual(collectBoardFeedback(game,healed).map(item=>item.text),['+4']);
+});
 
 test('a hit, a critical hit and a miss each produce a result on the target',()=>{
  const game=fixture(),target=foe(game);

@@ -74,6 +74,18 @@ test('a foe goes after the hero it marked, even when another hero is closer', ()
   assert.equal(attack?.attack?.targetId, far.id, 'the blow (hit or miss) is aimed at the marked hero');
 });
 
+test('roots stop the free skirmisher retreat even when the target is already within reach',()=>{
+ const game=createGame([spec('a','knight')],options);
+ const [hero]=game.actors, f=foe(game,'skirmisher');
+ arena(game,[[hero,6,7],[f,7,7]],hero);
+ f.rooted=true;
+ f.intent={kind:'strike',targetId:hero.id};
+ const now=foeActs(game,'a'),before=foeActs({...game,tactics:3},'a');
+ assert.ok(now.events.some(e=>e.attack&&e.actorId===f.id));
+ assert.ok(!texts(now).some(t=>t.includes('darts away')));
+ assert.ok(texts(before).some(t=>t.includes('darts away')));
+});
+
 test('a brute knocks a hero back a square when it hits', () => {
   for (let i = 0; i < 40; i++) {
     const game = createGame([spec('a', 'knight')], {...options, seed: `brute-${i}`});

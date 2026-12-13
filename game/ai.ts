@@ -9,7 +9,7 @@ export const NARRATION_LIMITS = { recentEvents: 6, eventText: 240, caption: 1200
 export const DECISION_TYPES = ['move', 'attack', 'ability', 'guard', 'potion', 'end', 'interact', 'advance', 'passage', 'clarify'] as const;
 export type DecisionType = typeof DECISION_TYPES[number];
 // Techniques and gifts are chosen from the table; the scripted phrase classifier does not name them.
-type ActionType = Exclude<GameAction['type'], 'technique' | 'boon'>;
+type ActionType = Exclude<GameAction['type'], 'technique' | 'boon' | 'attune' | 'activate' | 'equip' | 'decide' | 'break' | 'trial'>;
 
 export interface NarrationRequest {
   eventId: number;

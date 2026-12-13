@@ -115,6 +115,7 @@ html[data-color-mode][data-theme] .ph .ph-board .map-compass>span{font:600 11px/
 .ph .ph-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 16px;border:1px solid #435263;border-radius:2px;background:#1a212b;cursor:pointer;font:600 13px Inter,system-ui,sans-serif;color:var(--ph-ink)}
 .ph .ph-secondary:hover:not(:disabled){border-color:var(--ph-edge-hi);background:#212a36}
 .ph .ph-secondary:disabled{opacity:.5;cursor:default}
+.ph .ph-secondary.ph-approach{border-color:#658bab;color:var(--ph-select);background:#152536}
 
 /* hint, camera and the action bar */
 .ph-hint{position:absolute;left:50%;bottom:104px;transform:translateX(-50%);z-index:4;margin:0;padding:7px 16px;max-width:calc(100% - 828px);overflow-wrap:anywhere;font:500 13px/1.35 Inter,system-ui,sans-serif;color:var(--ph-ink);text-align:center}

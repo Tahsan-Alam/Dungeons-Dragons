@@ -2,7 +2,13 @@
    `tactics` and plays by these rules; saves and replays made before it keep the earlier rules exactly. */
 import type {BoonId, Difficulty, FoeRole, GameState, GoalKind, HeroClass} from './types.ts';
 
-export const TACTICS_EDITION = 2;
+export const TACTICS_EDITION = 7;
+export const hasTrials=(game:Pick<GameState,'tactics'>)=>(game.tactics??0)>=7;
+export const fieldTactics = (game: Pick<GameState,'tactics'>) => (game.tactics ?? 0) >= 6;
+export const teamTactics = (game: Pick<GameState,'tactics'>) => (game.tactics ?? 0) >= 5;
+export const hasLandmarks = (game: Pick<GameState, 'tactics'>) => (game.tactics ?? 0) >= 4;
+/** Earlier games must retain their goal order, gift timing and map contents. */
+export const hasWaystones = (game: Pick<GameState, 'tactics'>) => (game.tactics ?? 0) >= 3;
 export const DIFFICULTIES: readonly Difficulty[] = ['story', 'adventurer', 'heroic'];
 
 export interface DifficultyProfile {
@@ -48,7 +54,7 @@ export const FOE_ROLE: Record<FoeRole, {name: string; text: string; health: numb
   archer: {name: 'Archer', text: 'Shoots from range at the easiest hero to hit.', health: 1, speed: 0},
   mender: {name: 'Mender', text: 'Heals a wounded ally instead of attacking.', health: 1, speed: 0},
   caller: {name: 'Caller', text: 'Calls small helpers into the fight.', health: 1, speed: 0},
-  minion: {name: 'Called helper', text: 'Frail, and its blows do half damage, but it adds them to the fight.', health: 1, speed: 0},
+  minion: {name: 'Called helper', text: 'Light armour. Its regular blows deal half damage.', health: 1, speed: 0},
 };
 
 export type TechniqueTarget = 'enemy' | 'ally' | 'none';

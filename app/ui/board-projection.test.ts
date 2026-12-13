@@ -1,6 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createBoardProjection} from './board-projection.ts';
+import {createBoardProjection,figureLayout} from './board-projection.ts';
+
+test('upright figures stagger only when standing one behind another',()=>{
+ const hero={x:1,y:2,defeated:false},ally={...hero,y:3};
+ const back=figureLayout(hero,[ally],80),front=figureLayout(ally,[hero],80);
+ assert.ok(back.scale<1&&back.shift===-front.shift);
+ assert.deepEqual(figureLayout(hero,[{...ally,defeated:true}],80),{shift:0,scale:1});
+});
 import {boardPathKeyframes,initialBoardFrame,followBoardTarget} from './board-motion.ts';
 
 test('2D projection keeps existing board coordinates and dimensions exactly',()=>{

@@ -29,6 +29,16 @@ test('healing guidance distinguishes healthy allies and a legal healing target',
  assert.match(turnGuidance(game,actor,true,'ability'),/Select a highlighted ally/);
 });
 
+test('last-round rescue instructions only offer a move that can reach the captive',()=>{
+ const {game,actor}=fixture();
+ game.goal={kind:'rescue',progress:4,need:5,done:false,at:[{x:actor.x+2,y:actor.y}]};
+ assert.match(turnGuidance(game,actor,true,'move'),/Last round.*Move beside/);
+ actor.movement=0;
+ assert.doesNotMatch(turnGuidance(game,actor,true,'move'),/Move beside/);
+ actor.x++;
+ assert.match(turnGuidance(game,actor,true,'move'),/Last round.*Free captive now/);
+});
+
 test('spent turns, waiting and cleared objectives provide the appropriate next action',()=>{
  const {game,actor}=fixture();actor.actionUsed=true;
  assert.match(turnGuidance(game,actor,true,'attack'),/Reposition or end/);

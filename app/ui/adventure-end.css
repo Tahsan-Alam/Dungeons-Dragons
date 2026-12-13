@@ -17,6 +17,7 @@
 .ae-panel h1{margin:-4px 0 0;font:600 28px/1.15 Cinzel,'EB Garamond',Georgia,serif;letter-spacing:.02em;color:#F1E5CF}
 .adventure-end.won .ae-panel h1{color:#f2c26a}
 .ae-line{display:flex;gap:12px;align-items:flex-start}
+.ae-memory{margin:0;padding-left:12px;border-left:2px solid #c49860;font:italic 18px/1.35 'EB Garamond',Georgia,serif;color:#efd4a3}
 .ae-line>div{min-width:0}
 .ae-line .gm-setup-thumb{flex:none;border-radius:2px}
 .ae-line .realm-eyebrow{display:block;margin:0 0 5px;line-height:1.5}

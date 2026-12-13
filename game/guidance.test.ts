@@ -2,10 +2,74 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {applyAction,createGame,runBots} from './engine.ts';
 import {currentRoom,installChapterStructure,passagesFor} from './structure-board.ts';
-import {guidanceFixture,suggestTurn} from './guidance.ts';
+import {approachTarget,guidanceFixture,suggestTurn} from './guidance.ts';
+import {distance} from './board-map.ts';
+import {threatsAt} from './keepers.ts';
 import {DEFAULT_OPTIONS,HERO_CLASSES,HERO_COLORS,type Biome,type HeroClass} from './types.ts';
 
 const hero=(heroClass:HeroClass)=>({id:'you',name:'Ren',heroClass,bot:false,color:HERO_COLORS[0]});
+
+function field(){
+ const game=createGame([hero('knight')],DEFAULT_OPTIONS);
+ const [ren,foe]=game.actors;
+ game.actors=[ren,foe];
+ game.activeActorId=ren.id;
+ game.width=7;game.height=5;
+ game.tiles=Array.from({length:35},(_,i)=>({x:i%7,y:Math.floor(i/7),kind:'grass'}));
+ Object.assign(ren,{x:1,y:2,movement:6});
+ Object.assign(foe,{x:5,y:2});
+ return {game,ren,foe};
+}
+
+test('a route ends in range and avoids resting on a marked tile, including across turns',()=>{
+ const {game,ren,foe}=field();
+ foe.keeper='wolf';
+ foe.plan={move:'hunt',tiles:[{x:4,y:2},{x:3,y:2}],round:1};
+ const before=structuredClone(game);
+ const plan=approachTarget(game,ren,foe)!;
+ assert.ok(plan.reaches);
+ assert.equal(plan.steps,5);
+ assert.equal(threatsAt(game,plan.step).length,0);
+ assert.deepEqual(before,game);
+ const moved=applyAction(game,'you',{type:'move',...plan.step});
+ assert.doesNotThrow(()=>applyAction(moved,'you',{type:'attack',targetId:foe.id}));
+ ren.movement=2;
+ const leg=approachTarget(game,ren,foe)!;
+ assert.ok(!leg.reaches);
+ assert.equal(threatsAt(game,leg.step).length,0);
+ assert.ok(leg.steps<=ren.movement);
+ ren.actionUsed=true;
+ assert.equal(approachTarget(game,ren,foe),undefined);
+});
+
+test('an archer can step around a wall to regain sight without spending an attack',()=>{
+ const {game,ren,foe}=field();
+ ren.heroClass='ranger';
+ game.tiles[17].kind='wall';
+ const plan=approachTarget(game,ren,foe)!;
+ assert.ok(plan.reaches);
+ const moved=applyAction(game,'you',{type:'move',...plan.step});
+ assert.equal(approachTarget(moved,moved.actors[0],foe),undefined);
+ assert.doesNotThrow(()=>applyAction(moved,'you',{type:'attack',targetId:foe.id}));
+});
+
+test('the guide saves an action for rescue and stays on a charging lantern stone',()=>{
+ const {game,ren,foe}=field();
+ foe.x=2;
+ const at=[{x:1,y:0}];
+ game.goal={kind:'rescue',at,progress:4,need:5,done:false};
+ const rescue=suggestTurn(game,'you')!;
+ assert.match(rescue.advice,/last round/);
+ const moved=applyAction(game,'you',rescue.action);
+ const freed=applyAction(moved,'you',suggestTurn(moved,'you')!.action);
+ assert.ok(freed.goal?.done);
+ game.goal={kind:'hold',at,progress:1,need:3,done:false};
+ ren.actionUsed=true;
+ const stay=suggestTurn(game,'you')!;
+ assert.ok(stay.action.type==='move'&&!distance(stay.action,at[0]));
+ Object.assign(ren,at[0],{actionUsed:false});
+ assert.equal(suggestTurn(game,'you')?.action.type,'guard');
+});
 
 test('a next step is legal on the current board and never rolls dice or mutates the encounter',()=>{
  let steps=0;

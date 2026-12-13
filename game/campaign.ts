@@ -1,4 +1,5 @@
 import {gameMasterStoryProfile} from './game-master.ts';
+import {chapterMemory} from './deeds.ts';
 import type {GameOptions, GameState, PlayerSpec, HeroClass} from './types.ts';
 import {HERO_COLORS} from './types.ts';
 import {builtInTale,loreResolution} from './lore.ts';
@@ -71,7 +72,10 @@ export function rememberChapter(game:GameState):void {
  if(!game.story)return;
  const memories=game.story.memories??[];
  if(memories.some(m=>m.chapter===game.scene+1))return;
- game.story.memories=[...memories,{chapter:game.scene+1,title:game.sceneName,summary:`The party defeated the guardians in ${game.sceneName}, recovered shard ${game.relics}, and reached the gateway. ${game.actors.filter(a=>!a.enemy).map(a=>a.name).join(', ')} continue together.`.slice(0,600)}].slice(-5);
+ const deeds=chapterMemory(game);
+ const summary=deeds?`The party recovered shard ${game.relics} in ${game.sceneName}. ${deeds}`:
+  `The party defeated the guardians in ${game.sceneName}, recovered shard ${game.relics}, and reached the gateway. ${game.actors.filter(a=>!a.enemy).map(a=>a.name).join(', ')} continue together.`;
+ game.story.memories=[...memories,{chapter:game.scene+1,title:game.sceneName,summary:summary.slice(0,600)}].slice(-5);
 }
 const text=(v:unknown,n:number):v is string=>typeof v==='string'&&v.trim().length>0&&v.length<=n&&!/[<>\u0000-\u001f]/.test(v);
 const exact=(o:Record<string,unknown>,keys:string[])=>Object.keys(o).length===keys.length&&keys.every(k=>k in o);

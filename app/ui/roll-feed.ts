@@ -37,7 +37,7 @@ export function collectSharedRolls(feed:RollFeed,gameId:string|null,game:GameSta
   // The human's own attack already has its interactive roll/result dialog.
   // Their automatic death saves, and all companion/enemy rolls, still belong here.
   if(event.attack&&actor?.playerId===playerId&&!actor.bot)continue;
-  const action=event.attack?.action==='ability'&&actor?CLASS_INFO[actor.heroClass].ability:event.attack?'Attack':'d20 roll';
+  const action=event.attack?.action==='ability'&&actor?CLASS_INFO[actor.heroClass].ability:event.attack?'Attack':event.check?.name??'d20 roll';
   const target=event.attack?actors[event.attack.targetId]:undefined;
   const sure=actor&&target&&attackCheck(game,actor,target).sure;
   queue.push({event,...(sure?{sure:true}:{}),actorName:actor?.name??'Character',targetName:target?.name,description:action,foe:!!actor?.enemy});

@@ -21,7 +21,7 @@ export function planActorMotions(before:GameState,after:GameState,options:{enabl
   const moves=events.filter(e=>e.actorId===next.id&&(e.steps!==undefined||/ moves \d+ feet\.$/.test(e.text)));if(moves.length!==1)continue;
   const distance=moves[0].steps??Number(moves[0].text.match(/ moves (\d+) feet\.$/)?.[1])/5;
   if(!Number.isInteger(distance)||distance<1||distance>Math.max(previous.speed,previous.movement))continue;
-  const path=findBoardPath(before,previous,next,distance);
+  const path=findBoardPath(before,previous,next,moves[0].moveCost??distance);
   if(!path||path.length-1!==distance)continue;
   motions.push({id:next.id,path,duration:Math.min(850,Math.max(160,distance*115))});
  }

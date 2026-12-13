@@ -197,6 +197,8 @@ test('chapter gateways let heroes advance and backtrack independently without re
  game=applyAction(game,'you',{type:'advance'});
  assert.equal(game.scene,1);
  assert.equal(playerBoard(game,'guest').scene,0);
+ assert.equal(hero('you').boonOffer?.length,3);
+ assert.equal(hero('guest').boonOffer,undefined);
  const guest=hero('guest');
  const oldEnemies=playerBoard(game,'guest').actors.filter(a=>a.enemy);
  let archive=appendReplay(newReplay(start),{type:'action',playerId:'you',action:{type:'advance'}});
@@ -215,10 +217,12 @@ test('chapter gateways let heroes advance and backtrack independently without re
  hero('you').hp-=3;
  hero('you').potions=0;
  hero('you').abilityUses=0;
+ delete hero('you').boonOffer;
  const hp=hero('you').hp;
  game=applyAction(game,'you',{type:'advance'});
  assert.equal(game.scene,1);
  assert.equal(hero('you').hp,hp);
+ assert.equal(hero('you').boonOffer,undefined);
  assert.equal(hero('you').potions,0);
  assert.equal(hero('you').abilityUses,0);
  assert.equal(game.relics,1);

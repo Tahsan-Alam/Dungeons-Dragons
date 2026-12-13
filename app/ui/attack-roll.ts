@@ -31,14 +31,14 @@ export interface AttackRollRequest {
 /** Threat and damage preview, before any surprise from a Mischievous Game Master.
     Count d20 faces, including the automatic miss on 1 and hit on 20. No RNG reads. */
 export function attackForecast(game:GameState,actor:Actor,target:Actor,ability=false){
- const check=attackCheck(game,actor,target),mode=attackMode(actor,target,ability);
- const {sneak,extra}=attackPower(game,actor,target,ability);
+ const {sneak,extra,assist}=attackPower(game,actor,target,ability);
+ const check=attackCheck(game,actor,target),mode=attackMode(actor,target,ability,!!assist);
  const chance=(minimum:number)=>{
   const hits=21-minimum;
   return mode==='normal'?5*hits:mode==='advantage'?(400-(20-hits)**2)/4:hits**2/4;
  };
  const die=CLASS[actor.heroClass].die;
- return {...check,mode,die,plus:3+extra,sneak,hit:chance(check.minimum),crit:chance(20),
+ return {...check,mode,die,plus:3+extra,sneak,assist:assist?.name,hit:chance(check.minimum),crit:chance(20),
   half:game.options.rules==='simple'&&target.guarding,
   surprise:gameMasterDisposition(game.options.creation?.narrator)==='mischievous'};
 }
@@ -51,7 +51,7 @@ export function prepareAttackRoll(game:GameState,actor:Actor,action:AttackAction
  const {inspired,lucky}=strikeSetup(game,actor),ability=action.type==='ability';
  return {action:{...action},actorId:actor.id,targetName:target.name,title:ability?CLASS_INFO[actor.heroClass].ability:'Attack',
   eventSequence:game.eventSequence,rollId:game.eventSequence+1+Number(inspired)+Number(lucky),
-  mode:attackMode(actor,target,ability,lucky),sure:attackCheck(game,actor,target).sure,round:game.round,scene:game.scene};
+  mode:attackMode(actor,target,ability,lucky||!!attackPower(game,actor,target,ability).assist),sure:attackCheck(game,actor,target).sure,round:game.round,scene:game.scene};
 }
 
 export function canStartAttackRoll(game:GameState,request:AttackRollRequest):boolean {

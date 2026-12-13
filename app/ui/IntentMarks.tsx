@@ -1,9 +1,7 @@
 'use client';
 import type {Actor,GameState} from '../../game/types';
 
-/* What each foe will do on its next turn (tactics edition), painted on the ground in board units (50 per tile) like
-   the Keepers' marks: a faint line from the foe to the hero it means to strike (or the ally it means to mend) and a
-   ring under that hero. The selected foe's line is drawn strongly. Presentation only: the engine stores the intents. */
+/* Keep all danger rings visible. Trace only the selected foe's plan across the board. */
 const T=50,c=(a:Pick<Actor,'x'|'y'>)=>({x:a.x*T+T/2,y:a.y*T+T/2});
 
 export function IntentMarks({game,selectedId}:{game:GameState;selectedId?:string}){
@@ -15,8 +13,8 @@ export function IntentMarks({game,selectedId}:{game:GameState;selectedId?:string
  if(!marks.length)return null;
  const rings=new Map<string,Actor>();for(const m of marks)if(m.kind==='strike')rings.set(m.target.id,m.target);
  return <g className="intent-marks" aria-hidden="true">
-  {marks.map(({foe,target,kind})=>{const a=c(foe),b=c(target),chosen=foe.id===selectedId;return <line key={foe.id} className={`intent-line ${kind}${chosen?' chosen':''}`}
-   x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={kind==='mend'?'#9fd99a':'#f3946a'} strokeWidth={chosen?3.5:2} strokeOpacity={chosen?.95:.45} strokeDasharray="6 7" strokeLinecap="round"/>})}
+  {marks.filter(m=>m.foe.id===selectedId).map(({foe,target,kind})=>{const a=c(foe),b=c(target);return <line key={foe.id} className={`intent-line ${kind} chosen`}
+   x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={kind==='mend'?'#9fd99a':'#f3946a'} strokeWidth={3.5} strokeOpacity=".95" strokeDasharray="6 7" strokeLinecap="round"/>})}
   {[...rings.values()].map(t=>{const p=c(t);return <circle key={`ring-${t.id}`} className="intent-ring" cx={p.x} cy={p.y} r="21" fill="none" stroke="#f3946a" strokeWidth="2.5" strokeDasharray="4 4" strokeOpacity=".85"/>})}
  </g>;
 }

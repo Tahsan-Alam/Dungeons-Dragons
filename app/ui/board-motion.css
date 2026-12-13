@@ -27,6 +27,7 @@ html[data-motion='reduced'] .board-route-cost{animation:none}
 .board-float.damage,.board-float.critical{fill:#a8263b}
 .board-float.critical{font-size:21px}
 .board-float.heal{fill:#1c7550}
+.board-float.effect{fill:#ffe6a3;stroke:#172b3e}
 @keyframes target-pulse{0%,100%{transform:scale(1);stroke-opacity:1}50%{transform:scale(1.14);stroke-opacity:.45}}
 @keyframes actor-hit{0%,100%{transform:translateX(0)}20%{transform:translateX(-3px)}45%{transform:translateX(3px)}70%{transform:translateX(-2px)}}
 @keyframes actor-healed{0%,100%{transform:translateY(0)}40%{transform:translateY(-4px)}}

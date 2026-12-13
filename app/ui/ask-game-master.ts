@@ -2,10 +2,14 @@ import type {GameState,RoomView,Session} from '../../game/types';
 import {guidanceFixture} from '../../game/guidance.ts';
 import {currentRoom} from '../../game/structure-board.ts';
 import {localActors} from '../../game/travel.ts';
+import {teamTactics} from '../../game/tactics.ts';
+import {matchIdea,type TrialPlan} from '../../game/trials.ts';
+import type {LegalChoice} from '../../game/legal-actions.ts';
+import {recall} from '../../game/deeds.ts';
 
-type Assistance={reply?:string;source?:'openai'|'fixture';audio?:string|null;version?:number};
+type Assistance={reply?:string;source?:'openai'|'fixture';audio?:string|null;version?:number;choice?:LegalChoice|null};
 
-async function assist(session:Session,version:number,input:{audio:true}|{text:string;guidance:true},signal?:AbortSignal):Promise<Assistance>{
+async function assist(session:Session,version:number,input:{audio:true}|{text:string;guidance:true}|{text:string;idea:true},signal?:AbortSignal):Promise<Assistance>{
  const response=await fetch(`/api/rooms/${session.code}/assist`,{method:'POST',
   headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.token}`},
   body:JSON.stringify({version,...input}),signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(20_000)])});
@@ -13,6 +17,17 @@ async function assist(session:Session,version:number,input:{audio:true}|{text:st
  const data:Assistance=await response.json();
  if(data.version!==version)throw new Error('This turn has changed');
  return data;
+}
+
+/** Suggestions are previews only. Never submit a provider's action or outcome. */
+export async function interpretIdea(text:string,plans:TrialPlan[],session:Session|null,room:RoomView|null,signal:AbortSignal){
+ const local=matchIdea(text,plans);
+ if(local||!session||!room||room.game?.options.aiEnabled!==true)return local;
+ try{
+  const {choice}=await assist(session,room.version,{text,idea:true},signal);
+  const action=choice?.action;
+  if(action?.type==='trial')return plans.find(p=>p.action.skill===action.skill&&p.action.subjectId===action.subjectId);
+ }catch(error){if(signal.aborted)throw error}
 }
 
 /** The server selects the committed caption. Clients cannot submit arbitrary text for paid speech. */
@@ -39,5 +54,6 @@ export async function askGameMaster({game,room,session,prompt,signal}:{game:Game
 export function suggestedQuestions(game:GameState):string[] {
  const foes=localActors(game).some(a=>a.enemy&&!a.defeated&&a.hp>0);
  const first=foes?'What do you know about the guardians?':currentRoom(game)?'How do I get back to the chapter?':!game.chest.opened?'What’s in the chest?':'How do I reach the gateway?';
- return [first,'What should I do next?','How do I play?'];
+ const team=teamTactics(game)&&foes&&localActors(game).filter(a=>!a.enemy&&a.hp>0&&!a.defeated).length>1;
+ return [recall(game)?'What do you remember about our choices?':first,'What should I do next?',team?'How can we work together?':'How do I play?'];
 }

@@ -1,6 +1,11 @@
 import type {Actor,GameState} from '../../game/types';
-import {canUsePassage,encounterCleared,getQuestAction,getValidTargets,techniqueTargets} from '../../game/engine.ts';
+import {activeChapterGoal,canUsePassage,encounterCleared,getQuestAction,getReachable,getValidTargets,techniqueTargets} from '../../game/engine.ts';
+import {distance} from '../../game/board-map.ts';
 import {TECHNIQUE} from '../../game/tactics.ts';
+import {groundAt} from '../../game/terrain.ts';
+import {inRuneRange} from '../../game/waystones.ts';
+import {landmark,LANDMARK,siteSpent} from '../../game/landmarks.ts';
+import {canEquip} from '../../game/relics.ts';
 import {currentRoom,passagesFor} from '../../game/structure-board.ts';
 import {CLASS_INFO,SUPPORT_ABILITY} from '../../game/types.ts';
 import {KEEPER_PROFILE,threatsAt} from '../../game/keepers.ts';
@@ -12,6 +17,11 @@ export function turnGuidance(game:GameState,actor:Actor|undefined,myTurn:boolean
  const danger=threatsAt(game,actor)[0];
  if(danger)return keeperWarning(danger,actor,danger.plan?.move==='hunt'&&game.tiles.some(t=>t.decoration==='refuge'));
  const quest=getQuestAction(game,actor);
+ const goal=activeChapterGoal(game);
+ if(tool==='move'&&goal?.kind==='rescue'&&goal.progress+1>=goal.need&&!actor.actionUsed){
+  if(quest?.available)return 'Last round to rescue the captive. Choose Free captive now to use your action.';
+  if(getReachable(game,actor).some(cell=>distance(cell,goal.at[0])<=1))return 'Last round to rescue the captive. Move beside them and choose Free captive.';
+ }
  const passages=passagesFor(game),nearby=passages.find(p=>canUsePassage(game,actor,p));
  if(nearby&&!quest?.available)return `${nearby.label}. Select the passage to travel.`;
  if(currentRoom(game)&&encounterCleared(game)){
@@ -22,6 +32,15 @@ export function turnGuidance(game:GameState,actor:Actor|undefined,myTurn:boolean
   if(!quest.available&&actor.movement===0)return `End your turn to recover movement, then reach the ${game.chest.opened?'gateway':'chest'}.`;
   if(!quest.available&&tool!=='move')return `Choose Move. ${quest.hint}`;
   return passages.length?`${quest.hint} You can also use a marked passage.`:quest.hint;
+ }
+ if(tool==='move'){
+  if(goal?.kind==='hold'&&!distance(goal.at[0],actor))return `Stay here until round end to charge the lantern stone (${goal.progress}/${goal.need}). ${actor.actionUsed?'End your turn when ready.':'You can still act.'}`;
+  if(canEquip(game,actor)&&!actor.relic)return 'Relics found. Open Gear to equip one for free.';
+  const site=landmark(game);
+  if(site&&!siteSpent(game)&&distance(actor,site)<=1)return `${LANDMARK[site.landmark].name} in reach. Open ${canEquip(game,actor)?'Gear':'Sites'} to see who it affects.`;
+  if(inRuneRange(game,actor))return 'Waystone in reach. Choose a free rune before moving on.';
+  if(!actor.actionUsed&&game.tiles.some(t=>groundAt(game,t)==='cracked'&&distance(t,actor)===1))
+   return `Cracked obstacle nearby. Open ${canEquip(game,actor)?'Gear':'Sites'} → Field to break through for one action.`;
  }
  if(tool==='technique'){
   const t=TECHNIQUE[actor.heroClass],who=t.target==='ally'?'ally':'foe';
