@@ -40,11 +40,11 @@ The World step combines the previous direct prompt and conversation flows. It gi
 
 ## Title menu and quick start
 
-Camp is now a game title menu instead of a two-column introduction. The left panel holds the title and a vertical list: Continue quest (when a save exists), New quest, Play with friends, Adventures, Adventurer’s guide and Game settings. New quest and Play with friends open short submenus (Quick start / Create your own; Gather party / Join party) with a one-line description under each choice. Arrow keys, Home and End move through the list and Escape returns to the main menu. The shared panorama fills the rest of the screen and follows Paint/Pixel and 2D/2.5D like any other scene; on phones it becomes a band above the menu. The interactive board preview was removed from Camp.
+Camp holds the painted title, a vertical menu and quiet controls for mute and Sound. The recent quests panel shows up to three active adventures in order of most recent updates. Pinned quests stay at the top of the full library. Phones put the first quest above the menu with a shortcut to all saves. Arrow keys, Home and End move through the menu and Escape returns from its submenus.
 
 The shared header stays mounted, but its Camp/Adventures buttons are hidden on Camp because the menu already offers them. They keep their slots, so nothing moves when they return on other screens.
 
-Quick start opens Set Out with The Ever-Speaking One’s Steady personality, The Lantern Road and the default hero. It uses its own choices and leaves the saved setup draft available for a later custom quest.
+Quick start rolls an authored tale, roster hero, Game Master and world seed. Roll again always changes the tale and hero. Use starter quest selects Corin and The Lantern Road. Quick start keeps live AI and generated sounds off, even with saved AI preferences, and leaves custom drafts alone.
 
 ## 2D and 2.5D presentation
 

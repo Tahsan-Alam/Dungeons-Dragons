@@ -10,7 +10,7 @@ import {lastPlannedChapter,parseBlueprint,parseHero} from '../game/creation.ts';
 import type { BoonId, GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session } from '../game/types.ts';
 import { HERO_CLASSES } from '../game/types.ts';
 import { HEROES } from '../game/presets.ts';
-import { companion } from '../game/party.ts';
+import { companion,HEARTBEAT_MS,OFFLINE_AFTER } from '../game/party.ts';
 import type { RoomPreview } from '../game/types.ts';
 import { applyAction, createGame, runBots } from '../game/engine.ts';
 import {chapterStructureRecipe,installChapterStructure,PREVIOUS_CHAPTER} from '../game/structure-board.ts';
@@ -25,7 +25,7 @@ import {MAX_STRUCTURE_ROOMS} from '../game/structure-recipe.ts';
 
 export const ROOM_CAPACITY = 10;
 export const ROOM_LIFETIME = 30 * 24 * 60 * 60 * 1000;
-export const OFFLINE_AFTER = 45_000;
+export {OFFLINE_AFTER};
 const HOST_TRANSFER_AFTER = 90_000;
 const TRANSFER_LIFETIME = 3 * 60_000;
 const CLASSES: readonly HeroClass[] = HERO_CLASSES;
@@ -291,7 +291,7 @@ export class RoomService {
       const record=await this.load(code), playerId=this.authenticate(record,tokenHash), next=structuredClone(record),now=this.now();
       const player=next.room.players.find(p=>p.id===playerId)!;
       let touched=false;
-      if(!passive&&now-player.lastSeen>=15_000) {player.lastSeen=now;touched=true;}
+      if(!passive&&now-player.lastSeen>=HEARTBEAT_MS) {player.lastSeen=now;touched=true;}
       if(!passive&&this.transferHost(next,now)) {next.room.version++;touched=true;}
       if(touched) {
         this.bump(next,now);

@@ -96,7 +96,7 @@ html:root[data-color-mode][data-theme] body .title-screen .recent-quests .recent
  .recent-quests{padding-inline:9px}
  .recent-quests h2{font-size:15px}
  .recent-info strong{font-size:15px}
- .recent-party .recent-face:nth-child(n+2){display:none}
+ .recent-party .recent-face+.recent-face{margin-left:-14px}
 }
 @media(max-height:580px) and (orientation:landscape),(min-aspect-ratio:2/1){
  .title-audio{top:10px;left:14px;right:auto}
@@ -109,7 +109,7 @@ html:root[data-color-mode][data-theme] body .title-screen .recent-quests .recent
  .title-screen:has(.recent-quests){padding-top:calc(26px + 64vw)}
  .title-screen:has(.recent-quests) .title-panel{padding-top:0}
  .recent-quests{order:-1;margin-bottom:10px;padding-bottom:3px}
- .recent-quests .recent-card~.recent-card{display:none}
+ html:root[data-color-mode][data-theme] body .title-screen .recent-quests .recent-card~.recent-card{display:none}
 }
 @media(max-width:370px){
  html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item{font-size:16px;letter-spacing:.04em;min-height:44px;padding-inline:8px}

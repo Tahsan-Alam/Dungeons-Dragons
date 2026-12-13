@@ -87,7 +87,7 @@ export interface RoomPlayer extends PlayerSpec { ready: boolean; lastSeen: numbe
 export interface RoomPreview { code: string; title: string; world: string; biome: Biome; host: string; started: boolean; capacity: number; players: { name: string; heroId?: string; heroClass: HeroClass; bot: boolean; ready: boolean }[]; }
 export type ReplayCommand = {type:'narration';record:StoryRecord}|{type:'steer';text:string}|{type:'action';playerId:string;action:GameAction;travel?:true}|{type:'depart';playerId:string;run:boolean};
 export interface ReplayArchive { schemaVersion:1; initial:GameState; commands:ReplayCommand[]; complete:boolean; }
-export interface RoomView { code: string; hostId: string; version: number; players: RoomPlayer[]; options: GameOptions; game: GameState | null; createdAt: number; replay?:ReplayArchive; }
+export interface RoomView { checkedAt?:number; code: string; hostId: string; version: number; players: RoomPlayer[]; options: GameOptions; game: GameState | null; createdAt: number; replay?:ReplayArchive; }
 export interface Session { code: string; playerId: string; token: string; }
 export const DEFAULT_OPTIONS: GameOptions = {rules:'simple', seed:'moss-and-moonlight', narrator:'warm', biome:'woodland', companions:2};
 export const HERO_COLORS = ['#ef997c','#a3bbf0','#edcf75','#b19bd3','#8ac4ae','#f0a6b2','#87bdcf','#cbad81','#b2c877','#a4a4bf'];

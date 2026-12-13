@@ -1,4 +1,5 @@
 'use client';
+import {PresenceMark} from './Presence';
 import {useEffect,useRef,useState,type KeyboardEvent} from 'react';
 import {SlidersHorizontal,ChevronRight} from 'lucide-react';
 import type {SavedAdventure,SavedHero} from '../../game/library';
@@ -42,7 +43,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
   ],
  };
  const items=menus[view];
- const recent=games.filter(g=>!g.archived&&(g.status==='playing'||g.status==='lobby')).slice(0,3);
+ const recent=games.filter(g=>!g.archived&&(g.status==='playing'||g.status==='lobby')).sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,3);
  // Moving between menus is the player's action, so focus follows it; the first visit leaves focus alone.
  useEffect(()=>{if(moved)list.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()},[view,moved]);
  function keys(event:KeyboardEvent<HTMLUListElement>){
@@ -73,21 +74,25 @@ function SavedFace({member}:{member:SavedHero}){
  const painting=usePaintedFigure(member.portrait);
  const preset=member.custom?undefined:member.heroId?HEROES.find(h=>h.id===member.heroId):rosterHero(member);
  const figure=painting??preset;
- return <span className="recent-face" title={member.name+(member.bot?' · Bot':' · Player')}>
-  <Portrait art={figure?.art??customHeroArt(member)} face={figure?.face??CUSTOM_FACE} ratio={HERO_ART_RATIO} width={34} height={34} scale={1.6}/>
+ return <span className="recent-face" title={member.name+' · '+(member.bot?'Bot':member.presence??'Player')}>
+  <Portrait art={figure?.art??customHeroArt(member)} face={figure?.face??CUSTOM_FACE} ratio={HERO_ART_RATIO} width={34} height={34} scale={1.6}/><PresenceMark status={member.bot?'Bot':member.presence}/>
  </span>;
 }
 
 function RecentQuest({game:g,disabled,onResume}:{game:SavedAdventure;disabled:boolean;onResume:Props['onResume']}){
  const party=g.party??[],bots=party.filter(p=>p.bot).length,people=party.length-bots;
+ const faces=[...party].sort((a,b)=>Number(!!b.you)-Number(!!a.you)||Number(a.bot)-Number(b.bot));
+ const online=party.filter(p=>p.presence==='Online').length;
+ const live=party.some(p=>!p.bot&&p.presence&&p.presence!=='Unknown');
  const title=g.taleTitle&&g.title.startsWith(g.heroName+' · ')?g.taleTitle:g.title;
  const status=g.status==='lobby'?'Party camp':g.kind==='solo'?'Chapter '+(g.scene+1):g.yourTurn?'Your turn':g.turnOf?g.turnOf+'’s turn':'In progress';
  return <button type="button" className="recent-card" disabled={disabled} onClick={()=>onResume(g.id)}>
   <span className="sr-only">Continue quest </span>
   <span className="recent-info"><span>{g.kind==='solo'?'Solo':'Multiplayer'} · {status}</span>
    <strong>{title}</strong><small>{g.heroName}{party.length?' · '+people+(people===1?' player':' players')+(bots?' · '+bots+(bots===1?' bot':' bots'):''):''}</small>
+   {g.kind==='online'?<small>{live?online+' online at last check':'Saved party'}</small>:null}
   </span>
-  <span className="recent-party" aria-hidden="true">{party.slice(0,3).map((member,i)=><SavedFace key={i} member={member}/>)}{party.length>3?<span>+{party.length-3}</span>:null}</span>
+  <span className="recent-party" aria-hidden="true">{faces.slice(0,3).map((member,i)=><SavedFace key={i} member={member}/>)}{party.length>3?<span>+{party.length-3}</span>:null}</span>
   <ChevronRight aria-hidden="true" size={18}/>
  </button>;
 }

@@ -118,11 +118,12 @@ async function titleAudio(page,origin){
   const music=[];
   page.on('request',req=>{if(req.url().includes('/audio/music/'))music.push(req.url())});
   await page.goto(origin);
-  await page.getByRole('button',{name:'Unmute game sounds'}).waitFor();
+  await page.getByRole('button',{name:'Mute game sounds',exact:true}).waitFor();
   await page.evaluate(()=>localStorage.setItem('painted-realms.audio.v1',JSON.stringify({musicOn:true,effectsOn:true,interfaceOn:false,musicVolume:.35})));
-  // The standard player fixture disables sound on every navigation. Send a preference change as another tab would.
-  await page.evaluate(()=>window.dispatchEvent(new StorageEvent('storage',{key:'painted-realms.audio.v1',newValue:localStorage.getItem('painted-realms.audio.v1')})));
+  await page.reload();
   await click(page,/^Mute game sounds$/);
+  await page.getByRole('button',{name:'Unmute game sounds'}).waitFor();
+  await page.reload();
   await page.getByRole('button',{name:'Unmute game sounds'}).waitFor();
   assert.deepEqual(music,[]);
   const track=page.waitForRequest(req=>req.url().endsWith('/audio/music/title.mp3'));
@@ -346,8 +347,21 @@ async function solo(page, origin) {
   await page.locator('.gm-asked + .gm-line').waitFor();
   await click(page,/Return to the encounter/i);
   const hero = page.locator('.ph-hero');
+  await page.setViewportSize({width:1366,height:820});
   const saved = await hero.innerText();
   await page.reload();
+  await click(page,/View all/i);
+  await click(page,/^Archive$/i);
+  await page.getByRole('tab',{name:/Archived.*1/}).waitFor();
+  await click(page,/^Camp$/i);
+  await page.reload();
+  await page.getByRole('button',{name:'New quest',exact:true,disabled:false}).waitFor();
+  assert.equal(await page.locator('.recent-card').count(),0);
+  await click(page,/Saved adventures/i);
+  await page.getByRole('tab',{name:/Archived/}).click();
+  await click(page,/^Restore$/i);
+  await page.getByRole('tab',{name:/In progress.*1/}).waitFor();
+  await click(page,/^Camp$/i);
   await click(page,/Continue quest/i);
   await hero.waitFor({state:'attached'});
   assert.equal(await hero.innerText(),saved);
@@ -373,6 +387,8 @@ async function party(host, guest, phone, origin) {
   await click(guest,/^Done$/);
   await click(guest,/^Join as Rook$/);
   await host.locator('.camp-list').getByText('Rook',{exact:true}).waitFor();
+  await host.locator('.camp-list li').filter({hasText:'Rook'}).getByText(/Online/).waitFor();
+  await host.locator('.camp-list [data-state="Bot"]').first().waitFor();
   await click(guest,/^Ready$/i);
   await guest.getByRole('button',{name:/Not ready yet/}).waitFor();
   // Wait for the host to receive the guest's ready command before changing the roster.
@@ -431,7 +447,7 @@ try {
     });
     return page;
   }
-  await titleAudio(await player(),origin);
+  await titleAudio(await browser.newPage({reducedMotion:'reduce'}),origin);
   await recoverAI(await player(), origin);
   await quickStart(await player(), origin);
   await solo(await player(), origin);

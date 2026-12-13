@@ -11,7 +11,7 @@ All requests use same-origin URLs. POST requests require JSON, at most 8 KiB. Su
 | Endpoint | Request | Response |
 |---|---|---|
 | `POST /api/rooms` | `{name, heroClass, options, requestId}` | `{session, room}` |
-| `POST /api/rooms/join` | `{code, name, heroClass, requestId}` | `{session, room}` |
+| `POST /api/rooms/join` | `{code, name, heroClass, requestId, heroId? or customHero?}` | `{session, room}` |
 | `GET /api/rooms/:code?version=N` | `Authorization: Bearer <session.token>` | `{room}` or `{unchanged:true, version, players, hostId}` |
 | `POST /api/rooms/:code` | Same authorization, `{requestId,version,command}` | `{room}` or `{left:true}` |
 | `POST /api/rooms/:code/transfer` | New device sends `{action,requestId}` with `begin`, `collect` or `cancel` | Pairing digits and expiry, waiting status, cancellation, or `{session,room}` after collection |
@@ -35,11 +35,11 @@ Commands likewise use a fresh UUID request ID for a new user intention. Retry an
 
 Commands: `ready` with `ready`; `options` with complete `options`; `addBot` with optional `heroClass`; `remove` with `playerId`; `start`; `action` with `action`; `skip`; `leave`. Host-only commands are options, addBot, remove, start, and skip. Settings and roster changes are lobby-only. A departing human's character becomes a scripted companion during play. A passage action sends `{type:'passage',passageId}` from a board marker. The server checks the active hero, the marker on the current board, adjacency, and the encounter state before moving the whole party.
 
-Poll about once per second during an active game and more slowly in the lobby. Presence writes happen at most every 15 seconds per seat. Unchanged responses omit the full board and history. A host may skip a current player's turn after that player has not polled for 45 seconds. After 90 seconds without host presence, an active human becomes host. Closing a tab does not remove a seat; explicitly Leave to release it.
+Poll about once per second during an active game and more slowly in the lobby. Active polls refresh each seat every 15 seconds. Hidden tabs stop polling. Camp, the turn order and the party panel use server time to mark a seat Away at 20 seconds and Offline at 45 seconds. These labels describe check-ins for this quest, not activity elsewhere. Unchanged responses omit the full board and history. A host may skip a current player's turn after that player has not polled for 45 seconds. After 90 seconds without host presence, an active human becomes host. Closing a tab does not remove a seat; explicitly Leave to release it.
 
 Visible sessions retry network failures with increasing delays up to 15 seconds. Returning to the tab or regaining connectivity triggers a fresh check, subject to the server's rate limit. Transfer requests use the join limit for new requests, command limits for approvals and the read limit for collection or cancellation. Each room holds at most 20 active requests.
 
-The Games screen checks one unarchived waiting room every 2.5 seconds, rotating through saved seats. These reads use `background=1`, which does not heartbeat, transfer hosts, or extend expiration. Archiving stops these checks. Background checks stop when the page is hidden or a game is open. Human turns are never automatically submitted while away.
+The title menu and Saved adventures check one unarchived waiting room every 2.5 seconds, rotating through saved seats. These reads use `background=1`, which does not heartbeat, transfer hosts, or extend expiration. Archiving stops these checks. Background checks stop when the page is hidden or a game is open. Human turns are never automatically submitted while away.
 
 The local library uses IndexedDB, with one record per adventure. Each record contains its own board, saved seat, metadata, and replay. Serialized saves and revision checks prevent another tab's newer progress from being silently overwritten. Opening a saved game reloads its persisted record. Legacy solo data imports once; each legacy online seat imports independently. Deleting an entry removes this browser's copy and seat and atomically stores a deletion marker, so another tab's pending save or a legacy import cannot resurrect it. Explicitly leaving a live room converts its character to a companion. Neither action deletes another player's shared room.
 

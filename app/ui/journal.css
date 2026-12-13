@@ -160,3 +160,9 @@ html[data-color-mode][data-theme] dialog.modal.parchment-note .dialog-actions :i
 html[data-color-mode][data-theme] dialog.modal.parchment-note .dialog-actions :is(.button.primary,.button.danger):hover:not(:disabled){background:linear-gradient(180deg,#c84634,#982f22)}
 html[data-color-mode][data-theme] dialog.modal.parchment-note .dialog-actions .button:disabled{opacity:.5}
 html[data-color-mode][data-theme] dialog.modal.parchment-note :is(button,input):focus-visible{outline:1.5px solid #8a2f22;outline-offset:3px}
+
+.adv-roster{font:500 14px/1.4 var(--body)}
+.adv-roster summary{cursor:pointer;padding-block:6px;color:#f3d195}
+.adv-roster ul{max-height:144px;overflow-y:auto;list-style:none;padding:0;margin:0}
+.adv-roster li{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:center;padding:5px 10px 5px 0}
+.adv-roster .presence-face{height:12px}

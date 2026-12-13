@@ -1,4 +1,6 @@
 'use client';
+import {PresenceMark} from './Presence';
+import {seatPresence} from '../../game/party';
 import {useChangeCue} from './sound/useCue';
 import {useEffect,useRef,useState} from 'react';
 import type {CSSProperties} from 'react';
@@ -59,6 +61,7 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
   const figure=paintedFigure(p.customHero?.portrait??(i===0?room.options.creation?.hero.portrait:undefined))??hero;
   return {p,art:figure?.art??customHeroArt(p),face:figure?.face??CUSTOM_FACE,wide:hero?.id==='mira'&&figure===hero};
  });
+ const presence=(p:RoomPlayer)=>seatPresence(p,reconnecting?undefined:room.checkedAt);
  const status=(p:RoomPlayer)=>p.ready?<span className="camp-ready"><Check size={11}/>Ready</span>:<span className="camp-not-ready"><span aria-hidden="true"/>Not ready</span>;
  const remove=(p:RoomPlayer)=>host&&p.id!==session.playerId?<button type="button" className="camp-remove" aria-haspopup={p.bot?undefined:'dialog'} aria-label={`Remove ${p.name}`} data-tooltip={`Remove ${p.name}`} disabled={busy} onClick={()=>p.bot?command({type:'remove',playerId:p.id}):setRemoveId(p.id)}><Icon name="close" size={16}/></button>:null;
 
@@ -109,8 +112,8 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
       </div>
       <ul className="camp-list" aria-label="Party" tabIndex={host?undefined:0}>
        {party.map(({p,art,face})=><li key={p.id}>
-        <Portrait art={art} face={face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/>
-        <span><strong>{p.name}{p.id===session.playerId?' (you)':''}</strong><span>{CLASS_INFO[p.heroClass].name}{p.bot?' · Companion':p.id===room.hostId?' · Host':''}</span></span>{status(p)}{remove(p)}
+        <span className="presence-face"><Portrait art={art} face={face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/><PresenceMark status={presence(p)}/></span>
+        <span><strong>{p.name}{p.id===session.playerId?' (you)':''}</strong><span>{CLASS_INFO[p.heroClass].name}{p.id===room.hostId?' · Host':''} · {presence(p)}</span></span>{status(p)}{remove(p)}
        </li>)}
       </ul>
      </section>
