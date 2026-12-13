@@ -32,8 +32,8 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
    {id:'settings',label:'Game settings',tip:'Appearance, sound, key bindings and play preferences.',icon:'gear',run:onSettings},
   ],
   quest:[
-   {id:'quick',label:'Quick start',detail:'No live AI. Roll a hero and story with built-in art. Reroll or play.',icon:'spark',run:onQuick,locked:disabled},
-   {id:'create',label:'Create your own',detail:'Choose a Game Master, shape your world and make a hero. AI optional.',icon:'dice',run:()=>onNew('solo'),locked:disabled},
+   {id:'quick',label:'Quick start',detail:'No live AI. Roll a hero and story with built-in art. Reroll or play.',icon:'bolt',run:onQuick,locked:disabled},
+   {id:'create',label:'Create your own',detail:'Choose a Game Master, shape your world and make a hero. AI optional.',icon:'spark',run:()=>onNew('solo'),locked:disabled},
    back,
   ],
   friends:[
