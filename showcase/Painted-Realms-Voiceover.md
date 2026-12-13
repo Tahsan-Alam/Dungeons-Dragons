@@ -1,20 +1,24 @@
-# Painted Realms
+# Prism Realm
+
+Tahsan Ul Alam, Daniel Marshall, Camden Richgruber
 
 ## Recording guide for the 4:51 cut
 
-Both MP4s share the same picture at 1920 × 1080 and 24 fps. Keep the first frame at 00:00. The film ends nine seconds before the five-minute limit.
+Both MP4s share the same picture at 1920 × 1080 and 24 fps. The opening card is silent from **00:00?00:06**. Music starts on the game menu at **00:06** and fades out before **04:34**. The final two cards are silent through **04:51**. The film ends nine seconds before the five-minute limit.
 
-- **Showcase** includes music, effects, a synthetic sample question and two in-game AI voice excerpts. Leave space at **00:17–00:32** and **01:38–01:54** for the voices.
+- **Showcase** includes music, effects and two in-game AI voice excerpts. Record the player’s question at **00:17–00:22**. Leave space for Elowen at **00:22–00:32** and **01:38–01:54**.
 - **Silent** has no audio stream. To record over game sounds alone, align **Painted-Realms-Music-and-Effects.m4a** with the start of this file. That track contains no spoken lines.
 - The lines below are a suggested script. Use the time ranges as entry points. The pauses let viewers read the prompts and see the rolls.
 
 ## Speaker 1 · Build the adventure
 
-**00:00–00:11**  When everyone wants to play, who prepares the adventure and runs the table? We built Painted Realms so the whole group can play together.
+**00:00–00:11**  Welcome to Prism Realm. In Painted Realms, three players share an adventure with an AI Game Master who responds to their choices.
 
 **00:11–00:17**  We call our Game Master Elowen. We gave her a mischievous streak.
 
-**00:17–00:32**  Let the live voice exchange play. For the silent cut, you could say, “We tried a voice question about a lighthouse at dusk. Elowen imagined a drowned horizon and half-submerged rooftops. We turned that image into a rescue mission.”
+**00:17–00:22**  Player line to record in your own voice — “What would a lighthouse keeper see from a flooded tower at dusk?”
+
+**00:22–00:32**  Let Elowen’s reply play. For the silent cut, you could say, “Elowen imagined a drowned horizon and half-submerged rooftops. We turned that image into a rescue mission.”
 
 **00:32–00:44**  A lighthouse has gone dark. Mira, the keeper, is missing. The AI turns that brief into a world we can inspect, complete with salt wolves and a rising tide.
 
@@ -24,7 +28,7 @@ Both MP4s share the same picture at 1920 × 1080 and 24 fps. Keep the first fram
 
 **01:12–01:24**  We describe copper curls, a teal cloak and a brass clasp. The portrait generator paints Rowan, while his ranger class determines what he can do.
 
-**01:24–01:38**  For this run, three software agents each play one hero in a shared room. Rowan scouts ahead, Corin holds the front line, and Sister Amara keeps everyone standing.
+**01:24–01:38**  Three players share a room, each controlling one hero. From left to right, Sister Amara heals the party, Rowan scouts ahead, and Corin holds the front line.
 
 ## Speaker 2 · Show the table in action
 
@@ -44,7 +48,7 @@ Both MP4s share the same picture at 1920 × 1080 and 24 fps. Keep the first fram
 
 ## Speaker 3 · Explain the consequences
 
-**03:20–03:34**  When we ask what Elowen remembers, she names both choices. She even explains how mercy helps in future negotiations. We ask her to keep the ferry in sight and give us a hopeful ending.
+**03:20–03:34**  When we ask what Elowen remembers, she names both choices. She even explains how mercy helps in future negotiations. The host asks her to keep the ferry in sight and give the ending a hopeful tone.
 
 **03:34–03:46**  The journal keeps what happened. The Warden announces the next attack, and Rowan takes advantage of the opening Corin created.
 
@@ -52,16 +56,16 @@ Both MP4s share the same picture at 1920 × 1080 and 24 fps. Keep the first fram
 
 **04:00–04:16**  Amara heals Rowan. Corin lands the final follow-up and recovers the shard. All three heroes are still standing as Amara reaches the gateway.
 
-**04:16–04:26**  Remember the promise of safe passage? The guardian Amara spared comes back to guide the party home.
+**04:16–04:26**  Remember the promise of safe passage? Because Amara spared the guardian, it returns to guide us home. Our choice changed the ending.
 
 **04:26–04:34**  We can replay a favorite roll. The game reconstructs it from the actions that actually happened.
 
 **04:34–04:45**  The AI drafts the adventure. Players approve it. The engine checks every move and rolls the dice. Those results give the narrator something real to remember.
 
-**04:45–04:51**  That was our Brinefall. What would your party have done?
+**04:45–04:51**  Thank you for watching. What would your party have done?
 
 ## Production notes
 
-The footage comes from a local multiplayer session. Three sub-agents each ran a separate decision policy. The recording driver used their choices in the game interface and through its authenticated room commands. The party won in five rounds. The edit shortens waits and skips intervening turns. The live conversation was recorded separately with a synthetic question. The world, revised ferry name, hero suggestions, Rowan’s portrait, in-game guidance, narration and spoken reading came from the enabled services. Elowen’s advice and the actual choices are separate. Only Rowan was selected from the generated hero suggestions. Corin and Amara came from the roster.
+The footage comes from a local multiplayer session. The three player seats were automated for this recording. The campfire shot was recaptured with the saved party and Rowan?s original painting. The party won in five rounds. The edit shortens waits and skips intervening turns. A synthetic question prompted the live conversation during recording. The player audio has been removed so you can record that line yourself. The cursor and click indicators were reconstructed in editing from the controls, action log and recorded timing. The world, revised ferry name, hero suggestions, Rowan’s portrait, in-game guidance, narration and spoken reading came from the enabled services. Elowen’s advice and the actual choices are separate. Only Rowan was selected from the generated hero suggestions. Corin and Amara came from the roster.
 
 The game first returned bundled effects because its local server had no media bucket. The same adventure’s stored sound recipe was then processed through the game’s generator with local media storage and the original budget ledger. The optional mix places these effects against the recorded actions. The music and remaining effects come from the game’s CC0 library. Music by RandomMind, destin715, nbjdlukasabsolute, Tsorthan Grove and Juhani Junkala. Waves by randommind, dice by rpg and gull by rango-mango. See public/audio/CREDITS.md for sources.
