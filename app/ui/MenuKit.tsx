@@ -4,7 +4,7 @@ import type {CueName} from './sound/catalog';
 import type {KeyboardEvent,ReactNode} from 'react';
 import './menu-kit.css';
 
-/* The menu screens' own controls (Adventures, Table settings, the guide), drawn like a game's options menu.
+/* The menu screens' own controls (Adventures, Game settings, the guide), drawn like a game's options menu.
    Each chooser is one keyboard stop that ←/→ change; the arrows and notches are there for the pointer. */
 export type MenuOption<T extends string>={value:T;label:string};
 

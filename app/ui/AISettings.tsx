@@ -71,8 +71,8 @@ export default function AISettings({generatedEffects,onGeneratedEffects}:{genera
   <MenuRow name="AI voice" id={`${id}-voice`} why={configured?.voice?'Talk to the Game Master in the world creator. Calls send microphone audio to OpenAI.'+(configured.speech?' AI readings are optional during play.':''):'Your device can read captions when it supports speech.'}>
    {configured?.voice?<OnOff label="AI voice" describedBy={`${id}-voice`} disabled={!on||busy} on={access?.voiceEnabled??false} onChange={enabled=>void change({action:'feature',feature:'voice',enabled})}/>:<FeatureStatus access={access}/>}
   </MenuRow>
-  <MenuRow name="Hero painting" id={`${id}-painting`} why={configured?.portraits?`Ask fal to paint a custom hero. Up to ${access?.imagesPerDay} pictures a day.`:'Choose a roster hero or build one with the game’s artwork.'}>
-   {configured?.portraits?<OnOff label="Hero painting" describedBy={`${id}-painting`} disabled={!on||busy} on={access?.paintEnabled??false} onChange={enabled=>void change({action:'feature',feature:'paint',enabled})}/>:<FeatureStatus access={access}/>}
+  <MenuRow name="Character painting" id={`${id}-painting`} why={configured?.portraits?`Ask fal to paint a hero or Game Master. They share up to ${access?.imagesPerDay} pictures a day.`:'Use the game’s portraits or draw your own hero.'}>
+   {configured?.portraits?<OnOff label="Character painting" describedBy={`${id}-painting`} disabled={!on||busy} on={access?.paintEnabled??false} onChange={enabled=>void change({action:'feature',feature:'paint',enabled})}/>:<FeatureStatus access={access}/>}
   </MenuRow>
   <MenuRow name="World art" id={`${id}-world-art`} why={configured?.worldArt?`Ask fal to paint scenes and creatures on approval. Up to ${access?.worldImagesPerDay} pictures a day.`:'Worlds use scenes and creatures from the game’s collection.'}>
    {configured?.worldArt?<OnOff label="World art" describedBy={`${id}-world-art`} disabled={!on||busy} on={access?.worldArtEnabled??false} onChange={enabled=>void change({action:'feature',feature:'world',enabled})}/>:<FeatureStatus access={access}/>}

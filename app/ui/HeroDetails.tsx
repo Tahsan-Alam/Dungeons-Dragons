@@ -16,7 +16,7 @@ type Props={game:GameState;hero:Actor;mine:boolean;onClose:()=>void;children?:Re
 export default function HeroDetails({game,hero,mine,onClose,children}:Props){
  usePaintedTick();
  const drawing=heroDrawing(hero),info=CLASS_INFO[hero.heroClass];
- const profile=mine&&hero.playerId&&game.story?.campaign.characters[0]?.id===hero.playerId?game.options.creation?.hero:undefined;
+ const profile=hero.customHero??(mine&&hero.playerId&&game.story?.campaign.characters[0]?.id===hero.playerId?game.options.creation?.hero:undefined);
  const preset=profile&&drawing.preset?.profile.background!==profile.background?undefined:drawing.preset;
  const traits=(profile??preset?.profile)?.personality;
  const technique=game.tactics?TECHNIQUE[hero.heroClass]:null;

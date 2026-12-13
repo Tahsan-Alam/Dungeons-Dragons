@@ -52,3 +52,65 @@ html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-me
 }
 /* The title screen carries its own logo and every destination, so Camp has no app header. */
 .app-root[data-screen='home'] .app-header{display:none}
+
+/* Keep the controls in the dark sky and off the painted lettering. */
+.title-audio,.recent-quests{position:absolute;z-index:2;right:clamp(18px,4vw,72px);background:#101922ed;border:1px solid #dcb47278;box-shadow:0 6px 24px #07101c42;color:var(--title-ink)}
+.title-audio{top:max(18px,env(safe-area-inset-top));display:flex;align-items:center;border-radius:24px;padding-inline:4px}
+html:root[data-color-mode][data-theme] body .title-screen :is(.title-audio,.recent-quests) button{display:flex;align-items:center;justify-content:center;gap:8px;background:transparent;border:0;box-shadow:none;transform:none;color:inherit;font:600 15px/1.3 var(--body);letter-spacing:0;text-transform:none;border-radius:6px;min-height:44px;padding:0 12px}
+html:root[data-color-mode][data-theme] body .title-screen .title-audio button{border-radius:22px;min-width:44px}
+html:root[data-color-mode][data-theme] body .title-screen .title-audio button+button{position:relative}
+.title-audio button+button::before{position:absolute;content:'';left:0;height:20px;border-left:1px solid #dbc49d59}
+html:root[data-color-mode][data-theme] body .title-screen :is(.title-audio,.recent-quests) button:enabled:is(:hover,:focus-visible){color:#fff6db;background:#efd19420;transform:none;box-shadow:none}
+html:root[data-color-mode][data-theme] body .title-screen :is(.title-audio,.recent-quests) button:focus-visible{outline:2px solid #f7d597;outline-offset:2px}
+.title-item>svg,.title-audio svg,.recent-card>svg{flex:none;color:#e9bd7b}
+.title-menu .title-secondary{margin-top:6px;border-top:1px solid #f2d5a345;padding-top:6px}
+.title-menu .title-item{ text-shadow:0 2px 5px #101620 }
+.recent-quests{bottom:clamp(24px,7dvh,88px);width:clamp(340px,36vw,460px);padding:6px 14px 12px;border-radius:12px}
+.recent-quests header{display:flex;align-items:center;justify-content:space-between;padding-left:8px}
+.recent-quests h2{font:600 17px/1.3 var(--title-font);letter-spacing:.055em;color:#f6dbad;margin:0}
+html:root[data-color-mode][data-theme] body .title-screen .recent-quests header button{color:#f1ce95;font-size:14px;gap:3px;padding:0 5px}
+html:root[data-color-mode][data-theme] body .title-screen .recent-quests .recent-card{width:100%;text-align:left;justify-content:space-between;padding:12px 7px;gap:9px;border-top:1px solid #d7b78140;border-radius:0}
+.recent-info{display:grid;gap:3px;min-width:0;flex:1}
+.recent-info>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recent-info>span{font:600 12px/1.4 var(--body);letter-spacing:.035em;color:#efc384}
+.recent-info strong{font:600 17px/1.35 var(--heading)}
+.recent-info small{font:400 13px/1.35 var(--body);color:#d7d7d5}
+.recent-party{display:flex;align-items:center}
+.recent-face{border-radius:50%;background:#344252;border:1px solid #bba481;display:flex;overflow:hidden}
+.recent-face+.recent-face{margin-left:-10px}
+.recent-party>span:last-child:not(.recent-face){font-size:12px;margin-left:3px}
+@media(min-width:651px) and (max-width:1000px) and (orientation:portrait){
+ .title-art>img{width:180vw;height:auto}
+ .title-panel{padding-top:54vw}
+}
+@media(max-width:900px),(max-height:580px) and (orientation:landscape),(min-aspect-ratio:2/1){
+ .title-screen{flex-direction:column}
+ .title-screen:has(.recent-quests) .title-panel{flex:0 0 auto;padding-bottom:14px}
+ .recent-quests{position:relative;right:auto;bottom:auto;margin:0 auto 22px;width:min(90vw,420px)}
+}
+@media(max-width:650px) and (orientation:portrait){
+ .title-audio{top:8px;right:12px}
+ .title-art>img{top:26px}
+ .title-panel{padding-top:calc(26px + 64vw);padding-bottom:14px}
+ .title-nav{margin-block:0}
+ .recent-quests{padding-inline:9px}
+ .recent-quests h2{font-size:15px}
+ .recent-info strong{font-size:15px}
+ .recent-party .recent-face+.recent-face{margin-left:-14px}
+}
+@media(max-height:580px) and (orientation:landscape),(min-aspect-ratio:2/1){
+ .title-audio{top:10px;left:14px;right:auto}
+ .title-screen .title-art{height:100dvh}
+ .title-screen:has(.recent-quests) .title-panel{min-height:100dvh}
+ .title-screen .title-art>img{width:min(112vw,260dvh)}
+}
+
+@media(max-width:650px) and (orientation:portrait){
+ .title-screen:has(.recent-quests){padding-top:calc(26px + 64vw)}
+ .title-screen:has(.recent-quests) .title-panel{padding-top:0}
+ .recent-quests{order:-1;margin-bottom:10px;padding-bottom:3px}
+ html:root[data-color-mode][data-theme] body .title-screen .recent-quests .recent-card~.recent-card{display:none}
+}
+@media(max-width:370px){
+ html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item{font-size:16px;letter-spacing:.04em;min-height:44px;padding-inline:8px}
+}

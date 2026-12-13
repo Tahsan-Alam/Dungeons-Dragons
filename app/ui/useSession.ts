@@ -1,9 +1,10 @@
 'use client';
+import type {HeroProfile} from '../../game/creation';
 import {NARRATION_LIMIT} from '../../game/campaign';
 import {useEffect,useEffectEvent,useRef,useState} from 'react';
 import type { GameState, GameOptions, HeroClass, RoomView, RoomPlayer, Session, GameAction, PlayerSpec } from '../../game/types';
 import { HERO_COLORS } from '../../game/types';
-import {companion} from '../../game/party';
+import {companion,quickCompanions,seatPresence} from '../../game/party';
 import { createGame, applyAction, runBots } from '../../game/engine';
 import {AdventureStore,soloRecord,roomRecord,updateSoloRecord,sortedLibrary} from '../../game/library';
 import type {AdventureRecord,SavedAdventure} from '../../game/library';
@@ -15,7 +16,7 @@ const SESSION_KEY='painted-realms.room.v1';
 const ADMISSION_KEY='painted-realms.pending-admission.v1';
 const COMMAND_KEY='painted-realms.pending-command.v1';
 type JsonObject=Record<string,unknown>;
-type ApiData={room?:RoomView;session?:Session;unchanged?:true;version?:number;players?:RoomPlayer[];hostId?:string;left?:true};
+type ApiData={checkedAt?:number;room?:RoomView;session?:Session;unchanged?:true;version?:number;players?:RoomPlayer[];hostId?:string;left?:true};
 type PendingAdmission={path:string;parameters:JsonObject;requestId:string};
 type PendingCommand={code:string;playerId:string;payload:{requestId:string;version:number;command:unknown}};
 const object=(value:unknown):value is JsonObject=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -37,7 +38,9 @@ function write(key:string,value:unknown,store:Storage){try{if(value===null)store
 function parseData(value:unknown):ApiData {
  if(!object(value))throw new ApiError('The game server returned an unreadable response.',503,'INVALID_RESPONSE');
  const result:ApiData={};
- if(value.room!==undefined){if(!validRoom(value.room))throw new ApiError('The room response was incomplete. Please reconnect.',503,'INVALID_RESPONSE');result.room=value.room;}
+ if(finite(value.checkedAt))result.checkedAt=value.checkedAt;
+ if(value.room!==undefined){if(!validRoom(value.room))throw new ApiError('The room response was incomplete. Please reconnect.',503,'INVALID_RESPONSE');result.room=value.room;
+  if(result.checkedAt)result.room.checkedAt=result.checkedAt;}
  if(value.session!==undefined){if(!validSession(value.session))throw new ApiError('The room credentials were incomplete. Please retry.',503,'INVALID_RESPONSE');result.session=value.session;}
  if(value.unchanged===true){
   if(!Number.isInteger(value.version)||!validPlayers(value.players)||typeof value.hostId!=='string')throw new ApiError('The room response was incomplete.',503,'INVALID_RESPONSE');
@@ -107,6 +110,8 @@ export function useSession(){
   const previous=latest.current.room;
   if(!replace&&previous?.code===incoming.code&&previous.version>incoming.version)return;
   const next=previous?.code===incoming.code&&previous.version===incoming.version?{...incoming,players:mergePresence(previous.players,incoming.players)}:incoming;
+  // Command responses may arrive between timed polls. Keep the last server clock for this room.
+  if(!replace&&previous?.code===next.code&&!next.checkedAt)next.checkedAt=previous.checkedAt;
   latest.current.room=next;setRoom(next);
   if(latest.current.session)saveRoom(next,latest.current.session);
  }
@@ -183,7 +188,7 @@ export function useSession(){
   }
  }
  async function createRoom(name:string,heroClass:HeroClass,options:GameOptions,heroId?:string){return guarded(()=>admit('/api/rooms',heroId?{name,heroClass,heroId,options}:{name,heroClass,options}));}
- async function joinRoom(code:string,name:string,heroClass:HeroClass,heroId?:string){return guarded(()=>admit('/api/rooms/join',heroId?{code:code.trim().toUpperCase(),name,heroClass,heroId}:{code:code.trim().toUpperCase(),name,heroClass}));}
+ async function joinRoom(code:string,name:string,heroClass:HeroClass,heroId?:string,customHero?:HeroProfile){return guarded(()=>admit('/api/rooms/join',{code:code.trim().toUpperCase(),name,heroClass,heroId,customHero}));}
  async function receiveSeat(value:unknown){
   const {session:auth,room:incoming}=parseData(value);
   if(!auth||!incoming||auth.code!==incoming.code||!incoming.players.some(p=>p.id===auth.playerId&&!p.bot))
@@ -229,7 +234,7 @@ export function useSession(){
   try{
    if(!libraryReady)throw new Error('Saved games are still loading. Try again in a moment.');
    const players:PlayerSpec[]=[{id:'you',name,heroClass,color:options.creation?.hero.color??HERO_COLORS[0],bot:false}];
-   const classes:HeroClass[]=['cleric','ranger','mage','knight'];
+   const classes:HeroClass[]=options.builtInOnly?quickCompanions(options.seed,heroClass):['cleric','ranger','mage','knight'];
    for(let i=0;i<Math.min(9,Math.max(0,options.companions));i++)players.push(companion(players,classes[i%classes.length],`companion-${i}`));
    const initial=createGame(players,options),game=runBots(initial),record=soloRecord(game,newReplay(initial),crypto.randomUUID());
    void saveRecord(record).catch(()=>{});setSolo(game);closeRoom(false);select(record.meta.id);setError('');return true;
@@ -318,10 +323,28 @@ export function useSession(){
    if(!document.hidden){
     const waiting=[...records.current.values()].filter(r=>r.session&&!r.meta.archived&&!deleting.current.has(r.meta.id)&&['playing','lobby'].includes(r.meta.status));
     const record=waiting.length?waiting[index++%waiting.length]:null;
-    if(record?.session){try{
-     const data=await api(`/api/rooms/${record.session.code}?version=${record.room?.version??-1}&background=1`,undefined,record.session);
-     if(!stopped&&data.room&&records.current.get(record.meta.id)?.session?.token===record.session.token)savePolledRoom(data.room,record.session);
-    }catch(e){if(!stopped&&e instanceof ApiError&&e.terminal){const current=records.current.get(record.meta.id);if(current?.session?.token===record.session.token)void savePolledRecord({...current,session:null,revision:current.revision+1,meta:{...current.meta,status:current.game?.status==='playing'||!current.game?'unavailable':current.game.status,yourTurn:false}}).catch(()=>{});}}}
+    if(record?.session){
+     // Presence-only responses never rewrite a save or change its position in Recent quests.
+     const showPresence=(players?:RoomPlayer[],checkedAt?:number)=>{
+      if(stopped||records.current.get(record.meta.id)?.session?.token!==record.session?.token)return;
+      setLibrary(entries=>entries.map(g=>g.id!==record.meta.id||g.archived?g:{...g,party:g.party?.map((hero,i)=>{
+       const seat=players?.[i];
+       return {...hero,presence:seat&&seat.name===hero.name?seatPresence(seat,checkedAt):undefined};
+      })}));
+     };
+     try{
+      const data=await api(`/api/rooms/${record.session.code}?version=${record.room?.version??-1}&background=1`,undefined,record.session);
+      if(!stopped&&data.room&&records.current.get(record.meta.id)?.session?.token===record.session.token)savePolledRoom(data.room,record.session);
+      if((data.room?.version??data.version)===records.current.get(record.meta.id)?.room?.version)
+       showPresence(data.room?.players??data.players,data.checkedAt);
+     }catch(e){
+      showPresence();
+      if(!stopped&&e instanceof ApiError&&e.terminal){
+       const current=records.current.get(record.meta.id);
+       if(current?.session?.token===record.session.token)void savePolledRecord({...current,session:null,revision:current.revision+1,meta:{...current.meta,status:current.game?.status==='playing'||!current.game?'unavailable':current.game.status,yourTurn:false}}).catch(()=>{});
+      }
+     }
+    }
    }
    if(!stopped)timer=setTimeout(poll,2500);
   };void poll();return()=>{stopped=true;if(timer)clearTimeout(timer);};
@@ -341,7 +364,7 @@ export function useSession(){
     if(data.room)acceptPolledRoom(data.room);
     else if(data.unchanged&&data.players&&data.version===latest.current.room?.version){
      const previous=latest.current.room;
-     if(previous)acceptPolledRoom({...previous,players:mergePresence(previous.players,data.players),hostId:data.hostId??previous.hostId});
+     if(previous)acceptPolledRoom({...previous,checkedAt:data.checkedAt,players:mergePresence(previous.players,data.players),hostId:data.hostId??previous.hostId});
     }
     failures=0;setConnection('online');
    }catch(e){

@@ -11,6 +11,28 @@ import {DEFAULT_OPTIONS} from '../game/types.ts';
 const input:CreationRequest={action:'story',scope:'creation-test',requestId:'first',enabled:true,prompt:'A wandering library on a moon of silver trees.',message:'',narrator:gameMasterProfile('severe','Ink and Ash'),traits:{},history:[]};
 const config={mode:'openai',enabled:'I_ACCEPT_SMALL_API_CHARGES',key:'mock-only'};
 const envelope=(result:unknown)=>Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(result)}]}],usage:{input_tokens:100,output_tokens:200}});
+test('creator sends a different creative cue on reroll and validates AI guides and world-independent heroes',async()=>{
+ const cues:string[]=[];
+ const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async(_url,options)=>{
+  const body=JSON.parse(String(options?.body)),context=JSON.parse(body.input);
+  cues.push(context.inspiration);
+  assert.equal(body.text.format.strict,true);
+  if(context.action==='master'){
+   assert.equal(context.message,'Pip');
+   assert.ok(body.text.format.schema.properties.master.properties.guise.enum.includes('jester'));
+   return envelope({reply:'Try the door with bells!',master:{name:'Pip',guise:'jester',disposition:'mischievous'}});
+  }
+  assert.equal(context.story,undefined);
+  return envelope({reply:'Meet Rook.',hero:{name:'Rook',heroClass:'mage',personality:['Bold'],color:'#edcf75',background:'I lost the map.'}});
+ });
+ const request={...input,action:'master' as const,message:'Pip',prompt:'A clown',roll:0};
+ const first=await ai.createDraft(request);
+ assert.equal(first.master?.guise,'jester');assert.equal(first.source,'openai');
+ assert.deepEqual(await ai.createDraft(request),first);
+ assert.equal((await ai.createDraft({...request,requestId:'second',roll:1})).source,'openai');
+ assert.equal((await ai.createDraft({...input,action:'hero',requestId:'third',roll:2})).hero?.name,'Rook');
+ assert.equal(cues.length,3);assert.equal(new Set(cues).size,3);
+});
 test('built-in creation counts the entrance in an explicit chapter room total',()=>{
  for(const count of [1,2,3,4]){
   const draft=creationFixture({...input,enabled:false,prompt:`Chapter one has a ${count}-room signal tower.`});

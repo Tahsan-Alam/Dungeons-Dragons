@@ -1,4 +1,6 @@
 'use client';
+import {PresenceMark} from './Presence';
+import {seatPresence} from '../../game/party';
 import {trialOptions} from '../../game/trials';
 import {useEffect,useId,useEffectEvent,useMemo,useRef,useState,useImperativeHandle,type Ref,type ReactNode} from 'react';
 import {ChevronDown,CircleHelp,Menu} from 'lucide-react';
@@ -13,8 +15,6 @@ import {BOON,FOE_ROLE,TECHNIQUE,teamTactics} from '../../game/tactics';
 import {COVER,FOLLOW_UP,coverFrom} from '../../game/teamwork';
 import {goalStatus} from './GoalMarks';
 import type {BoonId} from '../../game/types';
-/** A player unseen for 45 seconds may be skipped by the host. (Read at render: the table re-renders on every poll.) */
-const awayLong=(lastSeen:number)=>Date.now()-lastSeen>45000;
 const BOON_ICON:Record<BoonId,string>={vigor:'heart',aim:'sword',bulwark:'shield',stride:'move',tonic:'potion',focus:'spark',light:'lantern'};
 import {intentWords} from './IntentMarks';
 import {actorBoardName,allActors,playerBoard} from '../../game/travel';
@@ -212,10 +212,17 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
  const incident=!locked&&myTurn&&mine&&tool==='move'&&!question?trialOptions(game,mine).find(p=>p.prompt):undefined;
  const cover=mine&&coverFrom(game,mine);
  const caption=currentNarration(game),host=!room||room.hostId===session?.playerId;
- const turnRole=(a:Actor)=>a.enemy?'Enemy':a.id===mine?.id?'You':a.bot?'Companion':'Player';
+ const presence=(a:Actor)=>{
+  const player=room?.players.find(p=>p.id===a.playerId);
+  return player?seatPresence(player,connection==='reconnecting'?undefined:room?.checkedAt):a.bot&&!a.enemy?'Bot':undefined;
+ };
+ const turnRole=(a:Actor)=>a.enemy?'Enemy':a.bot?'Bot':[a.id===mine?.id?'You':'Player',presence(a)].filter(Boolean).join(' · ');
  const turnWhen=(index:number)=>index===0?'acting now':index===1?'up next':`in ${index} turns`;
- const currentPlayer=room?.players.find(p=>p.id===actor?.playerId);const canSkip=!!room&&room.hostId===session?.playerId&&!!currentPlayer&&!currentPlayer.bot&&awayLong(currentPlayer.lastSeen);
- const hint=busy?'Saving your action…':moving?'Moving…':turnGuidance(game,actor,myTurn,tool);
+ const currentStatus=actor?presence(actor):undefined;
+ const waiting=actor&&!myTurn&&(currentStatus==='Away'||currentStatus==='Offline');
+ const canSkip=!!room&&host&&waiting&&currentStatus==='Offline';
+ const awayHint=waiting&&actor?actor.name+' is '+currentStatus.toLowerCase()+'. '+(canSkip?'You can skip this turn.':host?'You can skip after 45 seconds without a check-in.':'The host can skip after 45 seconds without a check-in.'):null;
+ const hint=busy?'Saving your action…':moving?'Moving…':awayHint??turnGuidance(game,actor,myTurn,tool);
  const fresh=journal===null&&(entries.find(e=>e.narration||e.event?.kind==='story')?.at??0)>seen;
  const ownResult=ownRoll?findAttackRollResult(game,ownRoll.request):undefined;
  if(ownRoll&&!ownResult&&!busy&&game.eventSequence>ownRoll.request.eventSequence)setOwnRoll(null);
@@ -251,15 +258,15 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
     <div className="ph-sound"><button type="button" className="ph-tool" aria-label="Music and voice" data-tooltip="Music and voice" aria-expanded={soundOpen} onClick={()=>setSoundOpen(!soundOpen)}><Icon name={music||voice?'sound':'mute'} size={17}/></button>
      {soundOpen?<div className="ph-popover" role="group" aria-label="Sound"><label><input type="checkbox" checked={music} onChange={onMusic}/>Music</label><label><input type="checkbox" checked={voice} onChange={onVoice}/>{narratorName}’s voice</label></div>:null}</div>
     <button type="button" className="ph-tool ph-guide" aria-label="Adventurer’s guide" data-tooltip="Adventurer’s guide" onClick={onHelp}><CircleHelp aria-hidden="true" size={18}/></button>
-    <button type="button" className="ph-tool ph-settings" aria-label="Table settings" data-tooltip="Table settings" onClick={onSettings}><Icon name="gear" size={17}/></button>
+    <button type="button" className="ph-tool ph-settings" aria-label="Game settings" data-tooltip="Game settings" onClick={onSettings}><Icon name="gear" size={17}/></button>
     <button type="button" className="ph-tool wide" aria-haspopup="dialog" data-tooltip="Pause · settings, saved adventures, the title (Esc)" onClick={()=>setPaused(true)}><Menu aria-hidden="true" size={17}/>Menu</button>
    </div>
   </header>
 
   {turns.length>1?<ol className="ph-turns ph-ui" aria-label={`Turn order · round ${game.round}`}>{turns.map((slot,index)=><li key={slot.actor.id} className={slot.nextRound?'round-break':undefined}>{slot.nextRound?<span className="ph-round" title={`Round ${game.round+1}`}>R{game.round+1}</span>:null}
-   <button type="button" className={`ph-turn ${slot.current?'now':''} ${slot.actor.enemy?'foe':'ally'}`} aria-current={slot.current?'true':undefined} aria-label={`${slot.actor.name}, ${turnRole(slot.actor)}, ${turnWhen(index)}`} data-tooltip={`${slot.actor.name} · ${turnRole(slot.actor)} · ${turnWhen(index)}`} onClick={()=>{setSideOpen(false);setSelectedId(slot.actor.id);if(slot.actor.enemy)setSideTab('foes')}}><ActorPortrait actor={slot.actor} biome={game.options.biome}/></button>
-   {index===0?<span className="ph-turn-label">Now</span>:index===1?<span className="ph-turn-label">Next</span>:null}
-   {slot.current&&canSkip?<button type="button" className="ph-skip" disabled={busy} onClick={onSkip}>Away · Skip</button>:null}</li>)}</ol>:null}
+   <button type="button" className={`ph-turn ${slot.current?'now':''} ${slot.actor.enemy?'foe':'ally'}`} aria-current={slot.current?'true':undefined} aria-label={`${slot.actor.name}, ${turnRole(slot.actor)}, ${turnWhen(index)}`} data-tooltip={`${slot.actor.name} · ${turnRole(slot.actor)} · ${turnWhen(index)}`} onClick={()=>{setSideOpen(false);setSelectedId(slot.actor.id);if(slot.actor.enemy)setSideTab('foes')}}><ActorPortrait actor={slot.actor} biome={game.options.biome}/><PresenceMark status={presence(slot.actor)}/></button>
+   {index===0?<span className="ph-turn-label">{waiting?currentStatus:'Now'}</span>:index===1?<span className="ph-turn-label">Next</span>:null}
+   {slot.current&&canSkip?<button type="button" className="ph-skip" disabled={busy} onClick={onSkip}>Offline · Skip</button>:null}</li>)}</ol>:null}
 
   <section id={sideId} className={`ph-side ph-glass ph-ui${sideOpen?' open':''}`} aria-label="Party and foes">
    <div role="tablist" aria-label="Characters" className="ph-tabs small" onKeyDown={event=>{
@@ -271,8 +278,8 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
     {(['party','foes'] as const).map(tab=><button type="button" key={tab} id={`${sideId}-${tab}`} role="tab" aria-controls={`${sideId}-roster`} aria-selected={sideTab===tab} tabIndex={sideTab===tab?0:-1} onClick={()=>setSideTab(tab)}>{tab==='party'?'Party':`Foes · ${foes.length}`}</button>)}
    </div>
    <div role="tabpanel" id={`${sideId}-roster`} aria-labelledby={`${sideId}-${sideTab}`}><ul>{(sideTab==='party'?party:foes).map(a=><li key={a.id}><button type="button" className={`ph-member ${a.id===game.activeActorId?'active':''} ${a.id===selectedId?'selected':''} ${a.hp<=0?'fallen':''}`} onClick={()=>{setSelectedId(a.id);setSideOpen(false);if(!a.enemy)setDetailId(a.id)}}>
-    <span className="ph-face"><ActorPortrait actor={a} biome={game.options.biome}/></span>
-    <span className="ph-member-info"><span className="ph-member-name"><span>{a.name}{a.id===mine?.id?<i> · you</i>:null}</span><b>{a.hp}/{a.maxHp}</b></span><span className={`ph-bar ${a.enemy?'foe':''} health-${healthLevel(a.hp,a.maxHp)}`}><span style={{width:`${Math.max(0,a.hp/a.maxHp)*100}%`}}/></span>{a.hp<=0?<small>Down</small>:a.guarding?<small>Guarding</small>:null}{a.enemy&&intentWords(game,a)?<small className="ph-intent">{intentWords(game,a)}</small>:null}{!a.enemy&&actorBoardName(game,a)!==boardName(game)?<small>{actorBoardName(game,a)}</small>:null}</span>
+    <span className="ph-face"><ActorPortrait actor={a} biome={game.options.biome}/><PresenceMark status={presence(a)}/></span>
+    <span className="ph-member-info"><span className="ph-member-name"><span>{a.name}{a.id===mine?.id?<i> · you</i>:null}</span><b>{a.hp}/{a.maxHp}</b></span>{!a.enemy&&presence(a)?<small className="party-presence" data-state={presence(a)}>{presence(a)}</small>:null}<span className={`ph-bar ${a.enemy?'foe':''} health-${healthLevel(a.hp,a.maxHp)}`}><span style={{width:`${Math.max(0,a.hp/a.maxHp)*100}%`}}/></span>{a.hp<=0?<small>Down</small>:a.guarding?<small>Guarding</small>:null}{a.enemy&&intentWords(game,a)?<small className="ph-intent">{intentWords(game,a)}</small>:null}{!a.enemy&&actorBoardName(game,a)!==boardName(game)?<small>{actorBoardName(game,a)}</small>:null}</span>
    </button></li>)}{sideTab==='foes'&&!foes.length?<li className="ph-note">No foes stand.</li>:null}</ul></div>
   </section>
 

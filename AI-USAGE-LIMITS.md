@@ -62,10 +62,10 @@ Added November 26, 2026.
 
 | Limit | Value |
 | --- | ---: |
-| Pictures per player per UTC day (`AI_IMAGES_PER_PLAYER_DAY`), for each kind | 4 Game Master + 4 hero (one picture per try), at most 12 |
-| Pictures per try | 1 at 768 × 1024 |
+| Pictures per player per UTC day (`AI_IMAGES_PER_PLAYER_DAY`) | 4 shared between Game Masters and heroes, at most 12 |
+| Pictures per try | 1 at 768 × 1024 for a hero or 896 × 896 for a Game Master |
 | Ledger reservation per try | $0.04 (fal lists $0.035 per megapixel) |
-| Player description | 80 characters, checked before painting |
+| Player description | 3 to 200 characters, checked before painting |
 | Stored picture size | 1.2 MB |
 
 Each try counts against the shared campaign/day/month ledger like text and speech. Failed or flagged tries keep their reservation and are never retried automatically.

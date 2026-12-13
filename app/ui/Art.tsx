@@ -7,6 +7,7 @@ import './world-palette.css';
 import './icon-motion.css';
 export function Icon({name,size=20,className}:{name:string;size?:number;className?:string}) {
  const paths:Record<string,React.ReactNode>={
+ bolt:<path d="M14 2 4 14h7l-1 8L20 10h-7Z"/>,
  pin:<><path d="M8 3h8m-7 0v6l-3 4v2h12v-2l-3-4V3M12 15v7"/></>,
  technique:<><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/><circle cx="12" cy="12" r="2.5"/></>,
  lantern:<><path d="M9 3h6M12 3v3M7.5 6h9l1 4v8l-2 3h-7l-2-3v-8Z"/><path d="M12 10c-1.4 1.6-1.4 3.4 0 5 1.4-1.6 1.4-3.4 0-5Z"/></>,

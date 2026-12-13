@@ -1,4 +1,4 @@
-/* Quest setup: Personality → World → Hero → Set Out. Desktop follows the 1280 × 720 design canvas; phones stack each screen. */
+/* Quest setup: Game Master, World and Hero in any order, then Set Out. Desktop follows the 1280 × 720 design canvas; phones stack each screen. */
 /* The setup is a full-window screen with no app header (its own Back leads home); it scrolls only when the window is too short. --qs-h is the height left for a step. */
 .app-root:is([data-screen=solo],[data-screen=online],[data-screen=join]) .app-header{display:none}
 .app-root:is([data-screen=solo],[data-screen=online],[data-screen=join])>.app-content>.qs{height:100%}
@@ -9,6 +9,8 @@
 .qs:not(.jp){grid-template-rows:minmax(0,1fr) auto;gap:0;overflow:hidden;padding-top:0;padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .qs-scroll{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(max-content,1fr);gap:18px;overflow:auto;overscroll-behavior:contain;scroll-padding-block:16px;margin-inline:-8px;padding:20px 8px;overflow-wrap:anywhere}
 .qs-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.qs:has(.creator-nav){background:radial-gradient(ellipse at 32% 45%,#172738 0%,#101a27 36%,#090f19 80%)}
+.qs:has(.creator-nav) .qs-footer{border-color:#746449}
 .qs-top h1{margin:0;font-size:clamp(24px,2.8vw,36px);line-height:1.16;outline:none;text-wrap:balance}
 .qs-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid #2a3440}
 .jp.qs .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
@@ -83,7 +85,7 @@ html:root[data-color-mode][data-theme] body .realm button.qs-filter.on{color:var
 .qs-storyteller strong,.qs-storyteller .qs-note{display:block}
 .qs-storyteller strong{font:600 14px/1.4 var(--body);margin-bottom:3px;color:#d6e9f6}
 .qs-story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:2px 20px}
-html:root[data-color-mode][data-theme] body .realm .qs-story-actions .qs-link{min-height:34px;text-align:left}
+html:root[data-color-mode][data-theme] body .realm .qs-story-actions .qs-link{display:inline-flex;align-items:center;gap:6px;min-height:34px;text-align:left}
 .qs .qs-fold{margin:0;padding-inline-start:12px;border-left:2px solid #9cc9ea;color:#d6e9f6}
 @media(pointer:coarse){html:root[data-color-mode][data-theme] body .realm .qs-story-actions .qs-link{min-height:44px}}
 .qs-summary-row{display:flex;align-items:center;gap:12px;padding:7px 0}
@@ -129,6 +131,24 @@ html:root[data-color-mode][data-theme] body .realm button.qs-own-chip[aria-check
 html:root[data-color-mode][data-theme] body .realm button.qs-own-swatch,.qs-own-swatch{width:28px;height:28px;min-height:28px;padding:0;border:2px solid #0f141b;border-radius:50%;box-shadow:0 0 0 1px #435263;cursor:pointer}
 html:root[data-color-mode][data-theme] body .realm button.qs-own-swatch[aria-checked="true"],.qs-own-swatch[aria-checked="true"]{box-shadow:0 0 0 2px #F1E5CF}
 .qs-own-note{margin:0;padding-top:10px;border-top:1px solid #2a3340;font:500 12.5px/1.45 Inter,system-ui,sans-serif;color:#8d99a6}
+
+@media(min-width:901px){
+ .qs-hero:has(.creator-hero) .qs-hero-stage{position:sticky;top:0}
+ .qs-hero:has(.creator-hero) .qs-stage{width:min(100%,clamp(235px,calc(100dvh - 435px),490px))}
+}
+@media(max-width:900px){
+ .qs-hero:has(.creator-hero) .qs-hero-stage{display:grid;grid-template-columns:40% minmax(0,1fr);gap:10px}
+ .qs-hero:has(.creator-hero) .qs-stage{max-width:260px;justify-self:center}
+ .qs-hero:has(.creator-hero) .qs-hero-info{align-items:flex-start;text-align:left}
+ .qs-hero:has(.creator-hero) .qs-hero-info h2{font-size:21px}
+ .qs-hero:has(.creator-hero) .qs-intro{font-size:13px}
+ .qs-hero:has(.creator-hero) .qs-epithet{display:none}
+ .qs-hero:has(.creator-hero) .realm-eyebrow{font-size:11px;letter-spacing:.06em}
+ .qs-hero:has(.creator-hero) .qs-filters{column-gap:0}
+}
+@media(max-width:400px){
+ html:root[data-color-mode][data-theme] body .realm .qs-hero:has(.creator-hero) button.qs-filter{padding-inline:8px;font-size:13px}
+}
 
 /* ---- Phones and narrow windows: one column, art first. ---- */
 @media(max-width:900px){

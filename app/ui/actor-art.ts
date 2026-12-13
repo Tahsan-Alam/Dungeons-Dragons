@@ -54,11 +54,11 @@ export const heroAnchor=(hero:HeroPreset)=>hero.id==='mira'?.58:.5;
 /** The full-body drawing that stands for a hero: their roster painting, or one drawn for them from their name,
     class and colour (app/ui/hero-figure.ts). Both share the art size, ground line and face position. */
 export interface HeroDrawing {art:string;face:FaceCentre;anchor:number;preset?:HeroPreset}
-export function heroDrawing(actor:Pick<Actor,'name'|'heroClass'|'color'>&{portrait?:string}):HeroDrawing{
+export function heroDrawing(actor:Pick<Actor,'name'|'heroClass'|'color'>&Pick<Actor,'portrait'|'customHero'>):HeroDrawing{
  // A painted portrait the player chose comes first, once the browser has cut it out; the drawing stands in meanwhile.
  const painted=actor.portrait?paintedFigure(actor.portrait):undefined;
  if(painted)return {art:painted.art,face:painted.face,anchor:.5};
- const preset=heroArtFor(actor);
+ const preset=actor.customHero?undefined:heroArtFor(actor);
  return preset?{art:preset.art,face:preset.face,anchor:heroAnchor(preset),preset}:{art:customHeroArt(actor),face:CUSTOM_FACE,anchor:.5};
 }
 export type Placement={x:number;y:number;width:number;height:number;top:number};

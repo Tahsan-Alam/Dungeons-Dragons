@@ -10,10 +10,10 @@ Use a fictional prompt and a fresh adventure. The steps below describe this bran
 
 | Goal | Start here | What you need |
 | --- | --- | --- |
-| Get to the board quickly | **New quest → Quick start → Begin adventure** | A loaded game. Leave AI adventures off for a local solo save. |
-| Show a complete encounter | **Short**, **Story**, **Streamlined**, two companions | One chapter. Set **Table settings → At the table → Other turns** to Fast or Skip. |
+| Get to the board quickly | **New quest → Quick start → Begin adventure** | A local solo save with built-in stories and artwork. Use **Use starter quest** for the original Corin demo. |
+| Show a complete encounter | **Short**, **Story**, **Streamlined**, two companions | One chapter. Set **Game settings → At the table → Other turns** to Fast or Skip. |
 | Demonstrate tactics | **Classic**, a ranger or rogue, **Watch** | An enemy in range. Compare rolls, a class power and enemy intent. |
-| Show collaborative creation | **Table settings → AI Features → AI adventures**, then **New quest → Create your own** | A configured server and enough shared allowance. A player never enters a provider key. |
+| Show collaborative creation | **Game settings → AI Features → AI adventures**, then **New quest → Create your own** | A configured server and enough shared allowance. A player never enters a provider key. |
 | Demonstrate two devices | **Play with friends → Gather party** | A shared HTTPS address, two browser profiles or devices, and one open seat. |
 
 ## Run the story demo

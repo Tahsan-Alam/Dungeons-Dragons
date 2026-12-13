@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {DEFAULT_AUDIO_PREFERENCES,normalizeAudioPreferences} from './audio-preferences.ts';
+import {DEFAULT_AUDIO_PREFERENCES,gameMuted,toggleGameMute,normalizeAudioPreferences} from './audio-preferences.ts';
 test('restored audio levels clamp to safe browser ranges and never restore playback',()=>{
  assert.deepEqual(normalizeAudioPreferences({voiceVolume:5,musicVolume:-1,speechRate:20,voice:true,music:true}),{...DEFAULT_AUDIO_PREFERENCES,voiceVolume:1,musicVolume:0,speechRate:1.5});
  assert.deepEqual(normalizeAudioPreferences({voiceVolume:NaN,musicVolume:Infinity,speechRate:'fast'}),DEFAULT_AUDIO_PREFERENCES);
@@ -35,4 +35,14 @@ test('generated effects require a separate explicit choice and do not turn on fo
  assert.equal(normalizeAudioPreferences({effectsOn:true}).generatedSfx,false);
  assert.equal(normalizeAudioPreferences({generatedSfx:'true'}).generatedSfx,false);
  assert.equal(normalizeAudioPreferences({generatedSfx:true}).generatedSfx,true);
+});
+
+test('quick mute restores the saved mix across reloads and respects individual switches',()=>{
+ const mix=normalizeAudioPreferences({musicOn:false,effectsVolume:.4,interfaceVolume:.25});
+ const muted=normalizeAudioPreferences(JSON.parse(JSON.stringify({...mix,...toggleGameMute(mix)})));
+ assert.ok(gameMuted(muted));
+ assert.deepEqual(normalizeAudioPreferences({...muted,...toggleGameMute(muted)}),mix);
+ assert.equal(normalizeAudioPreferences({...muted,interfaceOn:true}).beforeMute,undefined);
+ const legacy=normalizeAudioPreferences({musicOn:false,effectsOn:false,interfaceOn:false,beforeMute:'bad'});
+ assert.deepEqual(normalizeAudioPreferences({...legacy,...toggleGameMute(legacy)}),DEFAULT_AUDIO_PREFERENCES);
 });

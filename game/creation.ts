@@ -1,3 +1,4 @@
+import {GUIDES,GUISES,INSPIRATIONS,isGuise,rollHero,rollMaster,type Guise,type MasterDesign} from './creator-rolls.ts';
 import type {Biome,HeroClass} from './types.ts';
 import {HERO_CLASSES} from './types.ts';
 import {HERO_COLORS} from './types.ts';
@@ -20,7 +21,7 @@ export const NARRATOR_FORMS=['spirit','human','cat','owl','fox','dragon'] as con
 export const NARRATOR_ACCESSORIES=['none','glasses','crown','hood'] as const;
 export const NARRATOR_VOICES=['vesper','willow','stone','marin','cedar','gleam','meridian'] as const;
 export interface NarratorAvatar {form:typeof NARRATOR_FORMS[number];accessory:typeof NARRATOR_ACCESSORIES[number];}
-export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;disposition?:GameMasterPersonality;displayName?:string;}
+export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;disposition?:GameMasterPersonality;guise?:Guise;displayName?:string;}
 export interface StoryBlueprint {title:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];encounters?:RealmChapter[];allowOptionalStructures?:boolean;
  /** The pictures chosen or painted for this world (game/world-art.ts); presentation only. */ art?:WorldArt;}
 export interface HeroProfile {name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
@@ -28,12 +29,12 @@ export interface HeroProfile {name:string;background:string;personality:string[]
  portrait?:string;}
 export interface AdventureBlueprint {narrator:NarratorProfile;story:StoryBlueprint;hero:HeroProfile;}
 export const WORLD_PROMPT_LIMIT=1600;
-export type CreationAction='story'|'heroes'|'hero'|'trait'|'guide';
+export type CreationAction='master'|'story'|'heroes'|'hero'|'trait'|'guide';
 export type CreatorFocus='story'|'hero';
 export interface CreatorProposal {baseVersion:number;narrator:null;story:StoryBlueprint|null;hero:HeroProfile|null;}
 export interface CreatorGuide {proposal:CreatorProposal|null;}
-export interface CreationRequest {action:CreationAction;scope:string;requestId:string;enabled:boolean;prompt:string;message:string;traits:TraitSelection;focus?:CreatorFocus;draftVersion?:number;guideNarrator?:NarratorProfile;narrator?:NarratorProfile;story?:StoryBlueprint;hero?:HeroProfile;category?:TraitCategory;value?:string;history:{role:'player'|'narrator';text:string}[];}
-export interface CreationResult {source:'fixture'|'openai';reply:string;story?:StoryBlueprint;heroes?:HeroProfile[];hero?:HeroProfile;guide?:CreatorGuide;trait?:{accepted:boolean;value:string;suggestion:string};}
+export interface CreationRequest {action:CreationAction;roll?:number;scope:string;requestId:string;enabled:boolean;prompt:string;message:string;traits:TraitSelection;focus?:CreatorFocus;draftVersion?:number;guideNarrator?:NarratorProfile;narrator?:NarratorProfile;story?:StoryBlueprint;hero?:HeroProfile;category?:TraitCategory;value?:string;history:{role:'player'|'narrator';text:string}[];}
+export interface CreationResult {source:'fixture'|'openai';reply:string;master?:MasterDesign;story?:StoryBlueprint;heroes?:HeroProfile[];hero?:HeroProfile;guide?:CreatorGuide;trait?:{accepted:boolean;value:string;suggestion:string};}
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const prose=(value:unknown):unknown=>typeof value==='string'?value.replace(/[\r\n\t]+/g,' ').replace(/ {2,}/g,' ').trim():Array.isArray(value)?value.map(prose):object(value)?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,prose(item)])):value;
 const exact=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).length===keys.length&&keys.every(k=>k in v);
@@ -47,7 +48,10 @@ export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
   if(!isGameMasterPersonality(v.disposition))return null;
   const displayName=normalizeGameMasterName(v.displayName);
   if('displayName'in v&&!displayName)return null;
-  const fixed=gameMasterProfile(v.disposition,displayName);
+  if(v.guise!==undefined&&!isGuise(v.guise))return null;
+  if(v.portrait!==undefined&&(!v.guise||!isPortraitId(v.portrait)))return null;
+  const fixed=gameMasterProfile(v.disposition,displayName,v.guise);
+  if(isPortraitId(v.portrait))fixed.portrait=v.portrait;
   const hadFixedName=!displayName&&isLegacyGameMasterProfile(v.name,v.persona);
   const comparable:Record<string,unknown>=hadFixedName?{...v,name:fixed.name,persona:fixed.persona}:{...v,...(displayName?{displayName}:{})};
   return exact(comparable,Object.keys(fixed))&&Object.entries(fixed).every(([key,value])=>JSON.stringify(value)===JSON.stringify(comparable[key]))?fixed:null;
@@ -103,23 +107,25 @@ export function parseBlueprint(v:unknown):AdventureBlueprint|null {
  return narrator&&story&&hero?{narrator,story,hero}:null;
 }
 export function parseCreationRequest(v:unknown):CreationRequest|null {
- if(!object(v)||!['story','heroes','hero','trait','guide'].includes(String(v.action))||typeof v.enabled!=='boolean'||typeof v.scope!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.scope)||typeof v.requestId!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.requestId)||typeof v.prompt!=='string'||v.prompt.length>WORLD_PROMPT_LIMIT||typeof v.message!=='string'||v.message.length>WORLD_PROMPT_LIMIT||!object(v.traits)||Object.entries(v.traits).some(([k,value])=>!(k in TRAITS)||(!list(value,3)&&!(Array.isArray(value)&&value.length===0)))||!Array.isArray(v.history)||v.history.length>6||!v.history.every(h=>object(h)&&['player','narrator'].includes(String(h.role))&&typeof h.text==='string'&&h.text.length<=WORLD_PROMPT_LIMIT&&creationText(prose(h.text),WORLD_PROMPT_LIMIT)))return null;
+ if(!object(v)||!['master','story','heroes','hero','trait','guide'].includes(String(v.action))||typeof v.enabled!=='boolean'||typeof v.scope!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.scope)||typeof v.requestId!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.requestId)||typeof v.prompt!=='string'||v.prompt.length>WORLD_PROMPT_LIMIT||typeof v.message!=='string'||v.message.length>WORLD_PROMPT_LIMIT||!object(v.traits)||Object.entries(v.traits).some(([k,value])=>!(k in TRAITS)||(!list(value,3)&&!(Array.isArray(value)&&value.length===0)))||!Array.isArray(v.history)||v.history.length>6||!v.history.every(h=>object(h)&&['player','narrator'].includes(String(h.role))&&typeof h.text==='string'&&h.text.length<=WORLD_PROMPT_LIMIT&&creationText(prose(h.text),WORLD_PROMPT_LIMIT)))return null;
+ if(v.roll!==undefined&&(typeof v.roll!=='number'||!Number.isInteger(v.roll)||!INSPIRATIONS[v.roll]))return null;
  if(v.action==='guide'&&(!['story','hero'].includes(String(v.focus))||!Number.isSafeInteger(v.draftVersion)||Number(v.draftVersion)<0||Number(v.draftVersion)>1_000_000))return null;
  const narrator=v.narrator===undefined?undefined:parseNarrator(v.narrator,true),guideNarrator=v.guideNarrator===undefined?undefined:parseNarrator(v.guideNarrator),story=v.story===undefined?undefined:parseStory(v.story,true),hero=v.hero===undefined?undefined:parseHero(v.hero,true);
  const realm=!!gameMasterPolicy(guideNarrator??narrator)&&(v.action==='story'||v.action==='guide'&&v.focus==='story');
  if(!realm&&(v.prompt.length>400||v.message.length>400||v.history.some(h=>h.text.length>400)))return null;
- if(narrator===null||guideNarrator===null||story===null||hero===null||(['story','heroes','hero'].includes(String(v.action))&&!narrator)||(['heroes','hero'].includes(String(v.action))&&!story))return null;
+ if(narrator===null||guideNarrator===null||story===null||hero===null||(['story','heroes','hero'].includes(String(v.action))&&!narrator)||((v.action==='heroes'||v.action==='hero'&&v.roll===undefined)&&!story))return null;
  if(v.action==='trait'&&(!(String(v.category) in TRAITS)||!creationText(v.value,40)||v.value.trim().split(/\s+/).length>2))return null;
- return {action:v.action as CreationAction,enabled:v.enabled,scope:v.scope,requestId:v.requestId,prompt:v.prompt,message:v.message,traits:structuredClone(v.traits) as TraitSelection,history:prose(v.history) as CreationRequest['history'],...(v.action==='guide'?{focus:v.focus as CreatorFocus,draftVersion:v.draftVersion as number}:{}),...(guideNarrator?{guideNarrator}:{}),...(narrator?{narrator}:{}),...(story?{story}:{}),...(hero?{hero}:{}),...(v.action==='trait'?{category:v.category as TraitCategory,value:String(v.value).trim()}: {})};
+ return {action:v.action as CreationAction,...(typeof v.roll==='number'?{roll:v.roll}:{}),enabled:v.enabled,scope:v.scope,requestId:v.requestId,prompt:v.prompt,message:v.message,traits:structuredClone(v.traits) as TraitSelection,history:prose(v.history) as CreationRequest['history'],...(v.action==='guide'?{focus:v.focus as CreatorFocus,draftVersion:v.draftVersion as number}:{}),...(guideNarrator?{guideNarrator}:{}),...(narrator?{narrator}:{}),...(story?{story}:{}),...(hero?{hero}:{}),...(v.action==='trait'?{category:v.category as TraitCategory,value:String(v.value).trim()}: {})};
 }
 const obj=(properties:Record<string,unknown>)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 const plain=(max:number)=>({type:'string',pattern:`^[^<>\\u0000-\\u001f\\u007f]{1,${max}}$`});
 const labels={type:'array',minItems:1,maxItems:3,items:{type:'string',pattern:'^[^\\s<>]{1,20}(?: [^\\s<>]{1,19})?$'}};
 const storySchema=obj({title:plain(80),synopsis:plain(700),timeline:plain(80),world:plain(80),locations:{type:'array',minItems:1,maxItems:4,items:plain(60)},biome:{type:'string',enum:['woodland','ruins','coast']},structures:chapterStructuresSchema});
 const realmStorySchema=obj({...storySchema.properties,locations:{type:'array',minItems:1,maxItems:5,items:plain(60)},encounters:realmChaptersSchema,allowOptionalStructures:{type:'boolean'}});
+const masterSchema=obj({name:plain(28),disposition:{type:'string',enum:['steady','compassionate','severe','mischievous']},guise:{type:'string',enum:GUISES}});
 const heroSchema=obj({name:plain(24),background:plain(240),personality:labels,heroClass:{type:'string',enum:[...HERO_CLASSES]},color:{type:'string',enum:HERO_COLORS}});
 const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});
-export function creationSchema(action:CreationAction,category?:TraitCategory,draftVersion=0,realm=false){const story=realm?realmStorySchema:storySchema;return obj({reply:plain(400),...(action==='guide'?{guide:obj({proposal:nullable(obj({baseVersion:{type:'integer',enum:[draftVersion]},narrator:{type:'null'},story:nullable(story),hero:nullable(heroSchema)}))})}:action==='story'?{story}:action==='heroes'?{heroes:{type:'array',minItems:3,maxItems:3,items:heroSchema}}:action==='hero'?{hero:heroSchema}:{trait:obj({accepted:{type:'boolean'},suggestion:{type:'string',enum:category?[...TRAITS[category]]:[...TRAITS.personality]}})})});}
+export function creationSchema(action:CreationAction,category?:TraitCategory,draftVersion=0,realm=false){const story=realm?realmStorySchema:storySchema;return obj({reply:plain(400),...(action==='master'?{master:masterSchema}:action==='guide'?{guide:obj({proposal:nullable(obj({baseVersion:{type:'integer',enum:[draftVersion]},narrator:{type:'null'},story:nullable(story),hero:nullable(heroSchema)}))})}:action==='story'?{story}:action==='heroes'?{heroes:{type:'array',minItems:3,maxItems:3,items:heroSchema}}:action==='hero'?{hero:heroSchema}:{trait:obj({accepted:{type:'boolean'},suggestion:{type:'string',enum:category?[...TRAITS[category]]:[...TRAITS.personality]}})})});}
 export function parseGuide(v:unknown,baseVersion:number):CreatorGuide|null {
  if(!object(v)||!exact(v,['proposal']))return null;
  if(v.proposal===null)return {proposal:null};
@@ -163,6 +169,12 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  const realm=!!gameMasterPolicy(request.guideNarrator??request.narrator);
  if(realm&&revealsGameMasterOrigin(v.reply))return null;
  const base={reply:v.reply,source:'openai' as const};
+ if(key==='master'){
+  const m=v.master;
+  if(!object(m)||!exact(m,['name','disposition','guise'])||!isGameMasterPersonality(m.disposition)||!isGuise(m.guise)||revealsGameMasterOrigin(v.reply))return null;
+  const name=normalizeGameMasterName(m.name);
+  return name?{...base,master:{name,disposition:m.disposition,guise:m.guise}}:null;
+ }
  if(key==='guide'){
   const guide=parseGuide(v.guide,request.draftVersion??-1);
   if(!guide||realm&&guide.proposal?.hero)return null;
@@ -177,7 +189,7 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
   return {...base,heroes:parsed};
  }
  if(key==='story'){const draft=parseStory(v.story),story=draft&&preserveStoryStructures(draft,request);return story?{...base,story}:null;}
- if(key==='hero'){const hero=parseHero(v.hero);return hero?{...base,hero}:null;}
+ if(key==='hero'){const hero=parseHero(v.hero);return hero&&!hero.portrait?{...base,hero}:null;}
  if(key==='trait'){
   const t=v.trait;if(!object(t)||!(exact(t,['accepted','value','suggestion'])||exact(t,['accepted','suggestion']))||typeof t.accepted!=='boolean'||!creationText(request.value,40)||!creationText(t.suggestion,40)||t.suggestion.trim().split(/\s+/).length>2||('value'in t&&(typeof t.value!=='string'||t.value.toLowerCase()!==request.value.toLowerCase())))return null;
   return {...base,trait:{accepted:t.accepted,value:request.value,suggestion:t.suggestion}};
@@ -193,6 +205,12 @@ export function storyHeroIdeas(story:StoryBlueprint):HeroProfile[]{
 }
 
 export function creationFixture(r:CreationRequest):CreationResult {
+ if(r.action==='master'){
+  const mood=r.traits.personality?.[0];
+  const master=rollMaster(normalizeGameMasterName(r.message)??'',r.prompt,r.roll??0,isGameMasterPersonality(mood)?mood:undefined,r.narrator?.guise);
+  return {source:'fixture',master,reply:GUIDES[master.guise][2]};
+ }
+ if(r.action==='hero'&&r.roll!==undefined)return {source:'fixture',reply:'Your hero is ready to edit.',hero:rollHero(r.prompt,r.roll,r.story)};
  if(r.action==='guide')return guideFixture(r);
  const personality=r.traits.personality??['Curious'];
  if(r.action==='trait'){

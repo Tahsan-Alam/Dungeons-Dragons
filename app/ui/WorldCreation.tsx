@@ -1,30 +1,43 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {Mic,MicOff,PhoneOff,Volume2,VolumeX} from 'lucide-react';
-import {parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint} from '../../game/creation';
-import {asksGameMasterOrigin,GAME_MASTER_ORIGIN_REDIRECT,GAME_MASTER_ART,GAME_MASTER_ART_DESCRIPTION,GAME_MASTER_TITLE,GAME_MASTER_PERSONALITIES,gameMasterName,gameMasterProfile,type GameMasterPersonality} from '../../game/game-master';
-import {TALES} from '../../game/presets';
+import {parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint,type NarratorProfile} from '../../game/creation';
+import {asksGameMasterOrigin,GAME_MASTER_ORIGIN_REDIRECT,GAME_MASTER_TITLE,GAME_MASTER_PERSONALITIES,gameMasterName,type GameMasterPersonality} from '../../game/game-master';
+import {INSPIRATIONS,nextRoll} from '../../game/creator-rolls';
+import {GameMasterPortrait} from './GameMasterArt';
+import {SCENE_FOR_BIOME,TALES} from '../../game/presets';
 import {requestWorldArt,useWorldScene,worldArtSummary} from './world-art-view';
 import {useCreation} from './useCreation';
 import {useLiveNarrator} from './useLiveNarrator';
 import {adoptLegacyAIUnlock,useAIPreference,useAIAvailability} from './ai-preferences';
 import LiveTranscript from './LiveTranscript';
 import RequestedStructures from './RequestedStructures';
-import {RealmButton,RealmTools,QuestSteps} from './RealmKit';
+import {RealmButton,RealmTools,QuestSteps,type QuestNavigation} from './RealmKit';
 import './world-creation.css';
 
 type Line={role:'player'|'narrator';text:string};
-type Props={scope:string;name:string;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
+export type WorldDraft={message:string;proposal?:StoryBlueprint;brief?:string;proposalKind?:'AI proposal'|'Built-in proposal'|'Starter world';roll?:number};
+export function restoreWorldDraft(raw:unknown):WorldDraft{
+ if(!raw||typeof raw!=='object')return {message:''};
+ const d=raw as Partial<WorldDraft>;
+ return {message:typeof d.message==='string'?d.message.slice(0,WORLD_PROMPT_LIMIT):'',
+  brief:typeof d.brief==='string'?d.brief.slice(0,WORLD_PROMPT_LIMIT):undefined,
+  proposal:parseStory(d.proposal)??undefined,
+  proposalKind:d.proposalKind==='AI proposal'||d.proposalKind==='Starter world'?d.proposalKind:'Built-in proposal',
+  roll:typeof d.roll==='number'&&Number.isInteger(d.roll)&&INSPIRATIONS[d.roll]?d.roll:undefined};
+}
+type Props={scope:string;profile:NarratorProfile;navigation:QuestNavigation;nextLabel:string;draft:WorldDraft;update:(patch:Partial<WorldDraft>)=>void;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
 
-export default function WorldCreation({scope,name,personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
+export default function WorldCreation({scope,profile,navigation,nextLabel,draft,update,personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
  const [savedAI,setSavedAI]=useAIPreference();
  const access=useAIAvailability(savedAI);
- const creation=useCreation(scope), profile=gameMasterProfile(personality,name);
+ const creation=useCreation(scope);
  const speaker=gameMasterName(profile)??GAME_MASTER_TITLE;
  const [lines,setLines]=useState<Line[]>([{role:'narrator',text:GAME_MASTER_PERSONALITIES[personality].greeting}]);
- const [message,setMessage]=useState(''),[brief,setBrief]=useState(initialBrief),[starter,setStarter]=useState(TALES[0].id);
- const [proposalKind,setProposalKind]=useState<'AI proposal'|'Built-in proposal'|'Starter world'>('Starter world');
- const [proposal,setProposal]=useState<StoryBlueprint|null>(null);
+ const {message,proposal,proposalKind,brief=initialBrief}=draft;
+ const [starter,setStarter]=useState(TALES[0].id);
+ const latestMessage=useRef(message);
+ const tale = TALES.find(item=>item.id===starter)??TALES[0];
  // Approving chooses (or, with World art on, paints) the world's pictures before it is handed to setup.
  const [artWork,setArtWork]=useState<'idle'|'choosing'|'painting'>('idle'),[artNote,setArtNote]=useState('');
  const version=useRef(0), requestRef=useRef<(text:string)=>Promise<{reply:string}|null>>(async()=>null);
@@ -55,36 +68,44 @@ export default function WorldCreation({scope,name,personality,initialBrief,appro
  const live=useLiveNarrator({enabled:voiceAvailable,scope,narrator:profile,context,onRequest:text=>requestRef.current(text)});
  const liveActive=['connecting','listening','speaking'].includes(live.status);
 
- async function converse(text:string,fromVoice=false){
+ async function converse(text:string,fromVoice=false,reroll=false){
   const said=text.trim().slice(0,WORLD_PROMPT_LIMIT);
-  if(!said||creation.pending||aiBlocked||artWork!=='idle')return null;
+  if(creation.pending||aiBlocked||artWork!=='idle')return null;
   if(asksGameMasterOrigin(said)){
    setLines(previous=>[...previous,{role:'player' as const,text:said},{role:'narrator' as const,text:GAME_MASTER_ORIGIN_REDIRECT}].slice(-12));
    return {reply:GAME_MASTER_ORIGIN_REDIRECT};
   }
-  const sent=version.current, current=proposal??approved;
+  const sent=version.current, current=reroll?null:proposal??approved,roll=nextRoll(draft.roll);
   const history=lines.slice(-4).filter(line=>line.role!=='player'||line.text!==brief).map(line=>({...line,text:line.text.slice(0,300)}));
   const common={enabled:savedAI,narrator:profile,traits:{personality:profile.personality},history};
   const result=current
    ? await creation.run({...common,action:'guide',prompt:brief,message:said,focus:'story',draftVersion:sent,story:current})
-   : await creation.run({...common,action:'story',prompt:said,message:''});
+   : await creation.run({...common,action:'story',prompt:said,message:'',roll,history:[]});
   if(!result||version.current!==sent)return null;
-  if(!current)setBrief(said);
-  setLines(previous=>[...previous,{role:'player' as const,text:said},{role:'narrator' as const,text:result.reply}].slice(-12));
-  const draft=result.story??result.guide?.proposal?.story;
-  if(draft){
+  setLines(previous=>[...previous,{role:'player' as const,text:said||'Surprise me.'},{role:'narrator' as const,text:result.reply}].slice(-12));
+  const story=result.story??result.guide?.proposal?.story;
+  if(story){
    // A conversation can reply while the player is already typing the next message.
-   showPreview.current=!fromVoice&&prompt.current?.value===text&&!document.querySelector('dialog[open]');
-   setProposalKind(result.source==='openai'?'AI proposal':'Built-in proposal');setProposal(parseStory(draft));
+   showPreview.current=!fromVoice&&(reroll||prompt.current?.value===text)&&!document.querySelector('dialog[open]');
+   const parsed=parseStory(story);
+   if(!parsed){creation.setError('That world could not be read. Please try again.');return null;}
+   if(reroll&&shown&&parsed.title===shown.title&&parsed.synopsis===shown.synopsis){
+    creation.setError('That idea matched the last world. Roll again for a different one.');update({roll});return null;
+   }
+   update({proposalKind:result.source==='openai'?'AI proposal':'Built-in proposal',proposal:parsed,...(!current?{brief:said,roll}:{})});
   }
   if(!fromVoice&&!live.speakerMuted)void live.speak(result.reply);
   return {reply:result.reply};
  }
  useEffect(()=>{requestRef.current=text=>converse(text,true);});
- async function send(){const sent=message;if(await converse(sent))setMessage(current=>current===sent?'':current);}
+ async function send(){
+  const sent=message;
+  if(shown&&!sent.trim())return;
+  if(await converse(sent)&&latestMessage.current===sent){latestMessage.current='';update({message:''});}
+ }
  function previewStarter(){
-  const tale=TALES.find(candidate=>candidate.id===starter);
-  if(tale){version.current++;showPreview.current=true;creation.setError('');setProposalKind('Starter world');setProposal(tale.story);setBrief('');}
+  version.current++;showPreview.current=true;creation.setError('');
+  update({proposalKind:'Starter world',proposal:tale.story,brief:''});
  }
  async function approve(){
   if(!proposal||artWork!=='idle')return;
@@ -95,25 +116,25 @@ export default function WorldCreation({scope,name,personality,initialBrief,appro
   if(version.current!==sent)return;
   onApprove(result?{...plan,art:result.art}:plan,brief);
   setArtNote(result?.note??'');
-  setProposal(null);
+  update({proposal:undefined,brief:undefined});
  }
  function leave(next:()=>void){version.current++;setArtWork('idle');creation.cancel();live.disconnect();next();}
  const lastReply=lines.filter(line=>line.role==='narrator').at(-1)?.text;
  return <main className={`realm qs world-creation${voiceAvailable?" with-voice":""}`} aria-labelledby="world-title">
   <div className="qs-scroll">
-  <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={1}/></div></header>
+  <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><RealmTools/><QuestSteps {...navigation} busy={artWork!=='idle'} onGo={step=>{if(step!==1)leave(()=>navigation.onGo(step));}}/></header>
   <div className="world-columns">
    <section className="realm-panel world-conversation" aria-label="World prompt and conversation">
-    <div className="world-speaker"><img src={GAME_MASTER_ART} alt={GAME_MASTER_ART_DESCRIPTION}/><div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}<span>{GAME_MASTER_PERSONALITIES[personality].label} · {checkingAI?'Checking AI…':aiBlocked?'AI unavailable':savedAI?'AI storyteller':'Built-in storyteller'}</span></div></div>
+    <div className="world-speaker"><GameMasterPortrait profile={profile} size={56}/><div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}<span>{GAME_MASTER_PERSONALITIES[personality].label} · {checkingAI?'Checking AI…':aiBlocked?'AI unavailable':savedAI?'AI storyteller':'Built-in storyteller'}</span></div></div>
     <p className="world-reply" role="status">{creation.pending?`${speaker} is shaping your world…`:lastReply}</p>
     <form className="world-form" onSubmit={event=>{event.preventDefault();void send();}}>
-     <label htmlFor="world-message">{shown?'What would you change?':'Describe the world you want to play in'}</label>
-     <textarea ref={prompt} id="world-message" maxLength={WORLD_PROMPT_LIMIT} value={message} rows={5} onChange={e=>setMessage(e.target.value)}
+     <label htmlFor="world-message">{shown?'What would you change?':'Describe your world (optional)'}</label>
+     <textarea ref={prompt} id="world-message" maxLength={WORLD_PROMPT_LIMIT} value={message} rows={4} onChange={e=>{latestMessage.current=e.target.value;update({message:e.target.value});}}
       placeholder={shown?'Ask a question or describe a change to the draft.':'A coastal city named Veyra. Chapter 1 has a tower called the Bellhouse. Monsters: glass wolves. Event: a sudden storm.'}
       onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();void send();}}}/>
      {checkingAI?null:aiBlocked?<p role="status">AI adventures are unavailable here. Use the built-in storyteller or check AI Features. Your message stays here.</p>
       :creation.error?<p role="alert">{creation.error}</p>:null}
-     <div className="world-actions"><RealmButton type="submit" variant="primary" disabled={creation.pending||aiBlocked||artWork!=='idle'||!message.trim()}>{shown?'Send message':'Create world'}</RealmButton>
+     <div className="world-actions"><RealmButton type="submit" variant="primary" disabled={creation.pending||aiBlocked||artWork!=='idle'||!!shown&&!message.trim()}>{shown?'Send message':!message.trim()?(savedAI?'Surprise me with AI':'Surprise me'):savedAI?'Create world with AI':'Create world'}</RealmButton>
       {creation.pending?<button type="button" className="qs-link" onClick={creation.cancel}>Cancel</button>:null}
       {savedAI&&!checkingAI&&!creation.pending&&(aiBlocked||creation.error)?<button type="button" className="qs-link" onClick={()=>{creation.setError('');setSavedAI(false);}}>Use built-in storyteller</button>:null}
       {!creation.pending&&onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI Features</button>:null}
@@ -136,13 +157,14 @@ export default function WorldCreation({scope,name,personality,initialBrief,appro
       {artNote&&!proposal?<p className="world-art-note" role="status">{artNote}</p>:null}
       {proposal?<><div className="world-actions"><RealmButton variant="primary" disabled={creation.pending||artWork!=='idle'} onClick={()=>void approve()}>{artWork==='painting'?'Painting your world…':artWork==='choosing'?'Choosing art…':'Approve world'}</RealmButton>
        <RealmButton disabled={creation.pending||artWork!=='idle'} onClick={revise}>Revise</RealmButton>
-       <button type="button" className="qs-link" disabled={creation.pending||artWork!=='idle'} onClick={()=>{version.current++;setBrief(initialBrief);setProposal(null);setArtNote('');revise();}}>Discard proposal</button></div>
+       <button type="button" className="qs-link" disabled={creation.pending||artWork!=='idle'} onClick={()=>{version.current++;update({brief:undefined,proposal:undefined});setArtNote('');revise();}}>Discard proposal</button></div>
        <p className="world-art-hint">{paintArt?'Approving can use the shared allowance to paint new scenes and creatures.':'On approval, the server matches your brief and world to existing art for free.'}</p></>:null}
-     </div></>:<div className="world-preview-body">
-      <h2>World preview</h2><p>Your world appears here for review. The Game Master uses the closest available boards and creatures.</p>
+      {!aiBlocked?<button type="button" className="qs-link world-reroll" disabled={creation.pending||artWork!=='idle'} onClick={()=>void converse(brief,false,true)}>{savedAI?'Reroll world with AI':'Reroll world'}</button>:null}
+     </div></>:<><img className="world-preview-art" src={SCENE_FOR_BIOME[tale.biome].scene} alt=""/><div className="world-preview-body">
+      <h2>Start with a tale</h2><p>Prefer a ready-made world? Pick one to explore or revise.</p>
       <label className="world-starter">Starter worlds<select value={starter} onChange={event=>setStarter(event.target.value as typeof starter)}>{TALES.map(tale=><option key={tale.id} value={tale.id}>{tale.title}</option>)}</select></label>
       <RealmButton disabled={creation.pending} onClick={previewStarter}>Preview starter world</RealmButton>
-     </div>}
+     </div></>}
    </section>
   </div>
   </div>
@@ -159,8 +181,8 @@ export default function WorldCreation({scope,name,personality,initialBrief,appro
    {liveActive||live.transcript.length>0?<LiveTranscript lines={live.transcript} active={liveActive} onClear={live.clearTranscript}/>
     :<p className="world-voice-note">Voice uses the shared allowance. Calls send microphone audio to OpenAI.</p>}
   </div>:null}
-  <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}><span>Back<span className="qs-back-detail"> to personality</span></span></RealmButton>
+  <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}>Back</RealmButton>
    {proposal?<RealmButton onClick={reviewWorld}>Review world</RealmButton>
-    :<RealmButton variant="primary" disabled={!approved||creation.pending||artWork!=='idle'} onClick={()=>leave(onContinue)}>Continue to hero</RealmButton>}</footer>
+    :<RealmButton variant="primary" disabled={!approved||creation.pending||artWork!=='idle'} onClick={()=>leave(onContinue)}>{nextLabel}</RealmButton>}</footer>
  </main>;
 }

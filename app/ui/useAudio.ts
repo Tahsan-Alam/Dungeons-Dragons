@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {AUDIO_PREFERENCES_KEY,DEFAULT_AUDIO_PREFERENCES,normalizeAudioPreferences,type AudioPreferences} from './audio-preferences';
+import {AUDIO_PREFERENCES_KEY,DEFAULT_AUDIO_PREFERENCES,normalizeAudioPreferences,gameMuted,toggleGameMute,type AudioPreferences} from './audio-preferences';
 import {useInterfaceAudio} from './useInterfaceAudio';
 import {sound} from './sound/engine';
 import {deviceVoices,narratorUtterances,subscribeVoices} from './narrator-voice';
@@ -66,6 +66,7 @@ export function useAudio(){
   if(enabled)readCaption(lastCaption.current);else stopSpeech();
  },[readCaption,stopSpeech]);
  const previewVoice=useCallback(()=>readCaption('Your party is ready. Choose your next move.'),[readCaption]);
+ const toggleMute=useCallback(()=>updatePreferences(toggleGameMute(levelsSnapshot())),[updatePreferences]);
  const toggleMusic=useCallback(()=>updatePreferences({musicOn:!levelsSnapshot().musicOn}),[updatePreferences]);
  const setGeneratedSfx=useCallback((value:boolean)=>updatePreferences({generatedSfx:value}),[updatePreferences]);
  const toggleEffects=useCallback(()=>updatePreferences({effectsOn:!levelsSnapshot().effectsOn}),[updatePreferences]);
@@ -78,5 +79,5 @@ export function useAudio(){
  const setMusicVolume=useCallback((value:number)=>updatePreferences({musicVolume:value}),[updatePreferences]);
  const setInterfaceVolume=useCallback((value:number)=>updatePreferences({interfaceVolume:value}),[updatePreferences]);
  const setHoverSounds=useCallback((value:boolean)=>updatePreferences({hoverSounds:value}),[updatePreferences]);
- return{voice,speaking,music:preferences.musicOn,effects:preferences.effectsOn,interfaceSounds:preferences.interfaceOn,available,speak,toggleVoice,toggleMusic,toggleEffects,setGeneratedSfx,toggleInterfaceSounds,preferences,setVoiceVolume,setSpeechRate,setNarratorVoice,voices,setMusicVolume,setAmbienceVolume,setEffectsVolume,previewVoice,...interfaceAudio,setInterfaceVolume,setHoverSounds};
+ return{voice,speaking,muted:gameMuted(preferences),toggleMute,music:preferences.musicOn,effects:preferences.effectsOn,interfaceSounds:preferences.interfaceOn,available,speak,toggleVoice,toggleMusic,toggleEffects,setGeneratedSfx,toggleInterfaceSounds,preferences,setVoiceVolume,setSpeechRate,setNarratorVoice,voices,setMusicVolume,setAmbienceVolume,setEffectsVolume,previewVoice,...interfaceAudio,setInterfaceVolume,setHoverSounds};
 }

@@ -16,9 +16,9 @@ export interface StoryState {campaign:Campaign; narrations:StoryRecord[]; direct
 export const cleanPrompt=(value:unknown,limit=400)=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,limit):'';
 const pick=(seed:string,values:readonly string[])=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return values[(h>>>0)%values.length];};
 function personality(options:GameOptions,player:PlayerSpec,first:boolean){
- // Only the creator owns this background. Older clients also put it in characterPrompt.
+ // A guest can supply their own profile. Only the creator uses the quest background.
  const created=options.creation;
- const hero=first&&created?created.hero:undefined;
+ const hero=player.customHero??(first&&created?created.hero:undefined);
  const roster=rosterHero(player);
  if(hero)return `${hero.personality.join(', ')}. ${hero.background}`.slice(0,160);
  if(roster)return `${roster.profile.personality.join(', ')}. ${roster.intro}`.slice(0,160);

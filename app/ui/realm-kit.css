@@ -58,28 +58,32 @@ html:root[data-color-mode][data-theme] body .realm button.realm-choice:is([aria-
 .realm-check{position:absolute;right:-6px;top:-6px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--realm-select);color:#0f1a24;box-shadow:0 0 0 2px var(--realm-night)}
 .realm-status-ready{display:inline-flex;align-items:center;gap:5px;color:var(--realm-ready);font-weight:600}
 
-/* Quest steps: done = check, current = pale-blue diamond, ahead = outlined diamond. Always top right on setup screens. */
-.realm-steps{display:flex;align-items:center;gap:10px;margin:0;padding:9px 16px;list-style:none;background:rgba(16,21,29,.92);border:1px solid var(--realm-edge);border-radius:2px}
-.realm-steps li{display:flex;align-items:center;gap:7px;font:500 13px Inter,system-ui,sans-serif;color:#a2abb5}
-.realm-steps li+li::before{content:'→';margin-right:3px;color:#5c6a79}
-.realm-steps .done{color:#d8d0c2}
-.realm-steps .current{font-weight:700;color:var(--realm-ink)}
-.realm-step-mark{display:inline-block;width:9px;height:9px;transform:rotate(45deg);box-sizing:border-box;border:1.5px solid #6d7c8c}
-.current .realm-step-mark{background:var(--realm-select);border-color:var(--realm-select)}
-.realm-step-done{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#2f3b49;border:1px solid #5c6e82}
+/* Each section is a destination. Only the final review depends on the other three. */
+.creator-nav{flex:1 0 100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid #a58b5e;background:#0b111c90}
+html:root[data-color-mode][data-theme] body .realm .creator-nav button{
+ display:flex;align-items:center;justify-content:center;gap:12px;position:relative;min-width:0;min-height:46px;padding:6px;border:0;border-left:1px solid #746449;border-radius:0;
+ font:600 clamp(14px,1.3vw,19px)/1.15 var(--realm-serif);letter-spacing:.07em;box-shadow:none;transform:none;background:none;color:#e1d8c7}
+html:root[data-color-mode][data-theme] body .realm .creator-nav button:last-child{border-right:1px solid #746449}
+html:root[data-color-mode][data-theme] body .realm .creator-nav button:hover:enabled{background:#352c2085}
+html:root[data-color-mode][data-theme] body .realm .creator-nav button[aria-current]{background:linear-gradient(120deg,#47331c,#624722 48%,#382918);color:#ffebbf;box-shadow:inset 0 0 0 1px #efd197}
+html:root[data-color-mode][data-theme] body .realm .creator-nav button:disabled{color:#929ca9;opacity:1;cursor:not-allowed}
+.creator-nav .realm-step-mark{display:inline-block;width:10px;height:10px;transform:rotate(45deg);box-sizing:border-box;border:1px solid currentColor}
+.creator-nav [aria-current] .realm-step-mark{background:#f5ce82;box-shadow:inset 0 0 0 2px #513b20}
+.creator-check{display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#cfe2c3;color:#132818}
+.creator-progress{font:600 13px var(--realm-serif);letter-spacing:.09em;color:#d6c7ac}
+@media(max-width:720px){
+ html:root[data-color-mode][data-theme] body .realm .creator-nav button{gap:6px;min-height:54px;padding:5px 2px;flex-direction:column;font:600 13px/1.1 var(--body);letter-spacing:0}
+ .creator-nav{grid-template-columns:1.48fr 1fr .86fr 1fr}
+ .creator-nav .realm-step-mark{margin:3px}
+ .creator-progress{display:none}
+}
+@media(max-width:370px){html:root[data-color-mode][data-theme] body .realm .creator-nav button{font-size:11.5px}}
 
 /* Portraits: a head-to-chest crop of the full-body art inside a slate frame. */
 .realm-portrait{position:relative;display:block;flex:none;overflow:hidden;box-sizing:border-box;border-radius:3px;background:radial-gradient(circle at 50% 40%,#44526a,#1c2431 75%)}
 .realm-portrait>img{position:absolute;max-width:none;user-select:none}
 .realm-fade{transition:opacity 180ms ease}
 @media(prefers-reduced-motion:reduce){.realm-fade,.realm .realm-btn-face,.realm .realm-choice{transition:none}}
-@media(max-width:480px){
- .qs-top .realm-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:8px 0}
- .realm-steps li{flex-direction:column;justify-content:space-between;height:36px;gap:4px;font-size:12px;white-space:nowrap}
- .realm-steps li+li::before{display:none}
- .realm-steps .realm-step-mark{margin-top:3px}
-}
-@media(max-width:350px){.realm-steps li{font-size:11px}}
 .realm .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 /* The app's shared button hover and press styles must not paint behind the clipped face. */
 html:root[data-color-mode][data-theme] body .realm .realm-btn.realm-btn:is(:hover,:active,:focus,:focus-visible){background:none;background-image:none;box-shadow:none;transform:none}
@@ -97,5 +101,4 @@ html:root[data-color-mode][data-theme] body .realm button.realm-tool:active{back
  .qs-top-end{display:contents}
  .qs-top>h1{flex:1 1 0;min-width:0}
  .qs-top .realm-tools{align-self:flex-start}
- .qs-top .realm-steps{flex:1 1 100%;justify-content:center}
 }

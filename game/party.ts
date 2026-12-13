@@ -1,5 +1,6 @@
 import {HEROES} from './presets.ts';
-import {HERO_COLORS,type HeroClass,type PlayerSpec} from './types.ts';
+import {hash,random} from './seed.ts';
+import {HERO_CLASSES,HERO_COLORS,type HeroClass,type PlayerSpec,type RoomPlayer} from './types.ts';
 
 type Member=PlayerSpec&{heroId?:string};
 const spareNames=['Clover','Wren','Moss','Bramble','Fern','Otto','Cricket','Rue','Juniper','Orla'];
@@ -19,4 +20,24 @@ export function companion(players:readonly Member[],heroClass:HeroClass,id:strin
  const name=hero?.short??spareNames.find(free)??`Companion ${players.length}`;
  const color=HERO_COLORS.find(c=>!players.some(p=>p.color===c))??HERO_COLORS[players.length];
  return {id,name,heroClass,color,bot:true,...(hero?{heroId:hero.id}:{})};
+}
+
+// Active tabs check in at least every 15 seconds. Give delayed polls a little slack.
+// The server alone decides whether a turn can be skipped.
+export const HEARTBEAT_MS=15_000,OFFLINE_AFTER=45_000;
+export type Presence='Online'|'Away'|'Offline'|'Bot'|'Unknown';
+export function seatPresence(player:Pick<RoomPlayer,'bot'|'lastSeen'>,checkedAt?:number):Presence{
+ if(player.bot)return 'Bot';
+ if(checkedAt===undefined)return 'Unknown';
+ const age=checkedAt-player.lastSeen;
+ return age>=OFFLINE_AFTER?'Offline':age>=HEARTBEAT_MS+5_000?'Away':'Online';
+}
+
+/** A quick party complements the player's class. Keep the first companion a support. */
+export function quickCompanions(seed:string,hero:HeroClass):HeroClass[]{
+ const rng={rng:hash(seed)},classes=HERO_CLASSES.filter(c=>c!==hero);
+ const pick=(pool:HeroClass[])=>pool[Math.floor(random(rng)*pool.length)];
+ const first=pick(classes.filter(c=>c==='cleric'||c==='bard'||c==='druid'));
+ const second=pick(classes.filter(c=>c!==first));
+ return [first,second,pick(classes.filter(c=>c!==first&&c!==second))];
 }
