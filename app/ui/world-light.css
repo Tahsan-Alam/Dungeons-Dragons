@@ -1,0 +1,18 @@
+﻿/* Scenery and glass only. Theme, actor colours, contrast and tactical markings stay under player control. */
+[data-light=Dawn]{--sky-tint:#e3988826;--sky-edge:#8e6971;--sky-ink:#f9c7a5}
+[data-light=Morning]{--sky-tint:#7accbf17;--sky-edge:#557674;--sky-ink:#b7e6db}
+[data-light=Noon]{--sky-tint:#99cef61a;--sky-edge:#537594;--sky-ink:#c3e3fc}
+[data-light=Afternoon]{--sky-tint:#edb75e20;--sky-edge:#917046;--sky-ink:#ffdc99}
+[data-light=Dusk]{--sky-tint:#a16fa52b;--sky-edge:#84658d;--sky-ink:#f5c3dc}
+[data-light=Night]{--sky-tint:#161e643d;--sky-edge:#545e92;--sky-ink:#bdc9ff}
+@media (forced-colors:none){
+ .ph[data-light]{--ph-edge:var(--sky-edge);background:linear-gradient(145deg,var(--sky-tint),transparent 60%),#0a0e14}
+ .ph-board .board-container[data-board-view='2.5d']::after,.adv-preview::after,.gm-scene .gm-wash::after{
+  content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(165deg,var(--sky-tint),transparent 80%)
+ }
+ .ph-board .board-container[data-board-view='2.5d']::after{z-index:1}
+ .ph-title .ph-hour{color:var(--sky-ink)}
+ .adv-tale[data-light]{border-color:var(--sky-edge)}
+ .adv-tale .adv-hour{color:var(--sky-ink)}
+}
+@media(max-width:1080px){.ph-hour{display:none}}

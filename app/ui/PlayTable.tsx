@@ -3,7 +3,9 @@ import {PresenceMark} from './Presence';
 import {seatPresence} from '../../game/party';
 import {trialOptions} from '../../game/trials';
 import {useEffect,useId,useEffectEvent,useMemo,useRef,useState,useImperativeHandle,type Ref,type ReactNode} from 'react';
-import {ChevronDown,CircleHelp,Menu} from 'lucide-react';
+import {worldLight} from './world-light';
+import './world-light.css';
+import {ChevronDown,Menu} from 'lucide-react';
 import type {Actor,Cell,GameAction,GameState,RoomView,Session} from '../../game/types';
 import {TEMPER} from '../../game/temper';
 import {discoveries,DiscoveryButton,DiscoveryDialog} from './Discoveries';
@@ -239,7 +241,8 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
   return enemy&&active?approachTarget(game,active,enemy):undefined;
  },[game,pickedId,myTurn,inReach]);
  const range=foe&&mine&&stats?(tiles(mine,foe)>stats.range?'out of range':hasLineOfSight(game,mine,foe)?'in range':'sight blocked'):'';
- return <main className={`play-screen ph realm${ownRoll||rollsPending?' rolling':''}${foe?' foe-open':''}`}>
+ const lightPhase=worldLight(game);
+ return <main data-light={lightPhase} className={`play-screen ph realm${ownRoll||rollsPending?' rolling':''}${foe?' foe-open':''}`}>
   <div className="ph-board">
    <Board controlsRef={board} focusId={watching?table.activeActorId:mine?.id} game={game} actor={myTurn?actor:undefined} tool={tool} onTile={(x,y)=>{if(myTurn&&tool==='move')act({type:'move',x,y})}} onActor={clickActor} onPassage={id=>act({type:'passage',passageId:id})} selectedId={selectedId} myTurn={myTurn&&!locked} onMotionChange={setMoving} autoFrame holdFeedback={(!!ownRoll&&!rollShown)||rollsPending}/>
   </div>
@@ -247,19 +250,17 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
    <TurnBanner game={game} spotlight={spotlight} skip={playback?.skip} hidden={!!ownRoll||rollsPending||!!sceneOpen||tableDialogOpen||!!journal||paused}/>
   <header className="ph-top ph-ui">
    <div className="ph-title">
-    <span className="realm-eyebrow">{chapter} · Round {game.round}<span className="ph-rules"> · {rules}</span></span>
+    <span className="realm-eyebrow">{chapter} · Round {game.round}<span className="ph-hour"> · {lightPhase}</span><span className="ph-rules"> · {rules}</span></span>
     <h1><button type="button" aria-haspopup="dialog" aria-label={`Chapter details · ${boardName(game)}`} data-tooltip="Chapter details and objectives" onClick={()=>setBriefing(true)}><span>{boardName(game)}</span><ChevronDown aria-hidden="true" size={15}/></button></h1>
    </div>
    <p className="ph-objective"><Icon name="flag" size={15}/><span><strong>Objective · </strong>{game.objective}</span>{route?<button type="button" className="ph-shards" aria-haspopup="dialog" aria-label={`The road: ${game.relics} of ${goal} lantern shards`} data-tooltip={`${game.relics} of ${goal} lantern shards · see the road`} onClick={openRoad}>{Array.from({length:goal},(_,i)=><i key={i} className={i<game.relics?'on':''}/>)}</button>:<span className="ph-shards" aria-label={`${game.relics} of ${goal} lantern shards`}>{Array.from({length:goal},(_,i)=><i key={i} className={i<game.relics?'on':''}/>)}</span>}{goalStatus(game)?<span className={`ph-goal ${game.goal?.kind??''}${game.goal?.done?' done':game.goal?.failed?' lost':''}`}>{goalStatus(game)}</span>:null}{light!==null?<span className={`ph-light${light===0?' out':''}`} role="img" aria-label={`Lantern light: ${light} ${light===1?'revival':'revivals'} left`} data-tooltip={light?`Lantern light: ${light} left. Each revives a fallen hero when a fight is won.`:'The lantern is out of light: a fallen hero gets back up with 1 health.'}><Icon name="lantern" size={15}/>{light}</span>:null}</p>
-   <div className="ph-tools" role="group" aria-label="The road, journal, sound, guide, settings and leave">
+   <div className="ph-tools" role="group" aria-label="Road, journal, sound and menu">
     <button ref={partyToggle} type="button" className="ph-tool ph-party-toggle" aria-controls={sideId} aria-label="Party and foes" data-tooltip="Party and foes" aria-expanded={sideOpen} onClick={()=>{setSideOpen(!sideOpen);if(!sideOpen)requestAnimationFrame(()=>focusSide(sideTab))}}><Icon name="people" size={17}/></button>
     {route?<button type="button" className="ph-tool wide ph-road" aria-haspopup="dialog" data-tooltip="The road so far, on the map of the Lantern Marches" onClick={openRoad}><Icon name="road" size={16}/>The road</button>:null}
     <button type="button" className="ph-tool wide" aria-expanded={!!journal} onClick={()=>openJournal('log')}><Icon name="book" size={16}/>Journal{fresh?<span className="ph-dot" aria-label="New entries"/>:null}</button>
     <div className="ph-sound"><button type="button" className="ph-tool" aria-label="Music and voice" data-tooltip="Music and voice" aria-expanded={soundOpen} onClick={()=>setSoundOpen(!soundOpen)}><Icon name={music||voice?'sound':'mute'} size={17}/></button>
      {soundOpen?<div className="ph-popover" role="group" aria-label="Sound"><label><input type="checkbox" checked={music} onChange={onMusic}/>Music</label><label><input type="checkbox" checked={voice} onChange={onVoice}/>{narratorName}’s voice</label></div>:null}</div>
-    <button type="button" className="ph-tool ph-guide" aria-label="Adventurer’s guide" data-tooltip="Adventurer’s guide" onClick={onHelp}><CircleHelp aria-hidden="true" size={18}/></button>
-    <button type="button" className="ph-tool ph-settings" aria-label="Game settings" data-tooltip="Game settings" onClick={onSettings}><Icon name="gear" size={17}/></button>
-    <button type="button" className="ph-tool wide" aria-haspopup="dialog" data-tooltip="Pause · settings, saved adventures, the title (Esc)" onClick={()=>setPaused(true)}><Menu aria-hidden="true" size={17}/>Menu</button>
+    <button type="button" className="ph-tool wide" aria-haspopup="dialog" data-tooltip="Pause · how to play, settings and saves (Esc)" onClick={()=>setPaused(true)}><Menu aria-hidden="true" size={17}/>Menu</button>
    </div>
   </header>
 

@@ -6,6 +6,7 @@ import type { GameState, GameOptions, HeroClass, RoomView, RoomPlayer, Session, 
 import { HERO_COLORS } from '../../game/types';
 import {companion,quickCompanions,seatPresence} from '../../game/party';
 import { createGame, applyAction, runBots } from '../../game/engine';
+import {playerBoard} from '../../game/travel';
 import {AdventureStore,soloRecord,roomRecord,updateSoloRecord,sortedLibrary} from '../../game/library';
 import type {AdventureRecord,SavedAdventure} from '../../game/library';
 import {newReplay,appendReplay} from '../../game/replay';
@@ -65,6 +66,7 @@ export function useSession(){
  const [saved,setSaved]=useState<GameState|null>(null),[savedSession,setSavedSession]=useState<Session|null>(null);
  // The steps of the last solo action and the turns it set off, for the table to play back (presentation only).
  const [soloSteps,setSoloSteps]=useState<{game:GameState;frames:GameState[]}|null>(null);
+ const [libraryBoards,setLibraryBoards]=useState<ReadonlyMap<string,GameState>>(()=>new Map());
  const [library,setLibrary]=useState<SavedAdventure[]>([]),[libraryReady,setLibraryReady]=useState(false),[activeId,setActiveId]=useState<string|null>(null),[inLibrary,setInLibrary]=useState(true);
  const records=useRef(new Map<string,AdventureRecord>()),store=useRef<AdventureStore|null>(null),active=useRef<string|null>(null),persisted=useRef(new Map<string,number>()),saving=useRef(Promise.resolve()),deleting=useRef(new Set<string>()),generation=useRef(0),failedWrites=useRef(new Map<string,boolean>());
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[connection,setConnection]=useState<'online'|'reconnecting'|'local'|'moved'>('local');
@@ -86,6 +88,9 @@ export function useSession(){
  },[]);
  function refreshLibrary(){
   const all=[...records.current.values()];setLibrary(sortedLibrary(all));
+  const boards=new Map<string,GameState>();
+  for(const {game,meta,session} of all)if(game)boards.set(meta.id,session?playerBoard(game,session.playerId):game);
+  setLibraryBoards(boards);
   const lastSolo=all.filter(r=>r.meta.kind==='solo'&&!r.meta.archived).sort((a,b)=>b.meta.updatedAt-a.meta.updatedAt)[0];setSaved(lastSolo?.game??null);
   const lastRoom=all.filter(r=>r.meta.kind==='online'&&!r.meta.archived&&r.session).sort((a,b)=>b.meta.updatedAt-a.meta.updatedAt)[0];setSavedSession(lastRoom?.session??null);
  }
@@ -385,5 +390,5 @@ export function useSession(){
   timer=setTimeout(poll,1000);
   return()=>{stopped=true;clearTimeout(timer);controller?.abort();document.removeEventListener('visibilitychange',resume);window.removeEventListener('online',resume);};
  },[session]);
-  return {game:room?.game||solo,soloSteps:room?null:soloSteps,archive:room?.replay??null,room,session,saved,savedSession,busy,error,setError,connection,startSolo,resumeSolo,createRoom,joinRoom,receiveSeat,resumeRoom,command,action,narrate,steer,library,libraryReady,activeId,openSaved,backToLibrary,updateSaved,deleteSaved,replayFor};
+  return {game:room?.game||solo,soloSteps:room?null:soloSteps,archive:room?.replay??null,room,session,saved,savedSession,busy,error,setError,connection,startSolo,resumeSolo,createRoom,joinRoom,receiveSeat,resumeRoom,command,action,narrate,steer,library,libraryBoards,libraryReady,activeId,openSaved,backToLibrary,updateSaved,deleteSaved,replayFor};
 }

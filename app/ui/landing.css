@@ -114,3 +114,24 @@ html:root[data-color-mode][data-theme] body .title-screen .recent-quests .recent
 @media(max-width:370px){
  html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item{font-size:16px;letter-spacing:.04em;min-height:44px;padding-inline:8px}
 }
+/* Small screens keep the second level in the same footprint. */
+.title-options{display:grid;gap:4px;list-style:none;margin:0;padding:0}
+.title-nav:has(.title-branch) .title-menu>li:not(:has(.title-branch)),
+html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-nav:has(.title-branch) .title-menu>li>button.title-item{display:none}
+@media(min-width:900px) and (min-height:581px) and (aspect-ratio < 2/1){
+ .title-nav{--flyout:1;position:relative}
+ .title-panel:has(.title-branch){z-index:3;pointer-events:none}
+ .title-panel:has(.title-branch) .title-nav{pointer-events:auto}
+ .title-nav:has(.title-branch) .title-menu>li:not(:has(.title-branch)){display:list-item}
+ html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-nav:has(.title-branch) .title-menu>li>button.title-item{display:flex}
+ html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button[aria-expanded=true]{
+  background:linear-gradient(90deg,#2c251bd4,#79572ccc);color:#ffe1aa;box-shadow:inset 3px 0 #ebbb73
+ }
+ .title-branch{position:absolute;top:-15px;left:100%;width:clamp(360px,31vw,410px);padding:16px 10px 10px;margin-left:12px;
+  background:linear-gradient(125deg,#1e2b3a,#0d151ffb);border:1px solid #d6b2739c;box-shadow:0 14px 42px #040a1380;z-index:1}
+ .title-branch::before{content:'';position:absolute;inset:0 100% 0 -15px}
+ .title-branch .title-crumb{color:#efc686;margin:0 14px 5px;padding-bottom:9px;border-bottom:1px solid #d7b78150}
+ .title-branch .title-item-label small{font-size:14px;color:#cad5e0}
+ html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-options button.title-item{font-size:17px;align-items:flex-start;padding-block:10px}
+ html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-options button.title-back{margin-top:0;font-size:14px;color:#eac897;align-items:center}
+}
