@@ -1,0 +1,22 @@
+import {HEROES} from './presets.ts';
+import {HERO_COLORS,type HeroClass,type PlayerSpec} from './types.ts';
+
+type Member=PlayerSpec&{heroId?:string};
+const spareNames=['Clover','Wren','Moss','Bramble','Fern','Otto','Cricket','Rue','Juniper','Orla'];
+
+/** Full names in camp and short names on the board must refer to the same hero and class. */
+export function rosterHero(player:Pick<Member,'name'|'heroClass'>){
+ const name=player.name.trim().toLowerCase();
+ return HEROES.find(h=>h.profile.heroClass===player.heroClass&&(h.name.toLowerCase()===name||h.short.toLowerCase()===name));
+}
+
+/** New local and shared parties draw from the same roster. Keep the class the table requested
+    even when both of that class's heroes are already playing. */
+export function companion(players:readonly Member[],heroClass:HeroClass,id:string):Member{
+ const names=new Set(players.map(p=>p.name.trim().toLowerCase()));
+ const free=(name:string)=>!names.has(name.toLowerCase());
+ const hero=HEROES.find(h=>h.profile.heroClass===heroClass&&free(h.short)&&free(h.name)&&!players.some(p=>p.heroId===h.id));
+ const name=hero?.short??spareNames.find(free)??`Companion ${players.length}`;
+ const color=HERO_COLORS.find(c=>!players.some(p=>p.color===c))??HERO_COLORS[players.length];
+ return {id,name,heroClass,color,bot:true,...(hero?{heroId:hero.id}:{})};
+}

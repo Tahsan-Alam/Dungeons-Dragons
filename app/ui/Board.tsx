@@ -3,8 +3,10 @@ import {memo,type ReactNode,type Ref,useCallback,useEffect,useEffectEvent,useId,
 import type {Actor,GameState} from '../../game/types';
 import {localActors} from '../../game/travel';
 import {canUsePassage,getReachable,getValidTargets,techniqueTargets} from '../../game/engine';
+import {guidancePosition} from '../../game/guidance';
 import {movePreview} from './move-preview';
 import {Icon} from './Art';
+import {SlidersHorizontal} from 'lucide-react';
 import PassageArt from './PassageArt';
 import {boardKey,boardName,currentRoom,passagesFor,type Passage} from '../../game/structure-board';
 import {useTheme} from './Theme';
@@ -27,7 +29,7 @@ import './board-motion.css';
 import './board-view.css';
 import './night.css';
 export type Tool='move'|'attack'|'ability'|'technique';
-export type BoardControls={fit:()=>void;focusActor:()=>void;zoomIn:()=>void;zoomOut:()=>void;toggleGrid:()=>void;pan:(dx:number,dy:number)=>void;isMoving:()=>boolean;isInteracting:()=>boolean};
+export type BoardControls={previewMove:(tile:BoardPoint,position:string)=>void;fit:()=>void;focusActor:()=>void;zoomIn:()=>void;zoomOut:()=>void;toggleGrid:()=>void;pan:(dx:number,dy:number)=>void;isMoving:()=>boolean;isInteracting:()=>boolean};
 const BoardTerrain=memo(function BoardTerrain({game,grid,projection}:{game:GameState;grid:boolean;projection:BoardProjection}){
  return projection.mode==='2.5d'?<DepthTerrain game={game} grid={grid} projection={projection}/>:<TacticalTerrain game={game} grid={grid}/>;
 },(before,after)=>before.grid===after.grid&&before.projection===after.projection&&sameBoardTerrain(before.game,after.game));
@@ -95,11 +97,16 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  const struck=useMemo(()=>{const map=new Map<string,{kind:'hit'|'healed';delay:number}>();for(const item of feedback)if(item.kind!=='miss'&&!map.has(item.actorId))map.set(item.actorId,{kind:item.kind==='heal'?'healed':'hit',delay:item.delay});return map},[feedback]);
  const[previewTile,setPreviewTile]=useState<BoardPoint|null>(null),[smoothCamera,setSmoothCamera]=useState(false),[cameraDuration,setCameraDuration]=useState(200);
  const[focusedTile,setFocusedTile]=useState<BoardPoint|null>(null),keyboardHelpId=useId();
+ // Avoid a :has(:focus-visible) check across thousands of SVG descendants on each arrow key.
+ const[showKeyHelp,setShowKeyHelp]=useState(false);
+ const [cameraOpen,setCameraOpen]=useState(false);
  const [zoom,setZoom]=useState(1),[pan,setPan]=useState({x:0,y:0}),[grid,setGrid]=useState(true),[dragging,setDragging]=useState(false);
  const svg=useRef<SVGSVGElement>(null),cameraTouched=useRef(false),cameraGame=useRef(game),frameTarget=useRef<BoardPoint>({x:0,y:0}); const drag=useRef<{x:number;y:number;px:number;py:number;move:boolean}|null>(null);const pointers=useRef(new Map<number,{x:number;y:number}>()),pinch=useRef<{distance:number;zoom:number;midX:number;midY:number;px:number;py:number}|null>(null),suppressClick=useRef(0);
  const camera=useRef({zoom,pan});
  const reachable=useMemo(()=>actor&&myTurn&&!motion.moving&&tool==='move'?getReachable(game,actor):[],[game,actor,myTurn,tool,motion.moving]);
  const reachableKeys=useMemo(()=>new Set(reachable.map(t=>`${t.x},${t.y}`)),[reachable]);
+ // Keep a focused tile mounted until the roving focus effect can transfer it after movement.
+ const hitTiles=focusedTile&&!reachableKeys.has(`${focusedTile.x},${focusedTile.y}`)?[...reachable,focusedTile]:reachable;
  const keyboardTile=useMemo(()=>rovingBoardTile(reachable,focusedTile,actor),[reachable,focusedTile,actor]);
  const targets=useMemo(()=>new Set(actor&&myTurn&&tool!=='move'?(tool==='technique'?techniqueTargets(game,actor):getValidTargets(game,actor,tool==='ability')).map(a=>a.id):[]),[game,actor,myTurn,tool]);
  const marked=useMemo(()=>markedBy(game),[game]);
@@ -124,7 +131,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  // A new scene, seed, size or view resets the camera's smoothing, the preview and any drag (adjusted during render).
  const location=boardKey(game),inside=!!currentRoom(game);
  const cameraKey=`${autoFrame}|${location}|${game.options.seed}|${w}|${h}`,[cameraFor,setCameraFor]=useState({key:cameraKey,projection});
- if(cameraFor.key!==cameraKey||cameraFor.projection!==projection){setCameraFor({key:cameraKey,projection});setSmoothCamera(false);setPreviewTile(null);setFocusedTile(null);setDragging(false);}
+ if(cameraFor.key!==cameraKey||cameraFor.projection!==projection){setCameraFor({key:cameraKey,projection});setSmoothCamera(false);setPreviewTile(null);setFocusedTile(null);setShowKeyHelp(false);setDragging(false);}
  useLayoutEffect(()=>{
   cameraTouched.current=false;
   for(const id of pointers.current.keys())if(svg.current?.hasPointerCapture(id))svg.current.releasePointerCapture(id);pointers.current.clear();drag.current=null;pinch.current=null;
@@ -163,7 +170,15 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  function movePan(dx:number,dy:number){cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);setPan(p=>clampPan({x:p.x+dx,y:p.y+dy}))}
  function focusActor(){cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);const target=game.actors.find(a=>a.id===focusId)||actor;if(!target)return;const next=Math.max(zoom,1.5),point=projection.tileCenter(target.x,target.y);setZoom(next);setPan(clampPan({x:(w/2-point.x)*next,y:(h/2-point.y)*next},next))}
  function zoomBy(delta:number){cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);setZoom(z=>clampZoom(z+delta))}
- useImperativeHandle(controlsRef,()=>({fit:reset,focusActor,zoomIn:()=>zoomBy(.15),zoomOut:()=>zoomBy(-.15),toggleGrid:()=>setGrid(g=>!g),pan:movePan,isMoving:motion.isMoving,isInteracting:()=>pointers.current.size>0||!!drag.current||!!pinch.current}));
+ function previewMove(tile:BoardPoint,position:string){
+  const key=`${tile.x},${tile.y}`;
+  if(guidancePosition(game)!==position||!reachableKeys.has(key)||motion.isMoving())return;
+  const el=svg.current?.querySelector<SVGRectElement>(`[data-board-tile="${key}"]`);
+  if(!el)return;
+  el.focus({preventScroll:true});
+  previewFocus(tile,true);
+ }
+ useImperativeHandle(controlsRef,()=>({previewMove,fit:reset,focusActor,zoomIn:()=>zoomBy(.15),zoomOut:()=>zoomBy(-.15),toggleGrid:()=>setGrid(g=>!g),pan:movePan,isMoving:motion.isMoving,isInteracting:()=>pointers.current.size>0||!!drag.current||!!pinch.current}));
  useEffect(()=>{const el=svg.current;if(!el)return;const wheel=(e:WheelEvent)=>{e.preventDefault();cameraTouched.current=true;setCameraDuration(200);setSmoothCamera(!reducedMotion);setZoom(z=>clampZoom(z-e.deltaY*.001))};el.addEventListener('wheel',wheel,{passive:false});return()=>el.removeEventListener('wheel',wheel)},[reducedMotion]);
  const releasePointer=useCallback((id:number)=>{pointers.current.delete(id);if(drag.current?.move||pinch.current)suppressClick.current=Date.now()+250;pinch.current=null;const remaining=[...pointers.current.values()][0];drag.current=remaining?{x:remaining.x,y:remaining.y,px:camera.current.pan.x,py:camera.current.pan.y,move:true}:null;setDragging(!!remaining);if(svg.current?.hasPointerCapture(id))svg.current.releasePointerCapture(id)},[]);
  function previewFocus(tile:BoardPoint,keyboard:boolean){
@@ -219,7 +234,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  {caption?<div className="board-caption"><span>{caption}</span></div>:null}
  <div className={`board-viewport ${dragging?'dragging':''}`}>
  <svg ref={svg} className={`game-board board-view-${viewMode==='2.5d'?'depth':'flat'}`} viewBox={`0 0 ${w} ${h}`} aria-label={`${boardName(game)} board. ${myTurn?'Select a highlighted tile to move, or select a character.':'Select a character to inspect it.'}`} role="group" tabIndex={keyboardTile?-1:0}
- onPointerDown={e=>{if(e.button!==0&&e.button!==1)return;setSmoothCamera(false);if(e.pointerType==='touch')setPreviewTile(null);pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.current.size===2){cameraTouched.current=true;const [a,b]=[...pointers.current.values()];pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom,midX:(a.x+b.x)/2,midY:(a.y+b.y)/2,px:pan.x,py:pan.y};suppressClick.current=Date.now()+250;setDragging(true);svg.current?.setPointerCapture(e.pointerId)}else if(pointers.current.size===1){drag.current={x:e.clientX,y:e.clientY,px:pan.x,py:pan.y,move:false}}}}
+ onPointerDown={e=>{if(e.button!==0&&e.button!==1)return;setCameraOpen(false);setSmoothCamera(false);if(e.pointerType==='touch')setPreviewTile(null);pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.current.size===2){cameraTouched.current=true;const [a,b]=[...pointers.current.values()];pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom,midX:(a.x+b.x)/2,midY:(a.y+b.y)/2,px:pan.x,py:pan.y};suppressClick.current=Date.now()+250;setDragging(true);svg.current?.setPointerCapture(e.pointerId)}else if(pointers.current.size===1){drag.current={x:e.clientX,y:e.clientY,px:pan.x,py:pan.y,move:false}}}}
  onPointerMove={e=>{if(!pointers.current.has(e.pointerId))return;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});const bounds=svg.current?.getBoundingClientRect();const scale=Math.max(w/(bounds?.width||w),h/(bounds?.height||h));if(pinch.current&&pointers.current.size>=2){const[a,b]=[...pointers.current.values()],p=pinch.current,nextZoom=clampZoom(p.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,p.distance)),centerX=(bounds?.left||0)+(bounds?.width||w)/2,centerY=(bounds?.top||0)+(bounds?.height||h)/2;setZoom(nextZoom);setPan(clampPan(anchoredBoardPan({x:p.px,y:p.py},p.zoom,nextZoom,{x:(p.midX-centerX)*scale,y:(p.midY-centerY)*scale},{x:((a.x+b.x)/2-centerX)*scale,y:((a.y+b.y)/2-centerY)*scale}),nextZoom));suppressClick.current=Date.now()+250;return}if(!drag.current)return;const dx=e.clientX-drag.current.x,dy=e.clientY-drag.current.y;if(Math.abs(dx)+Math.abs(dy)>6){cameraTouched.current=true;drag.current.move=true;setDragging(true);svg.current?.setPointerCapture(e.pointerId);setPan(clampPan({x:drag.current.px+dx*scale,y:drag.current.py+dy*scale}))}}}
  onPointerUp={e=>releasePointer(e.pointerId)} onPointerCancel={e=>releasePointer(e.pointerId)}>
  <g className={`board-camera ${smoothCamera&&!dragging&&!reducedMotion?'camera-smooth':''}`} style={{transitionDuration:`${cameraDuration}ms`,transform:`translate(${w/2+pan.x}px, ${h/2+pan.y}px) scale(${zoom}) translate(${-w/2}px, ${-h/2}px)`}}>
@@ -231,7 +246,12 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  {reachable.map(t=><rect key={`reach${t.x},${t.y}`} x={t.x*50+3} y={t.y*50+3} width="44" height="44" rx="9" fill={P.reachable} fillOpacity={viewMode==='2d'?.12:.15} stroke={P.reachable} strokeOpacity={viewMode==='2d'?.32:.4} strokeDasharray={viewMode==='2d'?'2 5':'3 4'} strokeLinecap="round"/>)}
  {route&&route.length>1?<g className="board-route" aria-hidden="true"><polyline className="board-route-line" points={route.map(p=>`${p.x*50+25},${p.y*50+25}`).join(' ')} fill="none" stroke={P.route} strokeWidth="3.5"/><circle className="board-route-destination" cx={route.at(-1)!.x*50+25} cy={route.at(-1)!.y*50+25} r="9" fill={P.grass} stroke={P.route}/></g>:null}
  {viewMode==='2d'&&!inside?<><g role="img" aria-label="Gateway" transform={`translate(${game.exit.x*50+25} ${game.exit.y*50+25})`}><TacticalGateway active={game.chest.opened}/></g><g role="img" aria-label="Chest" transform={`translate(${game.chest.x*50+25} ${game.chest.y*50+25})`}><TacticalChest opened={game.chest.opened}/></g></>:null}
- {game.tiles.map(t=>{const tileKey=`${t.x},${t.y}`,canMove=reachableKeys.has(tileKey);return <rect key={`hit${tileKey}`} data-board-tile={tileKey} x={t.x*50} y={t.y*50} width="50" height="50" fill="transparent" className={`tile-hit ${canMove?'reachable':''}`} role={canMove?'button':undefined} aria-label={canMove?`Move to ${t.x}, ${t.y}`:undefined} aria-describedby={canMove?keyboardHelpId:undefined} tabIndex={canMove?(keyboardTile?.x===t.x&&keyboardTile.y===t.y?0:-1):undefined} onPointerEnter={e=>{if(e.pointerType!=='touch'&&canMove)setPreviewTile({x:t.x,y:t.y})}} onPointerLeave={e=>{if(document.activeElement!==e.currentTarget)setPreviewTile(null)}} onFocus={e=>{if(canMove)previewFocus(t,e.currentTarget.matches(':focus-visible'))}} onBlur={()=>setPreviewTile(null)} onClick={()=>{if(!motion.isMoving()&&Date.now()>suppressClick.current&&canMove)onTile(t.x,t.y)}} onKeyDown={e=>{
+ <rect className="tile-hit" width={game.width*50} height={game.height*50} fill="transparent" aria-hidden="true"/>
+ {hitTiles.map(t=>{const tileKey=`${t.x},${t.y}`,canMove=reachableKeys.has(tileKey);return <rect key={`hit${tileKey}`} data-board-tile={tileKey} x={t.x*50} y={t.y*50} width="50" height="50" fill="transparent" className={`tile-hit ${canMove?'reachable':''}`} role={canMove?'button':undefined} aria-label={canMove?`Move to ${t.x}, ${t.y}`:undefined} aria-describedby={canMove?keyboardHelpId:undefined} tabIndex={canMove?(keyboardTile?.x===t.x&&keyboardTile.y===t.y?0:-1):undefined} onPointerEnter={e=>{if(e.pointerType!=='touch'&&canMove)setPreviewTile({x:t.x,y:t.y})}} onPointerLeave={e=>{if(document.activeElement!==e.currentTarget)setPreviewTile(null)}} onFocus={e=>{
+  if(!canMove)return;
+  const keyboard=e.currentTarget.matches(':focus-visible');
+  setShowKeyHelp(keyboard);previewFocus(t,keyboard);
+ }} onBlur={()=>{setShowKeyHelp(false);setPreviewTile(null)}} onClick={()=>{if(!motion.isMoving()&&Date.now()>suppressClick.current&&canMove)onTile(t.x,t.y)}} onKeyDown={e=>{
   if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
    e.preventDefault();e.stopPropagation();if(!canMove)return;
    const next=nextBoardTile(reachable,t,e.key as BoardDirection,projection.tileCenter);svg.current?.querySelector<SVGRectElement>(`[data-board-tile="${next.x},${next.y}"]`)?.focus({preventScroll:true});
@@ -242,10 +262,28 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  {feedback.length?<g className="board-feedback" aria-hidden="true">{feedback.map(item=>{const point=projection.tileCenter(item.x,item.y);return <g key={item.key} transform={`translate(${point.x} ${point.y-36})`}><text className={`board-float ${item.kind}`} textAnchor="middle" style={{animationDelay:`${item.delay}ms`}}>{item.text}</text></g>})}</g>:null}
  </g></svg>
  <span id={keyboardHelpId} className="sr-only">Arrow keys preview a destination. Enter or Space moves. Tab leaves the tiles.</span>
- <div className="board-keyboard-help" aria-hidden="true">Arrows preview · Enter moves · Tab leaves tiles</div>
+ <div className={`board-keyboard-help${showKeyHelp?" visible":""}`} aria-hidden="true">Arrows preview · Enter moves · Tab leaves tiles</div>
  {preview?<div className={`board-route-cost${preview.danger?' danger':''}`} role="status">{preview.text}</div>:null}
  <div className="map-compass" title={viewMode==='2.5d'?'North: away from you':'North'}><span>N</span><svg viewBox="0 0 30 40"><path d="m15 5 8 25-8-6-8 6Z" fill={P.stoneDark}/><path d="m15 5 0 19-8 6Z" fill={P.stoneLight}/></svg></div>
- <div className="board-tools"><button title={grid?'Hide grid':'Show grid'} aria-label="Toggle grid" aria-pressed={grid} onClick={()=>setGrid(!grid)}><Icon name="eye" size={16}/></button><i/><button title="Zoom out" aria-label="Zoom out" onClick={()=>zoomBy(-.15)}><Icon name="minus" size={16}/></button><span>{Math.round(zoom*100)}%</span><button title="Zoom in" aria-label="Zoom in" onClick={()=>zoomBy(.15)}><Icon name="plus" size={16}/></button><i/><button title="Center on your hero" aria-label="Center on your hero" onClick={focusActor}><Icon name="people" size={16}/></button><button title="Fit board" aria-label="Fit board" onClick={reset}><Icon name="fit" size={16}/></button><i/><button className="view-toggle" title={viewMode==='2.5d'?'Show the tactical map (from above)':'Show the scene'} aria-label={viewMode==='2.5d'?'Show the tactical map':'Show the scene'} onClick={()=>setViewMode(viewMode==='2.5d'?'2d':'2.5d')}>{viewMode==='2.5d'?'Map':'Scene'}</button></div>
+ <div className="board-tools" data-expanded={cameraOpen} onKeyDown={e=>{
+  if(cameraOpen&&e.key==='Escape'){
+   e.preventDefault();setCameraOpen(false);
+   e.currentTarget.querySelector<HTMLButtonElement>('.camera-toggle')?.focus();
+  }
+ }}>
+  <button className="camera-toggle" type="button" aria-expanded={cameraOpen} aria-label="Camera controls" onClick={()=>setCameraOpen(!cameraOpen)}>
+   {cameraOpen?<Icon name="close" size={17}/>:<SlidersHorizontal size={17} aria-hidden="true"/>}
+  </button>
+  <button title={grid?'Hide grid':'Show grid'} aria-label="Toggle grid" aria-pressed={grid} onClick={()=>setGrid(!grid)}><Icon name="eye" size={16}/></button>
+  <i/>
+  <button title="Zoom out" aria-label="Zoom out" onClick={()=>zoomBy(-.15)}><Icon name="minus" size={16}/></button>
+  <span>{Math.round(zoom*100)}%</span><button title="Zoom in" aria-label="Zoom in" onClick={()=>zoomBy(.15)}><Icon name="plus" size={16}/></button>
+  <i/>
+  <button title="Center on your hero" aria-label="Center on your hero" onClick={focusActor}><Icon name="people" size={16}/></button>
+  <button title="Fit board" aria-label="Fit board" onClick={reset}><Icon name="fit" size={16}/></button>
+  <i/>
+  <button className="view-toggle" title={viewMode==='2.5d'?'Show the tactical map (from above)':'Show the scene'} aria-label={viewMode==='2.5d'?'Show the tactical map':'Show the scene'} onClick={()=>setViewMode(viewMode==='2.5d'?'2d':'2.5d')}>{viewMode==='2.5d'?'Map':'Scene'}</button>
+ </div>
  {children}
  </div></div>
 }

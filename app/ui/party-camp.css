@@ -1,75 +1,106 @@
-/* Party camp: the scene is a fixed 16:9 stage so figures stay planted on the clearing; panels sit over it on wide screens
-   and flow below it on phones. */
-.app-root .app-content>.lobby-screen.camp-scroll{max-width:none;margin:0;padding:0;background:#0b0f15}
-.camp{min-height:100%;padding:0}
-.camp-frame{position:relative;width:min(100%,calc((100dvh - 72px) * 16 / 9));margin:0 auto}
-.camp-stage{position:relative;aspect-ratio:16/9;overflow:hidden;background:#0b0f15}
-.camp-scene{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* Keep the fire and the party on the same 1280 × 720 stage. The roster stays in
+   reading order even when all ten figures need to stand in two rows. */
+.app-root .app-content>.lobby-screen.camp-scroll{max-width:none;margin:0;padding:0;background:#0d1218}
+.camp{--camp-pad:clamp(14px,3.6vw,60px);height:100%;max-width:1580px;margin:auto;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow-wrap:anywhere}
+.camp-scroll-area{display:flex;flex-direction:column;gap:clamp(14px,2.4vh,28px);padding:clamp(16px,3.4vh,44px) var(--camp-pad) 18px;overflow-y:auto;min-height:0}
+.camp-title,.camp-action,.camp-seat-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.camp-title h1{margin:5px 0;font-size:clamp(26px,2.8vw,42px);line-height:1.12;text-wrap:balance}
+.camp-meta{margin:0;font:500 14px/1.45 Inter,system-ui,sans-serif;color:var(--realm-dim)}
+.camp-leave-row,.camp-invite-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.camp-title .camp-leave-row{flex-shrink:0;max-width:100%}
+.party-device-body .camp-leave-row{justify-content:center}
+.camp-content{display:grid;grid-template-columns:minmax(0,1fr) clamp(346px,30vw,426px);gap:clamp(16px,2.2vw,34px);flex:1;min-height:370px}
+.camp-story,.camp-party{display:flex;flex-direction:column;min-width:0;min-height:0;gap:14px}
+.camp-art{container-type:size;flex:1;position:relative;overflow:hidden;background:linear-gradient(#121b28,#283345 68%,#0b0f15);border:1px solid #343f50;border-radius:4px}
+.camp-stage{position:absolute;top:50%;left:50%;width:110%;width:min(118%,212cqh);aspect-ratio:16/9;transform:translate(-43.75%,-50%)}
+.camp-scene{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;mask-image:linear-gradient(transparent,#000 15%,#000 92%,transparent),linear-gradient(90deg,transparent,#000 9%,#000 94%,transparent);mask-composite:intersect}
 .camp-fire{position:absolute;z-index:20}
 .camp-figure{position:absolute}
-.camp-figure>img,.camp-figure>svg{display:block;width:100%;height:100%;object-fit:contain;object-position:50% 100%}
+.camp-figure>img{display:block;width:100%;height:100%;object-fit:contain;object-position:50% 100%}
 .camp-contact{position:absolute;z-index:9;height:1.7%;border-radius:50%;background:rgba(3,5,8,.75)}
-.camp-plates{position:absolute;inset:0;z-index:40;margin:0;padding:0;list-style:none;pointer-events:none}
-.camp-plate{position:absolute;width:8.75%;min-width:92px;box-sizing:border-box;padding:3px 6px 4px;text-align:center;pointer-events:auto;
- background:rgba(12,16,22,.92);border-top:1px solid var(--realm-edge);border-radius:0 0 2px 2px;font:600 12px/1.3 Inter,system-ui,sans-serif}
-.camp-plate strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;color:var(--realm-ink)}
-.camp-you{font-weight:500;color:var(--realm-muted)}
-.camp-ready{display:inline-flex;align-items:center;gap:4px;color:var(--realm-ready);font-weight:600}
-.camp-not-ready{display:inline-flex;align-items:center;gap:5px;color:#d2cbbf}
-.camp-not-ready>span{width:6px;height:6px;border-radius:50%;border:1.5px solid #d2cbbf}
-html:root[data-color-mode][data-theme] body .realm button.camp-remove{position:absolute;right:-8px;top:-8px;display:grid;place-items:center;width:22px;height:22px;min-height:0;padding:0;border-radius:50%;background:#1a212b;box-shadow:inset 0 0 0 1px var(--realm-edge);color:var(--realm-ink)}
-.camp-ui{position:absolute;inset:0;z-index:50;pointer-events:none}
-.camp-ui>*{pointer-events:auto}
-.camp-title{position:absolute;left:3.75%;top:4%;max-width:52%}
-.camp-title h1{margin:4px 0 4px;font-size:clamp(26px,2.8vw,36px);line-height:1.1;text-shadow:0 2px 12px rgba(0,0,0,.7)}
-.camp-meta{margin:0;font:500 14px Inter,system-ui,sans-serif;color:#d2cbbf;text-shadow:0 1px 6px #000}
-.camp-leave-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.camp-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px;padding:10px 12px}
-.camp-confirm span{flex:1 1 200px;font:500 14px Inter,system-ui,sans-serif}
-.camp-invite,.camp-seats{position:absolute;right:3.2%;width:232px;box-sizing:border-box;padding:14px;display:flex;flex-direction:column;gap:9px}
-.camp-invite{top:4%}
-.camp-seats{bottom:18%}
-.camp-code{font:700 28px/1 var(--realm-serif);letter-spacing:.18em;color:var(--realm-ink)}
-.camp-invite-actions{display:flex;flex-wrap:wrap;gap:8px}
+.camp-gm{padding:12px 16px;display:flex;align-items:center;gap:14px}
+.camp-gm p{margin:0;font:400 18px/1.35 var(--realm-prose);color:var(--realm-ink);text-wrap:pretty}
+.camp-gm .realm-eyebrow{display:block;margin-bottom:4px}
+.camp-invite,.camp-seats{padding:16px;display:flex;flex-direction:column;gap:10px}
+.camp-code{font:600 30px/1 var(--realm-serif);letter-spacing:.18em;color:var(--realm-ink)}
 .camp-invite-actions .realm-btn{flex:1 0 auto}
 .camp-invite-actions .realm-btn-face{width:100%}
-.camp-invite-actions .realm-btn.realm-small .realm-btn-inner{padding:0 10px}
-.camp-seat-count{margin:0;display:flex;flex-direction:column;font:500 13.5px Inter,system-ui,sans-serif;color:#d2cbbf}
-.camp-seat-count strong{font-size:16px;color:var(--realm-ink)}
-.camp-pips{display:flex;flex-wrap:wrap;gap:4px}
-.camp-pips span{width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:1.5px dashed #5c6a79}
-.camp-pips span.taken{background:#3c4a5b;border:1.5px solid #6a7d92}
-.camp-note{margin:0;font:400 12.5px/1.4 Inter,system-ui,sans-serif;color:var(--realm-muted)}
-.camp-gm{position:absolute;left:3.75%;bottom:3.5%;width:min(44%,520px);box-sizing:border-box;padding:7px 14px 7px 8px;display:flex;align-items:center;gap:12px}
-.camp-gm p{margin:0;font:400 15.5px/1.3 var(--realm-prose);color:var(--realm-ink)}
-.camp-gm .realm-eyebrow{display:block}
-.camp-action{position:absolute;right:3.2%;bottom:3.5%;display:flex;align-items:center;gap:14px}
-.camp-action p{margin:0;display:flex;flex-direction:column;align-items:flex-end;font:500 13px Inter,system-ui,sans-serif;color:#d2cbbf}
-.camp-action strong{font-size:14px;color:var(--realm-ink)}
-.camp-list{display:none}
-@media(max-width:960px),(max-height:620px){
- .camp-frame{width:100%}
- .camp-plates{display:none}
- .camp-ui{position:static;display:flex;flex-direction:column;gap:12px;padding:14px 16px}
- .camp-ui>*{position:static!important;width:auto!important;max-width:none!important}
- .camp-title{order:-1}
- .camp-action{justify-content:space-between}
- .camp-action p{align-items:flex-start}
- .camp-list{display:flex;flex-direction:column;gap:8px;margin:0 16px 20px;padding:0;list-style:none}
- .camp-list li{position:relative;display:flex;align-items:center;gap:12px;padding:8px 12px 8px 8px;background:#141a23;border:1px solid #3a4655;border-radius:3px}
- .camp-list li>span:nth-child(2){flex:1;display:flex;flex-direction:column;font:500 12.5px Inter,system-ui,sans-serif;color:var(--realm-muted)}
- .camp-list strong{font:600 14px Inter,system-ui,sans-serif;color:var(--realm-ink)}
- .camp-list-art{display:block;width:44px;height:44px;overflow:hidden;border-radius:3px;background:#1c2431}
- .camp-list-art svg{width:44px;height:50px}
- .camp-list .camp-remove{position:static!important}
+.camp .realm-btn.realm-small .realm-btn-inner{padding-inline:10px}
+.camp-note,.camp-seat-count{margin:0;font:500 13px/1.4 Inter,system-ui,sans-serif;color:var(--realm-muted)}
+.camp-seats{flex:1;min-height:0;padding-bottom:8px}
+.camp-seat-head{flex-wrap:wrap;gap:8px}
+.camp-seat-head h2.realm-eyebrow{color:var(--realm-ink);font:600 14px/1.4 Inter,system-ui,sans-serif;letter-spacing:.08em}
+.camp-list{margin:0;padding:0;list-style:none;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.camp-list li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #364152}
+.camp-list li>span:nth-child(2){min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;font:500 12.5px/1.4 Inter,system-ui,sans-serif;color:var(--realm-muted)}
+.camp-list strong{font:600 15px/1.25 Inter,system-ui,sans-serif;color:var(--realm-ink)}
+.camp-ready,.camp-not-ready{display:inline-flex;align-items:center;gap:4px;color:var(--realm-ready);font:600 12.5px/1.4 Inter,system-ui,sans-serif}
+.camp-not-ready{color:var(--realm-dim)}
+.camp-not-ready>span{width:6px;height:6px;border-radius:50%;border:1px solid currentColor}
+html:root[data-color-mode][data-theme] body .realm button.camp-remove{display:grid;place-items:center;width:36px;height:36px;min-height:0;margin-right:2px;padding:0;border-radius:3px;border:1px solid var(--realm-edge);color:var(--realm-ink);background:var(--realm-surface-2)}
+html:root[data-color-mode][data-theme] body .realm button.camp-remove:is(:hover,:focus-visible){border-color:var(--realm-select)}
+.camp-action{margin:0 var(--camp-pad);padding:16px 0 max(16px,env(safe-area-inset-bottom));border-top:1px solid var(--realm-edge)}
+.camp-action p{margin:0;display:flex;flex-direction:column;gap:2px;font:500 14px/1.3 Inter,system-ui,sans-serif;color:var(--realm-dim)}
+.camp-action strong{font-size:16px;color:var(--realm-ink)}
+.camp-action .realm-btn{flex:none}
+@media(max-width:930px){
+ .camp{--camp-pad:clamp(12px,3.8vw,24px)}
+ .camp-scroll-area{gap:14px;padding-block:16px}
+ .camp-title{flex-wrap:wrap;gap:10px}
+ .camp-title h1{font-size:clamp(23px,5vw,32px)}
+ .camp-content,.camp-story,.camp-party{display:contents}
+ .camp-art{flex:none;aspect-ratio:2.25}
+ .camp-gm{order:1;padding:10px 12px}
+ .camp-invite,.camp-seats{padding:12px;flex:none}
+ .camp-code{font-size:25px}
+ .camp-list{overflow:visible}
+ .camp-action{gap:8px;padding-block:10px max(10px,env(safe-area-inset-bottom))}
+ .camp-action p{font-size:12.5px}
+ .camp-action p span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .camp-action strong{font-size:14px}
+ .camp-action .realm-btn .realm-btn-face{min-width:0;padding-inline:17px}
+ .camp-action .realm-btn .realm-btn-label{font-size:14px}
+}
+@media(max-width:440px){
+ .camp-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px 10px}
+ .camp-list li>:first-child{grid-row:1/3}
+ .camp-list li>span:nth-child(2),.camp-ready,.camp-not-ready{grid-column:2}
+ .camp-list .camp-remove{grid-column:3;grid-row:1/3}
+ .camp .realm-btn.realm-small .realm-btn-inner{padding-inline:8px}
+ .camp .realm-btn.realm-small .realm-btn-label{font-size:13px}
+}
+@media(max-height:660px) and (min-width:931px){
+ .camp-scroll-area{gap:12px;padding-block:12px}
+ .camp-title h1{font-size:27px}
+ .camp-story,.camp-party{gap:10px}
+ .camp-invite,.camp-seats{padding:12px;gap:8px}
+ .camp-action{padding-block:8px}
+}
+@media(max-height:500px) and (min-width:540px) and (max-width:930px){
+ .camp{--camp-pad:12px}
+ .camp-scroll-area{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,42%);gap:10px;padding-block:10px;align-items:start}
+ .camp-title{grid-column:1/-1}
+ .camp-art{grid-column:1;min-height:clamp(120px,19vw,186px);aspect-ratio:auto;align-self:stretch}
+ .camp-stage{width:min(112%,max(248px,40vw))}
+ .camp-invite,.camp-seats{grid-column:2;padding:10px;gap:6px}
+ .camp-gm{grid-area:3/1}
+ .camp-seats{grid-area:3/2}
+ .camp-list li{gap:6px}
+ .camp-list li>span:nth-child(2){font-size:12px}
+ .camp-gm p{font-size:16px}
+ .camp-invite-actions{gap:4px}
+ .camp .realm-btn.realm-small .realm-btn-inner{padding-inline:8px}
+ .camp .realm-btn.realm-small .realm-btn-label{font-size:13px}
+ .camp-title h1{font-size:24px}
+ .camp-action{padding-block:6px}
 }
 
 /* ---- Join a party: the code on a compact panel, an invitation that opens in place, the camp behind. ---- */
-.qs.jp{position:relative;isolation:isolate;grid-template-rows:auto minmax(0,1fr) auto}
+.qs.jp{position:relative;isolation:isolate;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;overflow-wrap:anywhere}
 .jp-scene{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:30% 100%}
 .jp-fire{position:absolute;z-index:-1;left:16%;bottom:7%;width:clamp(70px,8vw,120px)}
 .jp-steps-hidden{display:none}
-.jp-main{display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:28px;align-items:start;align-content:start;overflow-y:auto}
+.jp-main{min-height:0;display:grid;grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:28px;align-items:start;align-content:start;overflow-y:auto}
 .jp-code{display:flex;flex-direction:column;gap:12px;padding:22px 24px}
 .jp-code h1{margin:0;font-size:30px;line-height:1.1}
 .jp-code p{margin:0;font:400 14.5px/1.5 Inter,system-ui,sans-serif;color:#d2cbbf}
@@ -97,7 +128,11 @@ html:root[data-color-mode][data-theme] body .realm button.camp-remove{position:a
 .jp-waiting{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;flex:1;text-align:center;padding:30px 0}
 .jp-waiting img{width:min(300px,80%)}
 .jp-waiting p{margin:0;max-width:340px;font:400 15px/1.5 Inter,system-ui,sans-serif;color:#d2cbbf}
-.jp-joining{margin:0;font:500 14px Inter,system-ui,sans-serif;color:#d2cbbf}
+.jp-joining{flex:1 1 18rem;min-width:0;margin:0;font:500 14px/1.4 Inter,system-ui,sans-serif;color:#d2cbbf;overflow-wrap:anywhere}
+/* Keep the title beside the tools, even when the party name and code are long. */
+@media (max-width:760px){
+ .jp-joining{order:1;flex-basis:100%}
+}
 .jp-joining strong{color:var(--realm-ink)}
 @media(max-width:900px){.jp-main{grid-template-columns:minmax(0,1fr)}.jp-boxes input{width:44px;height:54px;font-size:24px}.jp-fire{display:none}}
 .jp-boxes input{min-width:0;flex:1 1 0;max-width:56px}
@@ -111,4 +146,17 @@ html:root[data-color-mode][data-theme] body .realm button.camp-remove{position:a
  .jp .qs-footer .realm-primary .realm-btn-face{padding:6px 14px}
  .jp .qs-footer .realm-primary .realm-btn-label{white-space:normal;overflow-wrap:anywhere;font-size:14px}
 }
-@media(max-height:480px){.qs.jp{grid-template-rows:auto max-content auto}.jp-main{overflow:visible}}
+@media(max-height:480px){
+ .qs.jp{padding:8px 12px;gap:8px}
+ .jp .qs-footer{padding-top:8px}
+ .jp-main{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .jp-code{gap:8px;padding:14px}
+ .jp-code h1{font-size:24px}
+ .jp-code p{font-size:13px}
+ .jp-boxes{gap:5px}
+ .jp-boxes input{height:44px;font-size:20px;padding:2px}
+ .jp-invite-frame{padding:8px}
+ .jp-invite{min-height:0}
+ .jp-waiting{padding:0}
+}
+@media(max-width:500px){.jp-main{grid-template-columns:minmax(0,1fr)}}

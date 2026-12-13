@@ -75,11 +75,16 @@ The spending settings are in microdollars, with 1,000,000 equal to one US dollar
 
 ## Structure generation
 
-An AI-enabled room can request one text plan at the start of the adventure. The selected narrator chooses which chapters have structures and supplies validated room recipes. The request uses the existing campaign, day and month allowances. Fixture mode, unavailable allowance and invalid output use the bundled seed-based recipes. Entering rooms and replaying the adventure use the saved plan.
+The game keeps an approved story when the adventure starts. It skips a second campaign rewrite. A plan for optional rooms can be requested separately when needed. Required structures keep their reviewed recipes. The current Game Master profiles fill optional gaps with seeded recipes. AI requests share the campaign, day and month allowances. Fixture mode, unavailable allowance and invalid output have built-in fallbacks. Entering rooms and replaying the adventure use the saved plan.
 
 ## Spending boundaries
 
 The hosted configured ceiling remains **$25/month**, with $8/day and $2/campaign. Fresh local defaults are $4/month, $1/day and $0.40/campaign; fixture mode remains the initial setup. All are conservative reservation caps, not billing statements. Invalid/zero caps disable paid work. [AI-USAGE-LIMITS.md](AI-USAGE-LIMITS.md) lists the full inventory.
+
+The shared ledger keeps recently generated narration clips for reuse. When
+space runs low, the oldest audio is removed first. The receipt and its full
+reservation stay in place, so requesting an evicted clip cannot charge the
+team again. The written caption and device voice remain available.
 
 Each database has a separate ledger. Local testing does not consume or obey the hosted ledger's $25 cap; agree on a combined budget. A shared billing project does not make separate app ledgers global. Provider billing controls are separate and are not changed by local setup.
 

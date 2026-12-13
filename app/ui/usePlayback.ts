@@ -13,19 +13,21 @@ export function usePlayback({id, table, solo, archive, playerId, speed}: {id: st
   const [seen, setSeen] = useState<{id: string | null; game: GameState | null; count: number}>({id: null, game: null, count: 0});
   const [run, setRun] = useState<Run | null>(null);
   // A new state from the session: derive its steps once, before the table draws it (React's stored-previous-value pattern).
-  if (table !== seen.game) {
+  // Other hooks in this same render consume "shown" to collect new dice and cues.
+  // Never expose the final snapshot even for one render before the first step.
+  let active = run;
+  if (table !== seen.game || seen.id !== id) {
     const count = archive?.commands.length ?? 0;
     const sameGame = !!table && seen.id === id && !!seen.game;
     const steps = !table || speed === 'skip' || !sameGame ? []
       : solo?.game === table ? turnSteps(solo.frames, table, playerId)
       : archive && count > seen.count ? stepsFromCommands(seen.game!, archive.commands.slice(seen.count), table, playerId) : [];
     setSeen({id, game: table, count});
-    setRun(steps.length && table ? {table, steps, index: 0} : null);
-  }
-
-  const active = run && run.table === table ? run : null;
-  // The caller times the steps (it knows when a dice roll is on screen); advancing past the last step ends the playback.
-  const advance = useCallback(() => setRun(current => !current ? current : current.index + 1 >= current.steps.length ? null : {...current, index: current.index + 1}), []);
+    active = steps.length && table ? {table, steps, index: 0} : null;
+  } else if (speed === 'skip') active = null;
+  if (active !== run) setRun(active);
+  // The last frame is the confirmed table. Yield control as soon as we reach it.
+  const advance = useCallback(() => setRun(current => !current ? current : current.index + 1 >= current.steps.length - 1 ? null : {...current, index: current.index + 1}), []);
   const skip = useCallback(() => setRun(null), []);
   return {shown: active ? active.steps[active.index] : table, playing: !!active, step: active ? `${active.index}/${active.steps.length}` : '', advance, skip};
 }

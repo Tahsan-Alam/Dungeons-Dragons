@@ -25,14 +25,16 @@ export function useLiveNarrator(options:LiveNarratorOptions){
  current.current=options;
  const emit=useCallback((value:unknown)=>{const s=active.current;if(s?.ready&&s.socket.readyState===WebSocket.OPEN)s.socket.send(JSON.stringify(value));},[]);
  if(!delegations.current)delegations.current=createLiveDelegationQueue({request:task=>current.current.onRequest(task.text),respond:(task,text)=>emit({type:'reply',delegationId:task.id,text}),isActive:task=>active.current?.epoch===task.session});
- const stop=useCallback((state:LiveStatus='idle')=>{
+ const stop=useCallback((state:LiveStatus='idle',mute=false)=>{
   serial.current++;delegations.current?.cancel();const s=active.current;active.current=null;microphone.current=true;
   if(s){if(s.startup)clearTimeout(s.startup);cancelAnimationFrame(s.frame);s.stream?.getTracks().forEach(t=>t.stop());s.worklet?.disconnect();s.input?.disconnect();for(const source of s.sources){try{source.stop();}catch{}}s.sources.clear();void s.audio.close().catch(()=>{});
    try{if(s.socket.readyState===WebSocket.OPEN)s.socket.send(JSON.stringify({type:'close'}));s.socket.close(1000);}catch{}
   }
+  // A call, declined permission or connection failure must not opt future typed requests into paid speech.
+  if(mute||state!=='idle'||s?.mode==='call'){speaker.current=true;if(mounted.current)setSpeakerState(true);}
   if(mounted.current){dispatchTranscript({type:'finish'});setMicState(true);setSpeaking(false);setStatus(state);}
  },[]);
- const disconnect=useCallback(()=>stop(),[stop]);
+ const disconnect=useCallback(()=>stop('idle',true),[stop]);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;stop();};},[stop]);
  async function capture(s:Session){
   const stream=s.stream??await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false});
@@ -110,7 +112,7 @@ export function useLiveNarrator(options:LiveNarratorOptions){
     else if(e.type==='closed'){
      // Let already received short audio finish, then release the audio graph.
      if(s.sources.size&&e.reason==='comment_finished'){setTimeout(()=>{if(active.current===s)stop();},Math.max(0,(s.nextAt-audio.currentTime)*1000+50));}
-     else {stop(e.reason==='idle'||e.reason==='time_limit'?'paused':'idle');if(e.reason==='idle')setError('Voice rested while you were thinking. Start a call to continue.');if(e.reason==='time_limit')setError(`Voice paused after ${sessionSeconds} seconds to stay within the shared allowance. You can continue in text or start another call if allowance remains.`);}
+     else {stop(e.reason==='idle'||e.reason==='time_limit'?'paused':e.reason==='no_comment'?'error':'idle');if(e.reason==='no_comment')setError('No voice came through. You can read the reply above.');if(e.reason==='idle')setError('Voice rested while you were thinking. Start a call to continue.');if(e.reason==='time_limit')setError(`Voice paused after ${sessionSeconds} seconds to stay within the shared allowance. You can continue in text or start another call if allowance remains.`);}
     }
    });
    socket.addEventListener('error',()=>{if(active.current===s){setError('Live voice is unavailable. You can keep creating with text.');stop('error');}});
@@ -121,7 +123,7 @@ export function useLiveNarrator(options:LiveNarratorOptions){
  async function setMicMuted(muted:boolean){
   const s=active.current;if(!muted&&(!s||s.mode!=='call')){await start('call');return;}
   // A mute while browser permission is still pending cancels that startup.
-  if(muted&&!s){stop();return;}
+  if(muted&&!s){disconnect();return;}
   microphone.current=muted;setMicState(muted);s?.stream?.getTracks().forEach(t=>{t.enabled=!muted;});emit({type:'mic',muted});
   if(muted&&speaker.current)stop();
  }
@@ -140,9 +142,9 @@ export function useLiveNarrator(options:LiveNarratorOptions){
  const reply=(text:string)=>emit({type:'reply',text:text.slice(0,600)});
  const voice=options.narrator?.voice??'vesper',name=gameMasterName(options.narrator)??DEFAULT_GUIDE.name,persona=options.narrator?[options.narrator.persona,...options.narrator.personality,...options.narrator.speakingStyle].join('. '):'';
  useEffect(()=>{if(active.current){setError('The new voice is ready. Unmute your mic to talk again.');stop('paused');}},[voice,name,persona,stop]);
- useEffect(()=>{if(!options.enabled)stop();},[options.enabled,stop]);
- useEffect(()=>{stop();dispatchTranscript({type:'clear'});},[options.scope,stop]);
+ useEffect(()=>{if(!options.enabled)disconnect();},[options.enabled,disconnect]);
+ useEffect(()=>{disconnect();dispatchTranscript({type:'clear'});},[options.scope,disconnect]);
  useEffect(()=>{const timer=setTimeout(()=>emit({type:'context',text:options.context.slice(0,2000)}),650);return()=>clearTimeout(timer);},[options.context,emit]);
  const clearTranscript=()=>dispatchTranscript({type:'clear'});
- return {status,micMuted,speakerMuted,speaking,error,transcript:transcript.lines,transcriptStarted:transcript.nextId>1,clearTranscript,connect,disconnect,setMicMuted,setSpeakerMuted,speak,updateContext,reply};
+ return {status,micMuted,speakerMuted,speaking,error,transcript:transcript.lines,clearTranscript,connect,disconnect,setMicMuted,setSpeakerMuted,speak,updateContext,reply};
 }

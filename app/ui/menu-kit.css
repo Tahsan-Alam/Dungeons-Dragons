@@ -12,11 +12,11 @@
 .mk-pick .mk-arrow{display:grid;place-items:center;width:36px;height:36px;color:var(--mk-select);font:400 28px/1 var(--mk-display)}
 .mk-pick .mk-arrow:hover:not(:disabled){color:#fff}
 .mk-pick .mk-arrow:disabled{color:#3f4a57}
-.mk-value{font:600 15.5px var(--mk-display);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;color:var(--mk-ink)}
+.mk-value{min-height:32px;display:flex;align-items:center;justify-content:center;width:100%;text-align:center;font:600 15.5px var(--mk-display);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;color:var(--mk-ink)}
 .mk-notches{grid-column:2;display:flex;gap:6px}
 .mk-notches i{width:18px;height:3px;background:#3a4553}
 .mk-notches i.on{background:var(--mk-select)}
-.mk-pick[aria-disabled=true] .mk-value{color:#6f7b88}
+.mk-pick .mk-value[aria-disabled=true]{color:#6f7b88}
 
 /* Ten notches for a level */
 .mk-bars{display:flex;align-items:center;gap:14px;border-radius:2px;cursor:pointer;touch-action:manipulation}
@@ -49,11 +49,11 @@
 .mk-link.danger{color:#e3a08c!important}
 .mk-link:disabled{opacity:.45}
 
-@media (max-width:600px){
+@media (max-width:760px){
  .mk-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'name control' 'why why';align-items:center;row-gap:4px;column-gap:10px;margin:0 -16px;padding:14px 16px;min-height:0}
  .mk-text{display:contents}
- .mk-name{grid-area:name;font-size:19px}
- .mk-why{grid-area:why;font-size:15px}
+ .mk-name{grid-area:name;font-size:19px;line-height:1.14;text-wrap:balance}
+ .mk-why{grid-area:why;font-size:16px;line-height:1.35}
  .mk-control{grid-area:control}
  .mk-row:has(.mk-bars),.mk-row:has(.mk-gems),.mk-row.wide{grid-template-areas:'name name' 'why why' 'control control'}
  .mk-row:has(.mk-bars) .mk-control,.mk-row:has(.mk-gems) .mk-control,.mk-row.wide .mk-control{justify-content:flex-start;margin-top:6px;flex-wrap:wrap}

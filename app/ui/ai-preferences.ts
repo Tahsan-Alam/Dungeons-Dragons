@@ -2,7 +2,9 @@
 import {useEffect,useState,useSyncExternalStore} from 'react';
 
 export const AI_ACCESS_CHANGE='painted-realms-ai-access';
+export const AI_ACCESS_UNCONFIRMED='painted-realms-ai-unconfirmed';
 export type AIAccess={
+ configured:{adventures:boolean;voice:boolean;speech:boolean;portraits:boolean;worldArt:boolean;effects:boolean};
  passwordRequired:boolean;available:boolean;remembered:boolean;enabled:boolean;unlocked:boolean;
  voiceEnabled:boolean;paintEnabled:boolean;audioAvailable:boolean;imagesAvailable:boolean;imagesPerDay:number;
  /** Paid world art: switched on by this player (off by default), and whether painting can actually run here. */
@@ -10,19 +12,39 @@ export type AIAccess={
  limits:{campaign:number;day:number;month:number};
 };
 
+/** A failed read must revoke the last UI confirmation. Never retry a write or
+    open a provider session as part of checking the server. */
+export async function readAIStatus(signal:AbortSignal,request=fetch):Promise<AIAccess|null>{
+ try{
+  const response=await request('/api/ai/access',{cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])});
+  if(!response.ok)return null;
+  const data=await response.json() as AIAccess;
+  if(typeof data?.available!=='boolean'||typeof data.enabled!=='boolean'||typeof data.unlocked!=='boolean'||
+     typeof data.configured?.adventures!=='boolean'||(data.available&&
+     ![data.limits?.campaign,data.limits?.day,data.limits?.month].every(Number.isFinite)))return null;
+  return data;
+ }catch{return null;}
+}
+
 export function useAIAvailability(enabled=true){
- const [access,setAccess]=useState<AIAccess|null>(null);
+ // undefined during the first check, null after a failed check.
+ const [access,setAccess]=useState<AIAccess|null>();
  useEffect(()=>{
   if(!enabled)return;
   let abort:AbortController|undefined;
   function refresh(){
    abort?.abort();
    const controller=new AbortController();abort=controller;
-   fetch('/api/ai/access',{cache:'no-store',signal:controller.signal}).then(r=>r.ok?r.json() as Promise<AIAccess>:null)
-    .then(result=>{if(!controller.signal.aborted)setAccess(result);}).catch(()=>{});
+   void readAIStatus(controller.signal).then(result=>{if(!controller.signal.aborted)setAccess(result);});
   }
-  refresh();window.addEventListener(AI_ACCESS_CHANGE,refresh);window.addEventListener('focus',refresh);
-  return()=>{abort?.abort();window.removeEventListener(AI_ACCESS_CHANGE,refresh);window.removeEventListener('focus',refresh);};
+  const events=[AI_ACCESS_CHANGE,'focus','online'];
+  function invalidate(){abort?.abort();setAccess(null);}
+  refresh();for(const event of events)window.addEventListener(event,refresh);
+  window.addEventListener(AI_ACCESS_UNCONFIRMED,invalidate);
+  return()=>{
+   abort?.abort();for(const event of events)window.removeEventListener(event,refresh);
+   window.removeEventListener(AI_ACCESS_UNCONFIRMED,invalidate);
+  };
  },[enabled]);
  return enabled?access:null;
 }

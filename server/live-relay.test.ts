@@ -93,8 +93,47 @@ test('continuous user activity cannot exceed server hard deadline',async()=>{
 test('muted input does not relay microphone bytes; unmute restores it',async()=>{
  const f=await fixture();f.ready();f.client.emit({type:'mic',muted:true});const audio=btoa('\0\0'.repeat(120));f.client.emit({type:'audio',audio});assert.equal(f.upstream.sent.filter(e=>e.type==='session.input_audio.append').length,0);f.client.emit({type:'mic',muted:false});f.client.emit({type:'audio',audio});assert.equal(f.upstream.last().audio,audio);f.relay.close();f.advance(LIVE_LIMITS.grace);await flush();
 });
-test('listen-only comments supply silence and close after returned audio',async()=>{
- const f=await fixture({mode:'listen'});f.ready();f.advance(100);assert.equal(f.upstream.last().type,'session.input_audio.append');f.upstream.emit({type:'session.output_audio.delta',delta:btoa('\0\0'.repeat(100))});f.advance(1900);assert.equal(f.upstream.last().type,'session.close');f.upstream.emit({type:'session.closed',usage:{seconds:2}});await flush();assert.equal(f.client.of('closed').reason,'comment_finished');const receipt=Object.values((await f.store.read()).entries)[0];assert.equal(receipt.reserved,LIVE_RESERVATION.listen);assert.deepEqual((receipt.result as {liveSeconds:number}).liveSeconds,2);assert.equal(receipt.diagnostic?.outcome,'live_closed');
+test('listen-only comments close after speech even while quiet packets continue',async()=>{
+ const f=await fixture({mode:'listen'});f.ready();f.advance(100);
+ assert.equal(f.upstream.last().type,'session.input_audio.append');
+ const audio=(sample:string)=>f.upstream.emit({type:'session.output_audio.delta',delta:btoa(sample.repeat(100))});
+ for(let i=0;i<25;i++){audio('\0\0');f.advance(100);}
+ assert.ok(!f.client.closed);
+ audio('\0\xfb'); // A negative 16-bit sample is audible too.
+ for(let i=0;i<15;i++){audio('\x16\0');f.advance(100);}
+ audio('\0\x04'); // A short pause between phrases must not close the comment.
+ for(let i=0;i<18;i++){audio('\0\0');f.advance(100);}
+ assert.equal(f.upstream.last().type,'session.input_audio.append');
+ f.advance(100);assert.equal(f.upstream.last().type,'session.close');
+ f.upstream.emit({type:'session.closed',usage:{seconds:6}});await flush();
+ assert.equal(f.client.of('closed').reason,'comment_finished');
+ const receipt=Object.values((await f.store.read()).entries)[0];
+ assert.equal(receipt.reserved,LIVE_RESERVATION.listen);
+ assert.equal((receipt.result as {liveSeconds:number}).liveSeconds,6);
+ assert.equal(receipt.diagnostic?.outcome,'live_closed');
+});
+test('a silent comment times out without delegating any draft edits',async()=>{
+ const f=await fixture({mode:'listen'});f.ready();
+ f.upstream.emit({type:'session.delegation.created',delegation:{id:'d1',target:'client'}});
+ f.upstream.emit({type:'session.input_transcript.delta',delta:'Update the world.'});
+ for(let i=0;i<100;i++){
+  f.upstream.emit({type:'session.output_audio.delta',delta:btoa('\x14\0'.repeat(100))});
+  f.advance(100);
+ }
+ assert.equal(f.upstream.last().type,'session.close');
+ f.upstream.emit({type:'session.closed',usage:{seconds:10}});await flush();
+ assert.equal(f.client.of('closed').reason,'no_comment');
+ assert.ok(!f.client.sent.some(e=>e.type==='delegate'));
+ const instructions=liveSession({...input,mode:'listen'}).session.instructions;
+ assert.match(instructions,/Read only the supplied comment/);
+ assert.doesNotMatch(instructions,/Ask one useful question/);
+});
+test('the comment timer cannot truncate an interactive call',async()=>{
+ const f=await fixture();f.ready();
+ f.upstream.emit({type:'session.output_audio.delta',delta:btoa('\0\x04'.repeat(100))});
+ f.advance(15_000);
+ assert.equal(f.upstream.last().type,'session.input_audio.append');
+ f.relay.close();f.advance(LIVE_LIMITS.grace);await flush();
 });
 test('delegation waits for a complete quiet transcript and retains correction',async()=>{
  const f=await fixture();f.ready();f.upstream.emit({type:'session.delegation.created',delegation:{id:'d1',target:'client'}});f.advance(200);f.upstream.emit({type:'session.input_transcript.delta',delta:'A cat, '});f.advance(600);f.upstream.emit({type:'session.input_transcript.delta',delta:'without glasses.'});f.advance(800);assert.equal(f.client.sent.some(e=>e.type==='delegate'),false);f.advance(100);assert.equal(f.client.of('delegate').text,'A cat, without glasses.');f.client.emit({type:'reply',delegationId:'d1',text:'Review the proposed cat without glasses.'});assert.equal(f.upstream.last().content,'Review the proposed cat without glasses.');f.relay.close();f.advance(LIVE_LIMITS.grace);await flush();

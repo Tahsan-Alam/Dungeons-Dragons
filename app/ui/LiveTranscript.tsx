@@ -23,9 +23,9 @@ export default function LiveTranscript({lines,active,onClear}:{lines:TranscriptL
  },[]);
  function latest(){follow.current=true;setFollowing(true);if(viewport.current){viewport.current.scrollTop=viewport.current.scrollHeight;viewport.current.focus({preventScroll:true});}}
  return <section className="creator-captions" aria-label="Narrator captions">
-  <div className="creator-captions-heading"><span>Live transcript</span>{active?<span className="creator-captions-live">Live</span>:null}<div>{!following?<button type="button" className="creator-link" onClick={latest}>Latest</button>:null}<button type="button" className="creator-link" onClick={()=>{latest();onClear();}} disabled={!lines.length} aria-label="Clear voice transcript">Clear</button></div></div>
+  <div className="creator-captions-heading"><span>Transcript</span>{active?<span className="creator-captions-live">Live</span>:null}<div>{!following?<button type="button" className="creator-link" onClick={latest}>Latest</button>:null}<button type="button" className="creator-link" onClick={()=>{latest();onClear();}} disabled={!lines.length} aria-label="Clear voice transcript">Clear</button></div></div>
   <div ref={viewport} className="creator-caption-scroll" role="region" aria-label="Recent voice transcript" aria-live="off" tabIndex={0} onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;setFollowing(follow.current);}}>
-   {lines.length?lines.map(line=><p className="creator-caption-line" key={line.id} data-speaker={line.role}><strong>{line.name}</strong>{line.text}</p>):<p className="creator-caption-fallback">Speech will appear here. Captions stay when sound is muted.</p>}
+   {lines.length?lines.map(line=><p className="creator-caption-line" key={line.id} data-speaker={line.role}><strong>{line.name}</strong>{' '}{line.text.trimStart()}</p>):<p className="creator-caption-fallback">Speech will appear here. Captions stay when sound is muted.</p>}
   </div>
   <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement&&lines.some(line=>line.id===announcement.id)?`${announcement.name}: ${announcement.text}`:''}</p>
  </section>;

@@ -127,6 +127,43 @@ test('cache storage is reserved atomically for pending clips, including concurre
  assert.ok(new TextEncoder().encode(JSON.stringify(await store.read())).length<LEDGER_BYTES);
  assert.equal(await ledger.reserve('b','b',1,SPEECH_CACHE_BYTES),'blocked');
 });
+test('a series of ten-second clips evicts only old audio and preserves charges across restarts',async()=>{
+ const caps={campaign:5_000_000,day:5_000_000,month:5_000_000,concurrency:4};
+ const store=new MemoryLedger(),ledger=new BudgetLedger(store,caps);
+ await ledger.reserve('story','first',1);await ledger.finish('story',{caption:'A fixed fact'});
+ let calls=0;
+ const ai=()=>new GameAI(config,new BudgetLedger(store,caps),async(url,init)=>{
+  calls++;const sequence=events();sequence[1].delta=btoa('a'.repeat(80_000));return mock(sequence).transport(url,init);
+ });
+ for(let i=0;i<12;i++){
+  assert.ok((await ai().speak('room-'+i,record))?.startsWith('data:audio/wav;base64,'));
+  assert.ok(Buffer.byteLength(JSON.stringify(await store.read()))<=LEDGER_BYTES);
+ }
+ assert.equal(calls,12);
+ assert.equal(await ai().speak('room-0',record),null); // already delivered, no second paid attempt
+ assert.ok(await ai().speak('room-11',record,false)); // newest clip still playable with AI off
+ assert.equal(calls,12);
+ assert.deepEqual(await ledger.cached('story'),{caption:'A fixed fact'});
+ const receipts=Object.values((await store.read()).entries);
+ assert.equal(receipts.length,13);
+ assert.equal(receipts.reduce((sum,r)=>sum+r.reserved,0),12*SPEECH_RESERVATION+1);
+ assert.deepEqual(receipts[1].result,{speechDelivered:true});
+ assert.deepEqual(receipts[1].usage,{input:100,output:80});
+ assert.equal(receipts[1].diagnostic?.outcome,'accepted');
+ assert.equal(await ledger.reserve('excess','other',caps.day-12*SPEECH_RESERVATION),'blocked');
+});
+test('a failed reservation cannot discard clips, pending space or unrelated results',async()=>{
+ const store=new MemoryLedger(),ledger=new BudgetLedger(store);
+ await ledger.reserve('clip','one',1,SPEECH_CACHE_BYTES);
+ await ledger.finish('clip',{version:'realtime-v1',mulaw:'a'.repeat(180_000)});
+ await ledger.reserve('pending','two',1,300_000);
+ const before=await store.read();
+ assert.equal(await ledger.reserve('too-large','three',1,320_000),'blocked');
+ assert.deepEqual(await store.read(),before);
+ await ledger.finish('pending',{mulaw:'b'.repeat(299_000)});
+ assert.equal(await ledger.reserve('still-too-large','three',1,320_000),'blocked');
+ assert.deepEqual(await ledger.cached('clip'),before.entries.clip.result);
+});
 test('invalid session acknowledgement never triggers inference',async()=>{
  const m=mock();m.socket.reply=v=>{if(v.type==='session.update')queueMicrotask(()=>m.socket.emit({type:'session.updated',session:{...v.session,max_output_tokens:'inf'}}));};
  await assert.rejects(realtimeSpeech('mock',caption,m.transport));assert.ok(m.socket.closed);assert.equal(m.socket.sent.filter(e=>e.type==='response.create').length,0);

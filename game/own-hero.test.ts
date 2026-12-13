@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {OWN_HERO_DEFAULT,ownHero,ownHeroClassName,ownHeroRole,parseOwnHeroInput} from './own-hero.ts';
+import {parseCreationRequest,storyHeroIdeas,type StoryBlueprint} from './creation.ts';
+import {OWN_HERO_DEFAULT,heroIdeasRequest,editHeroIdea,ownHero,ownHeroClassName,ownHeroRole,parseOwnHeroInput} from './own-hero.ts';
 import {createGame} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
 import {TALES,GAME_MASTERS} from './presets.ts';
@@ -20,6 +21,34 @@ test('saved choices restore, and bad ones fall back',()=>{
  assert.deepEqual(parseOwnHeroInput({name:'Rook',heroClass:'bard',color:'#ef997c',who:'A singer.',portrait:'d'.repeat(32)}),{name:'Rook',heroClass:'bard',color:'#ef997c',who:'A singer.',mode:'paint',paintings:['d'.repeat(32)],portrait:'d'.repeat(32)});
  assert.deepEqual(parseOwnHeroInput({...OWN_HERO_DEFAULT,mode:'draw',paintings:['e'.repeat(32),'bad','e'.repeat(32),'f'.repeat(32)]}).paintings,['e'.repeat(32),'f'.repeat(32)]);
  assert.deepEqual(parseOwnHeroInput({heroClass:'pirate',color:'#000000',portrait:'x'}),OWN_HERO_DEFAULT);
+});
+test('hero ideas share only the reviewed setting, narrator and a bounded note',()=>{
+ const id='b'.repeat(32);
+ const world:StoryBlueprint={...TALES[0].story,locations:['A','B','C','D','E'],encounters:[],art:{scene:{kind:'painted',id,fallback:'lanternwood'},creatures:{}}};
+ const speaker={...GAME_MASTERS[0].profile,portrait:id};
+ const payload=heroIdeasRequest(world,speaker,true,'   '+ 'x'.repeat(250));
+ const request=parseCreationRequest({...payload,requestId:'hero-choice',scope:'test-heroes'});
+ assert.ok(request);assert.equal(request.action,'heroes');assert.equal(request.enabled,true);
+ assert.equal(request.prompt,'x'.repeat(240));assert.deepEqual(request.history,[]);
+ assert.deepEqual(request.story?.locations,world.locations);
+ assert.ok(!JSON.stringify(request).includes(id));
+ assert.ok(world.art);assert.equal(speaker.portrait,id);
+});
+test('editing a suggestion keeps its story and personality without adopting a model portrait or mutating a saved hero',()=>{
+ const [first,second,third]=storyHeroIdeas(TALES[0].story);
+ assert.ok(first.background.includes(TALES[0].story.locations[0]));
+ assert.ok(second.background.includes(TALES[0].story.world));
+ assert.ok(third.background.includes(TALES[0].story.locations[0]));
+ const draft=editHeroIdea({...first,portrait:'a'.repeat(32)});
+ assert.equal(draft.portrait,undefined);assert.equal(draft.mode,'draw');
+ assert.deepEqual(ownHero(parseOwnHeroInput(draft)),first);
+ draft.personality![0]='Bold';assert.notEqual(first.personality[0],'Bold');
+ const renamed=ownHero({...draft,name:'Skye',heroClass:'bard'});
+ assert.deepEqual(renamed?.personality,draft.personality);assert.equal(renamed?.background,first.background);
+ for(const personality of [[],['<b>Strong'],['Bold','bold'],[0],['A','B','C','D']]){
+  const next=parseOwnHeroInput({...draft,personality});
+  assert.equal(next.personality,undefined);assert.deepEqual(ownHero(next)?.personality,['Watchful','Quiet']);
+ }
 });
 test('the painted portrait reaches only the player’s own hero on the board, and changes no rule',()=>{
  const hero=ownHero({name:'Tamsin',heroClass:'ranger',color:'#b2c877',who:'',mode:'paint',portrait:'e'.repeat(32)})!;

@@ -22,6 +22,15 @@ test('generated setup yields distinct hero choices and a validated playable blue
  assert.equal(parseBlueprint({...created,hero:{...created.hero,heroClass:'invincible',hp:999}}),null);
  assert.equal(parseBlueprint({...created,narrator:{...created.narrator,color:'url(evil)'}}),null);
 });
+test('story hero proposals need three distinct valid profiles without attached paintings',()=>{
+ const input={...request,action:'heroes' as const,story:blueprint().story};
+ const {reply,heroes}=creationFixture(input);assert.ok(heroes);
+ const [a,b,c]=heroes;
+ assert.deepEqual(parseCreationResult({reply,heroes},input)?.heroes,heroes);
+ for(const invalid of [[a,b],[a,b,{...c,name:a.name.toUpperCase()}],[a,b,{...c,hp:20}],[a,b,{...c,portrait:'a'.repeat(32)}],[a,{},c]]){
+  assert.equal(parseCreationResult({reply,heroes:invalid},input),null);
+ }
+});
 test('custom category validation rejects misplaced values and suggests a fitting replacement',()=>{
  for(const [category,value] of [['personality','Cheeseburger'],['speakingStyle','2020'],['background','Sarcastic']]){
   const result=creationFixture({...request,action:'trait',category:category as 'personality',value});assert.equal(result.trait!.accepted,false);assert.ok(result.trait!.suggestion);
@@ -89,6 +98,23 @@ test('new narrator form and voice are bounded metadata, while legacy profiles st
  const made=blueprint();made.narrator={...DEFAULT_GUIDE,name:'Nyx',avatar:{form:'cat',accessory:'glasses'},voice:'willow'};
  const game=createGame([{id:'you',name:made.hero.name,heroClass:made.hero.heroClass,color:made.hero.color,bot:false}],{...DEFAULT_OPTIONS,creation:made});
  assert.deepEqual(reconstructReplay(newReplay(game)).at(-1)!.options.creation!.narrator,made.narrator);
+});
+
+test('a requested room count includes the entry but a door count describes children',()=>{
+ const rooms=['Entry','Signal Room','Stores'].map((name,i)=>({
+  name,description:'Floodwater pools on the floor.',parent:i?0:-1,entrance:'door',terrain:'stone',guarded:false,
+ }));
+ const check=(prompt:string,count:number)=>parseCreationResult({reply:'Review your tower.',story:{...blueprint().story,
+  structures:[{chapter:1,recipe:{name:'Signal Tower',rooms:rooms.slice(0,count)}}]}},{...request,prompt,message:''});
+ for(const prompt of ['In chapter one there is a flooded signal tower with two rooms and a door.',
+  'CH1 has a 2-room tower.','A two-room vault in the first chapter.']){
+  assert.equal(check(prompt,1),null);
+  assert.equal(check(prompt,3),null);
+  assert.ok(check(prompt,2));
+ }
+ assert.ok(check('Chapter I has a tower with two doors in the first room.',3));
+ assert.ok(check('Chapter one has a tower with at least two rooms.',3));
+ assert.ok(check('Add two rooms to the tower in chapter one.',3));
 });
 
 test('chapter-specific structure requests become reviewed recipes independent of chapter titles',()=>{

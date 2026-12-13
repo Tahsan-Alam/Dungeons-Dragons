@@ -2,15 +2,16 @@
 import {useEffect,useRef} from 'react';
 import type {Actor,GameState} from '../../../game/types';
 import {useTheme} from '../Theme';
-import {ROLL_TUMBLE_MS} from '../RollCard';
+import {ROLL_TUMBLE_MS,sharedRollTiming} from '../turn-playback';
+import type {TurnSpeed} from '../controls';
 import {sound} from './engine';
 import {ambienceForPlay,cuesToPreload,musicForPlay,soundsForChange} from './game-sounds';
 import type {MusicName} from './catalog';
 
-interface Direction {screen:'home'|'games'|'solo'|'online'|'join'|'play'|'replay';game:GameState|null;adventureId:string|null;playerId:string;/** The between-chapters map is open. */road:boolean}
+interface Direction {speed:TurnSpeed;screen:'home'|'games'|'solo'|'online'|'join'|'play'|'replay';game:GameState|null;adventureId:string|null;playerId:string;/** The between-chapters map is open. */road:boolean}
 
 /** Chooses the music and the beds for the screen and the place, and turns each change of the game into its sounds. */
-export function useSoundDirector({screen,game,adventureId,playerId,road}:Direction){
+export function useSoundDirector({screen,game,adventureId,playerId,road,speed}:Direction){
  const{resolvedColorMode,reducedMotion}=useTheme(),night=resolvedColorMode==='dark';
  const previous=useRef<{id:string|null;game:GameState|null}>({id:null,game:null});
 
@@ -31,7 +32,9 @@ export function useSoundDirector({screen,game,adventureId,playerId,road}:Directi
   const last=previous.current;previous.current={id:adventureId,game:playing?game:null};
   if(!playing||last.id!==adventureId||!last.game)return;
   const mine=(actor:Actor)=>!actor.enemy&&!actor.bot&&actor.playerId===playerId;
-  for(const cue of soundsForChange(last.game,game,{tumble:reducedMotion?.15:ROLL_TUMBLE_MS/1000,mine}))
+  const ownAttack=game.events.some(event=>event.id>last.game!.eventSequence&&event.attack&&last.game!.actors.some(actor=>actor.id===event.actorId&&mine(actor)));
+  const tumble=ownAttack?ROLL_TUMBLE_MS:sharedRollTiming(speed,true,false).tumble;
+  for(const cue of soundsForChange(last.game,game,{tumble:reducedMotion?.15:tumble/1000,mine}))
    sound.play(cue.cue,{delay:cue.at,gain:cue.gain,rate:cue.rate,variation:cue.variation});
- },[game,adventureId,playing,playerId,reducedMotion]);
+ },[game,adventureId,playing,playerId,reducedMotion,speed]);
 }

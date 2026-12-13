@@ -20,7 +20,7 @@ export function useCreation(sharedScope?:string){
   }
   controller.current=abort;setPending(true);setError('');
   try{
-   const response=await fetch('/api/quest/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal:AbortSignal.any([abort.signal,AbortSignal.timeout(40_000)])});
+   const response=await fetch('/api/quest/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),signal:AbortSignal.any([abort.signal,AbortSignal.timeout(65_000)])});
    const data=await response.json() as Record<string,unknown>;if(!data||typeof data!=='object')throw new Error('The draft response could not be read.');if(!response.ok)throw new Error(typeof data.error==='string'?data.error:'Could not create that draft. Try again.');
    if(data.source!=='openai')throw new Error('AI did not generate a response. Your message and draft are unchanged. Check AI settings and try again.');
    const key=request.action;
@@ -28,7 +28,15 @@ export function useCreation(sharedScope?:string){
    if(!result)throw new Error('The draft was incomplete. Your current choices are still here.');
    if(active!==epoch.current)return null;
    return {...result,source:data.source};
-  }catch(e){if(active===epoch.current&&!abort.signal.aborted)setError(e instanceof Error?e.message:'Could not reach the storyteller. Try again.');return null;}
+  }catch(e){
+   if(active===epoch.current&&!abort.signal.aborted){
+    const message=e instanceof DOMException&&e.name==='TimeoutError'?'That took too long. Your draft is unchanged.':
+     e instanceof TypeError||e instanceof SyntaxError?'Could not reach the storyteller. Your draft is unchanged.':
+     e instanceof Error?e.message:'Could not create a draft. Try again.';
+    setError(message);
+   }
+   return null;
+  }
   finally{if(active===epoch.current){controller.current=null;setPending(false);}}
  }
  return {run,pending,error,setError,cancel};

@@ -4,7 +4,16 @@ import {applyAction,createGame,runBots} from '../../game/engine.ts';
 import {appendReplay,newReplay} from '../../game/replay.ts';
 import {DEFAULT_OPTIONS} from '../../game/types.ts';
 import type {GameState} from '../../game/types';
-import {MAX_TURN_STEPS,stepsFromCommands,turnSteps} from './turn-playback.ts';
+import {MAX_TURN_STEPS,sharedRollTiming,TURN_STEP_MS,stepsFromCommands,turnSteps} from './turn-playback.ts';
+
+test('Fast shortens routine rolls, leaving extra reading time for falls and death saves',()=>{
+ const normal=sharedRollTiming('fast',true,false),big=sharedRollTiming('fast',true,true);
+ const save=sharedRollTiming('fast',false,true),watch=sharedRollTiming('watch',true,false);
+ assert.ok(normal.tumble+normal.linger<watch.tumble+watch.linger);
+ assert.ok(big.linger>normal.linger);assert.ok(save.linger>=big.linger);
+ assert.ok(TURN_STEP_MS.fast<TURN_STEP_MS.watch);
+ assert.deepEqual(sharedRollTiming('skip',true,true),{tumble:0,linger:0});
+});
 
 const party=[{id:'you',name:'Clover',heroClass:'ranger' as const,color:'#9dc3e6',bot:false},{id:'pal',name:'Pip',heroClass:'knight' as const,color:'#cba',bot:true}];
 function start(){

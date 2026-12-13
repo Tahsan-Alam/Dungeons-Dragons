@@ -28,30 +28,40 @@ import {currentRoom} from '../../game/structure-board';
 import {currentNarration} from '../../game/ai';
 import {nextNarrationCue} from './narration-cue';
 import ChapterMap from './ChapterMap';
+import NarrationControls from './NarrationControls';
 import ChapterOpening from './ChapterOpening';
 import {useGeneratedSounds} from './sound/useGeneratedSounds';
 import {useSoundDirector} from './sound/useSoundDirector';
 import AskScene from './AskScene';
+import {guidancePosition} from '../../game/guidance';
+import type {PreviewTurn} from './TurnAdvice';
 import AdventureEnd from './AdventureEnd';
 import {routeView} from './route-map';
 import {adventureRecap} from './recap';
-import {addExchange,type Exchange} from './narrator-thread';
+import {addExchange,THREAD_LIMIT,type Exchange} from './narrator-thread';
 import './settings.css';
 
 type Screen='home'|'games'|'solo'|'online'|'join'|'play'|'replay';
 export default function GameApp(){
  const state=useSession(),audio=useAudio();const{preferences}=useControls();
- const[screen,setScreen]=useState<Screen>('home'),[modal,setModal]=useState<'help'|'ai'|'settings'|null>(null),[settingsTab,setSettingsTab]=useState<'appearance'|'controls'|'ai'>('appearance'),[chapter,setChapter]=useState(false),[chapterStep,setChapterStep]=useState<'map'|'opening'>('map'),[journalAsk,setJournalAsk]=useState<{tab:'dialogue';at:number}|null>(null),[code,setCode]=useState(''),[replay,setReplay]=useState<{archive:ReplayArchive;title:string}|null>(null);
+ const[screen,setScreen]=useState<Screen>('home'),[modal,setModal]=useState<'help'|'ai'|'settings'|null>(null),[settingsTab,setSettingsTab]=useState<'appearance'|'controls'|'ai'>('appearance'),[chapter,setChapter]=useState(false),[chapterStep,setChapterStep]=useState<'map'|'opening'>('map'),[journalAsk,setJournalAsk]=useState<{tab:'dialogue';at:number}|null>(null),[code,setCode]=useState(''),[replay,setReplay]=useState<{archive:ReplayArchive;title:string;eventId?:number}|null>(null);
  const[tableDialogOpen,setTableDialogOpen]=useState(false),[includeOpeningRolls,setIncludeOpeningRolls]=useState(false),[sharedRollPaused,setSharedRollPaused]=useState(false);
  const[setupBlocked,setSetupBlocked]=useState(false),[quick,setQuick]=useState(false);
  // The conversation with the narrator belongs to one adventure and survives closing the dialog.
+ const previewTurn=useRef<PreviewTurn>(null);
+ const [libraryFocus,setLibraryFocus]=useState<string|null>(null);
  const[conversation,setConversation]=useState<{game:string|null;thread:Exchange[]}>({game:null,thread:[]});const setupLock=useRef(false),setupUrl=useRef('');
  const setSetupNavigationBlock=useCallback((blocked:boolean)=>{setupLock.current=blocked;if(blocked)setupUrl.current=location.href;setSetupBlocked(blocked);},[]);
  useEffect(()=>{if(!setupBlocked)return;const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard);},[setupBlocked]);
  const navigationEpoch=useRef(0),inviteRecovered=useRef(false),lastChapter=useRef(''),lastNarration=useRef('');const playback=usePlayback({id:screen==='play'?state.activeId:null,table:screen==='play'?state.game:null,solo:state.soloSteps,archive:state.archive,playerId:state.session?.playerId??'you',speed:preferences.turnSpeed});
  // While other turns play out the table draws each step; it always ends on the session's state.
  const table=screen==='play'&&playback.shown?playback.shown:state.game,game=table?playerBoard(table,state.session?.playerId??'you'):null;
- const rolls=useRollFeed(screen==='play'?state.activeId:null,screen==='play'?table:null,state.session?.playerId??'you',includeOpeningRolls);
+ const rolls=useRollFeed(screen==='play'?state.activeId:null,screen==='play'?table:null,state.session?.playerId??'you',includeOpeningRolls,preferences.turnSpeed==='skip');
+ function skipPresentation(){
+  if(state.game)rolls.skipThrough(state.game);
+  setSharedRollPaused(false);
+  playback.skip();
+ }
  // eslint-disable-next-line react-hooks/set-state-in-effect -- the invite link is read after hydration; the server renders the title screen
  useEffect(()=>{const url=new URL(location.href),c=url.searchParams.get('room');if(c&&/^[A-Z]{6}$/i.test(c)){setCode(c.toUpperCase());setScreen('join')}else if(url.hash==='#games')setScreen('games')},[]);
  const recoverInvite=useEffectEvent(()=>{
@@ -66,7 +76,7 @@ export default function GameApp(){
  useEffect(()=>{openChapter()},[screen,game?.scene,state.activeId,game?.status,preferences.showChapterScenes]);
  const narrateNext=useEffectEvent(()=>{if(!game||screen!=='play')return;const cue=nextNarrationCue(game,state.activeId,lastNarration.current);if(cue){lastNarration.current=cue.key;audio.speak(cue.caption,gameMasterDisposition(game.options.creation?.narrator)??null)}});
  useEffect(()=>{narrateNext()},[game?.eventSequence,game?.story?.narrations.length,audio.voice,screen,state.activeId]);
- async function start(name:string,cls:HeroClass,options:GameOptions,joinCode:string,heroId?:string){const epoch=++navigationEpoch.current;const ok=screen==='solo'?await state.startSolo(name,cls,options):screen==='online'?await state.createRoom(name,cls,options,heroId):await state.joinRoom(joinCode,name,cls,heroId);if(epoch!==navigationEpoch.current){if(ok)state.backToLibrary();return}if(!ok)return false;if(ok){if((screen==='solo'||screen==='online')&&!quick){try{localStorage.removeItem('painted-realms-creator-v2-'+screen);localStorage.removeItem('painted-realms-setup-v1-'+screen);localStorage.removeItem('painted-realms-setup-v2-'+screen);}catch{}}setIncludeOpeningRolls(screen!=='join');lastChapter.current='';lastNarration.current='';setScreen('play')}}
+ async function start(name:string,cls:HeroClass,options:GameOptions,joinCode:string,heroId?:string){const epoch=++navigationEpoch.current;const ok=screen==='solo'?await state.startSolo(name,cls,options,heroId):screen==='online'?await state.createRoom(name,cls,options,heroId):await state.joinRoom(joinCode,name,cls,heroId);if(epoch!==navigationEpoch.current){if(ok)state.backToLibrary();return}if(!ok)return false;if(ok){if((screen==='solo'||screen==='online')&&!quick){try{localStorage.removeItem('painted-realms-creator-v2-'+screen);localStorage.removeItem('painted-realms-setup-v1-'+screen);localStorage.removeItem('painted-realms-setup-v2-'+screen);}catch{}}setIncludeOpeningRolls(screen!=='join');lastChapter.current='';lastNarration.current='';setScreen('play')}}
  async function receiveSeat(data:unknown){
   const epoch=++navigationEpoch.current;
   const entry=await state.receiveSeat(data);
@@ -77,7 +87,7 @@ export default function GameApp(){
   setScreen('play');
  }
  function silence(){if('speechSynthesis'in window)speechSynthesis.cancel()}
- function navigate(destination:'home'|'games',record=true){if(setupLock.current){if(!record&&setupUrl.current&&location.href!==setupUrl.current)history.pushState(null,'',setupUrl.current);return;}navigationEpoch.current++;setIncludeOpeningRolls(false);setSharedRollPaused(false);silence();setChapter(false);setModal(null);state.backToLibrary();setScreen(destination);const url=new URL(location.href);url.searchParams.delete('room');url.hash=destination==='games'?'games':'';if(record&&url.href!==location.href)history.pushState(null,'',url)}
+ function navigate(destination:'home'|'games',record=true){if(setupLock.current){if(!record&&setupUrl.current&&location.href!==setupUrl.current)history.pushState(null,'',setupUrl.current);return;}navigationEpoch.current++;setIncludeOpeningRolls(false);setSharedRollPaused(false);silence();setChapter(false);setModal(null);setLibraryFocus(destination==='games'?(screen==='replay'?libraryFocus:state.activeId):null);setReplay(null);state.backToLibrary();setScreen(destination);const url=new URL(location.href);url.searchParams.delete('room');url.hash=destination==='games'?'games':'';if(record&&url.href!==location.href)history.pushState(null,'',url)}
  function newQuest(mode:'solo'|'online'){setQuick(false);setScreen(mode)}
  function quickQuest(){setQuick(true);setScreen('solo')}
  function menu(){navigate('games')}
@@ -97,33 +107,38 @@ export default function GameApp(){
    setScreen('play');
   }
  }
- async function watch(id:string){const epoch=++navigationEpoch.current;silence();const archive=await state.replayFor(id);if(epoch!==navigationEpoch.current)return;if(!archive){state.setError('There is no recorded play for this game yet.');return;}setChapter(false);setModal(null);const entry=state.library.find(g=>g.id===id);setReplay({archive,title:entry?.taleTitle&&entry.title.startsWith(`${entry.heroName} · `)?entry.taleTitle:entry?.title||'Game replay'});state.backToLibrary();setScreen('replay')}
+ async function watch(id:string,eventId?:number){const epoch=++navigationEpoch.current;silence();const archive=await state.replayFor(id);if(epoch!==navigationEpoch.current)return;if(!archive){state.setError('There is no recorded play for this game yet.');return;}setChapter(false);setModal(null);const entry=state.library.find(g=>g.id===id);setLibraryFocus(id);setReplay({archive,eventId,title:entry?.taleTitle&&entry.title.startsWith(`${entry.heroName} · `)?entry.taleTitle:entry?.title||'Game replay'});state.backToLibrary();setScreen('replay')}
  function settings(){setSettingsTab('appearance');setModal('settings')}
  const tools={onHelp:()=>setModal('help'),onSettings:settings};
  const caption=game?currentNarration(game):'';
  const route=game?routeView(game):null;
- useGeneratedSounds({game:screen==='play'?game??null:null,adventureId:state.activeId??null,room:state.room,session:state.session,enabled:audio.preferences.generatedSfx&&audio.effects});
- useSoundDirector({screen,game:game??null,adventureId:state.activeId??null,playerId:state.session?.playerId??'you',road:!!(chapter&&chapterStep==='map'&&route&&game?.status==='playing')});
+ useGeneratedSounds({game:screen==='play'?game??null:null,adventureId:state.activeId??null,room:state.room,session:state.session,enabled:audio.preferences.generatedSfx&&audio.effects&&audio.preferences.effectsVolume>0});
+ useSoundDirector({screen,game:game??null,speed:preferences.turnSpeed,adventureId:state.activeId??null,playerId:state.session?.playerId??'you',road:!!(chapter&&chapterStep==='map'&&route&&game?.status==='playing')});
  const listen=(line:string)=>{const personality=gameMasterDisposition(game?.options.creation?.narrator)??null;if(audio.voice){audio.speak(line,personality);return}if(typeof window!=='undefined'&&'speechSynthesis' in window){window.speechSynthesis.cancel();for(const piece of narratorUtterances(line,{personality,voices:deviceVoices(),chosen:audio.preferences.narratorVoice,rate:audio.preferences.speechRate,volume:audio.preferences.voiceVolume}))window.speechSynthesis.speak(piece)}};
+ const reading=screen==='play'&&game?<NarrationControls key={`${state.activeId}-${state.room?.version}-${game.eventSequence}`} game={game} caption={caption} room={state.room} session={state.session} preferences={audio.preferences} onListen={listen}/>:null;
  const thread=conversation.game===state.activeId?conversation.thread:[];
- const recordExchange=(question:string,answer:string,local:boolean)=>{const id=state.activeId;setConversation(current=>({game:id,thread:addExchange(current.game===id?current.thread:[],question,answer,local)}))};
+ const recordExchange=(question:string,answer:string,local:boolean)=>{const id=state.activeId;setConversation(current=>({game:id,thread:addExchange(current.game===id?current.thread:[],question,answer,local,THREAD_LIMIT,game?guidancePosition(game):undefined)}))};
+ const sharedRoll=rolls.queue[0];
+ const rollCard=screen==='play'&&game&&sharedRoll&&!modal&&!(chapter&&game.status==='playing')&&!tableDialogOpen?
+  <SharedRollCard key={sharedRoll.event.id} speed={preferences.turnSpeed} onSkip={playback.playing||rolls.queue.length>1?skipPresentation:undefined}
+   roll={sharedRoll} remaining={rolls.queue.length} paused={sharedRollPaused} big={bigMoment(sharedRoll.event,game)}
+   onPausedChange={setSharedRollPaused} onDone={()=>rolls.dismiss(sharedRoll.event.id)}/>:null;
  const recap=screen==='play'&&game&&game.status!=='playing'?adventureRecap(game):null;
  const keys=(actions:ControlAction[])=>actions.map(action=>preferences.bindings[action].find(Boolean)).filter(Boolean).map(key=>bindingLabel(key!)).join(' / ');
  const recent=state.library.filter(entry=>!entry.archived&&(entry.status==='playing'||entry.status==='lobby')).sort((a,b)=>b.updatedAt-a.updatedAt)[0];
  return <><div data-screen={screen} className={`app-root ${screen==='play'||screen==='replay'||screen==='solo'||screen==='online'||screen==='join'?'immersive':''}`}>{screen==='play'||screen==='games'||screen==='replay'?null:<AppHeader inert={setupBlocked} active={screen==='home'?'home':null} onHome={home} onGames={menu} onHelp={()=>setModal('help')} onSettings={settings}/>}<div className="app-content">
- {screen==='home'?<Landing disabled={state.busy||!state.libraryReady} onNew={newQuest} onQuick={quickQuest} onJoin={()=>setScreen('join')} onGames={menu} onHelp={()=>setModal('help')} onSettings={settings} resumeTitle={recent?.title} onResume={recent?()=>void open(recent.id):undefined}/>:screen==='games'?<Menu><GameLibrary games={state.library} ready={state.libraryReady} busy={state.busy} disabled={state.busy||!state.libraryReady} onOpen={open} onReplay={watch} onUpdate={state.updateSaved} onDelete={state.deleteSaved} onCamp={home} onNew={newQuest} onJoin={()=>setScreen('join')} onHelp={()=>setModal('help')} onSettings={settings}/></Menu>:screen==='replay'&&replay?<Replay key={replay.title} archive={replay.archive} title={replay.title} onBack={menu} onSettings={settings} onHelp={()=>setModal('help')} suspended={!!modal}/>:screen==='solo'||screen==='online'||screen==='join'?<RealmToolsContext.Provider value={tools}><Setup join={{library:state.library,onResume:open,onReceive:receiveSeat}} key={quick?'quick':'custom'} mode={screen} quick={quick&&screen==='solo'} onBack={home} onStart={start} busy={state.busy||!state.libraryReady} initialCode={code} onAISettings={()=>{setSettingsTab('ai');setModal('settings')}} onNavigationBlockChange={setSetupNavigationBlock}/></RealmToolsContext.Provider>:state.room&&!state.room.game&&state.session?<Lobby room={state.room} session={state.session} busy={state.busy} command={state.command} onMenu={menu} reconnecting={state.connection==='reconnecting'}/>:table?<PlayTable key={state.activeId??'table'} playback={{...playback,speed:preferences.turnSpeed}} game={table} room={state.room} session={state.session} busy={state.busy} connection={state.connection} onAction={state.action} onMenu={menu} onTitle={home} onHelp={()=>setModal('help')} onAI={()=>setModal('ai')} onSettings={settings} onTableDialogChange={setTableDialogOpen} sceneOpen={chapter} voice={audio.voice} onVoice={audio.toggleVoice} music={audio.music} onMusic={audio.toggleMusic} onSkip={()=>state.command({type:'skip'})} rollsPending={rolls.queue.length>0} thread={thread} onListen={listen} journalRequest={journalAsk} onNarrate={state.narrate} onSteer={state.steer}/>:<div className="loading-screen"><p>{state.connection==='moved'?'Your hero moved to another device. Continue playing there.':'Game disconnected. Your saved games are still available.'}</p><button className="button paper" onClick={menu}>Adventures</button></div>}
+ {screen==='home'?<Landing disabled={state.busy||!state.libraryReady} onNew={newQuest} onQuick={quickQuest} onJoin={()=>setScreen('join')} onGames={menu} onHelp={()=>setModal('help')} onSettings={settings} resumeTitle={recent?.title} onResume={recent?()=>void open(recent.id):undefined}/>:screen==='games'?<Menu><GameLibrary initialId={libraryFocus} games={state.library} ready={state.libraryReady} busy={state.busy} disabled={state.busy||!state.libraryReady} onOpen={open} onReplay={watch} onUpdate={state.updateSaved} onDelete={state.deleteSaved} onCamp={home} onNew={newQuest} onJoin={()=>setScreen('join')} onHelp={()=>setModal('help')} onSettings={settings}/></Menu>:screen==='replay'&&replay?<Replay key={replay.title} eventId={replay.eventId} archive={replay.archive} title={replay.title} onBack={menu} onSettings={settings} onHelp={()=>setModal('help')} suspended={!!modal}/>:screen==='solo'||screen==='online'||screen==='join'?<RealmToolsContext.Provider value={tools}><Setup join={{library:state.library,onResume:open,onReceive:receiveSeat}} key={quick?'quick':'custom'} mode={screen} quick={quick&&screen==='solo'} onBack={home} onStart={start} busy={state.busy||!state.libraryReady} initialCode={code} onAISettings={()=>{setSettingsTab('ai');setModal('settings')}} onNavigationBlockChange={setSetupNavigationBlock}/></RealmToolsContext.Provider>:state.room&&!state.room.game&&state.session?<Lobby room={state.room} session={state.session} busy={state.busy} command={state.command} onMenu={menu} reconnecting={state.connection==='reconnecting'}/>:table?<PlayTable previewRef={previewTurn} key={state.activeId??'table'} playback={{...playback,speed:preferences.turnSpeed,skip:skipPresentation}} game={table} room={state.room} session={state.session} busy={state.busy} connection={state.connection} onAction={state.action} onMenu={menu} onTitle={home} onHelp={()=>setModal('help')} onAI={()=>setModal('ai')} onSettings={settings} onTableDialogChange={setTableDialogOpen} sceneOpen={chapter} voice={audio.voice} onVoice={audio.toggleVoice} music={audio.music} onMusic={audio.toggleMusic} onSkip={()=>state.command({type:'skip'})} rollsPending={rolls.queue.length>0} sharedRoll={rollCard} thread={thread} onListen={listen} journalRequest={journalAsk} onNarrate={state.narrate} onSteer={state.steer}/>:<div className="loading-screen"><p>{state.connection==='moved'?'Your hero moved to another device. Continue playing there.':'Game disconnected. Your saved games are still available.'}</p><button className="button paper" onClick={menu}>Adventures</button></div>}
  </div> </div>
  {state.error?<Toast message={state.error} onDismiss={()=>state.setError('')}/>:null}
  {chapter&&screen==='play'&&game?.status==='playing'&&route&&chapterStep==='map'?<ChapterMap key={`map-${state.activeId}-${game.scene}`} game={game} view={route} onClose={()=>setChapterStep('opening')}/>:null}
- {chapter&&screen==='play'&&game?.status==='playing'&&(!route||chapterStep==='opening')?<ChapterOpening key={`open-${state.activeId}-${game.scene}`} game={game} caption={caption} talking={audio.speaking} onReplay={listen} onClose={()=>setChapter(false)}/>:null}
- {screen==='play'&&game&&recap&&!rolls.queue.length?<AdventureEnd key={`end-${state.activeId}`} game={game} caption={caption} onReplay={state.activeId?()=>void watch(state.activeId!):undefined} onAdventures={menu} onNewQuest={home}/>:null}
+ {chapter&&screen==='play'&&game?.status==='playing'&&(!route||chapterStep==='opening')?<ChapterOpening key={`open-${state.activeId}-${game.scene}`} game={game} caption={caption} talking={audio.speaking} reading={reading} onClose={()=>setChapter(false)}/>:null}
+ {screen==='play'&&game&&recap&&!rolls.queue.length?<AdventureEnd key={`end-${state.activeId}`} game={game} caption={caption} reading={reading} onReplay={state.activeId?eventId=>void watch(state.activeId!,eventId):undefined} onAdventures={menu} onTitle={home}/>:null}
  {modal==='help'?<GuideBook onClose={()=>setModal(null)} onCustomize={()=>{setSettingsTab('controls');setModal('settings')}} moveKeys={keys(['moveUp','moveDown','moveLeft','moveRight'])} panKeys={keys(['panUp','panDown','panLeft','panRight'])}/>:null}
- {modal==='ai'&&screen==='play'&&game?<AskScene game={game} room={state.room} session={state.session} thread={thread} talking={audio.speaking} onExchange={recordExchange} onListen={listen} onDialogue={()=>{setModal(null);setJournalAsk({tab:'dialogue',at:Date.now()})}} onClose={()=>setModal(null)}/>:null}
+ {modal==='ai'&&screen==='play'&&game?<AskScene onPreview={state.busy||playback.playing||rolls.queue.length?undefined:position=>{setModal(null);previewTurn.current?.(position)}} reading={reading} game={game} room={state.room} session={state.session} thread={thread} talking={audio.speaking} onExchange={recordExchange} onListen={listen} onDialogue={()=>{setModal(null);setJournalAsk({tab:'dialogue',at:Date.now()})}} onClose={()=>setModal(null)}/>:null}
  {modal==='ai'&&!(screen==='play'&&game)?<Modal title={`Ask ${gameMasterName(game?.options.creation?.narrator)??'Pip'}`}  onClose={()=>setModal(null)} wide><Storyteller game={game} room={state.room} session={state.session} narrate={state.narrate} steer={state.steer} busy={state.busy} preferences={audio.preferences} automaticSpeaking={audio.speaking} thread={thread} onExchange={recordExchange}/></Modal>:null}
 
  {modal==='settings'?<Settings onClose={()=>setModal(null)} initialSection={settingsTab} audio={audio} onAI={()=>setModal('ai')} game={screen==='play'?{kind:state.room?'online':'solo',roomCode:state.room?.code,seed:game?.options.seed||state.room?.options.seed,onGames:menu,onLeave:state.room?async()=>!!(await state.command({type:'leave'})):undefined,busy:state.busy}:undefined}/>:null}
 
- {screen==='play'&&game&&rolls.queue[0]&&!modal&&!(chapter&&game.status==='playing')&&!tableDialogOpen?<div className="roll-dock ph-ui"><SharedRollCard key={rolls.queue[0].event.id} roll={rolls.queue[0]} remaining={rolls.queue.length} paused={sharedRollPaused} big={bigMoment(rolls.queue[0].event,game)} onPausedChange={setSharedRollPaused} onDone={()=>rolls.dismiss(rolls.queue[0].event.id)}/></div>:null}
  <TooltipLayer/>
  </>
 }

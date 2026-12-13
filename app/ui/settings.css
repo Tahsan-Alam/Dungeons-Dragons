@@ -59,13 +59,13 @@
 .shortcut-filters input,.shortcut-filters select{width:100%;min-height:40px;border:1px solid var(--line);border-radius:var(--button-radius);background:var(--surface-raised);color:var(--ink);padding:9px 11px;font-size:13px}
 .shortcut-filters select{min-width:100px}.shortcut-filters input:hover,.shortcut-filters select:hover{border-color:var(--line-strong)}
 .settings-content .binding-column-labels,.settings-content .binding-row{grid-template-columns:minmax(125px,1fr) minmax(100px,.78fr) minmax(100px,.78fr);gap:8px}
-.settings-content .binding-group h4{font-size:11px;letter-spacing:.02em;margin-top:20px}
+.settings-content .binding-group h3{font-size:11px;letter-spacing:.02em;margin-top:20px}
 .settings-content .binding-key{min-height:38px;overflow-wrap:anywhere;line-height:1.4}.settings-content .binding-key.listening{background:var(--accent);color:var(--accent-ink)}
 .shortcut-empty{font-size:13px;color:var(--muted);padding:25px 0}
 .setting-confirm{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--button-radius);margin:12px 0}
 .setting-confirm>p{flex-basis:100%;font-size:12px;line-height:1.6;color:var(--ink);margin-bottom:5px}
 .settings-content .binding-footer{flex-wrap:wrap;margin-bottom:5px}.settings-content .binding-message{padding:10px 0;min-height:0}
-.current-game-settings{margin-top:20px}.current-game-settings h4{font-size:13px;margin:0 0 12px}.current-game-settings>.full-width{width:100%;margin:16px 0}.current-game-settings .leave-button{margin:4px 0 12px!important}
+.current-game-settings{margin-top:20px}.current-game-settings h3{font-size:13px;margin:0 0 12px}.current-game-settings>.full-width{width:100%;margin:16px 0}.current-game-settings .leave-button{margin:4px 0 12px!important}
 .seed-setting{display:flex;align-items:center;gap:15px;padding:12px 0}.seed-setting>div{flex:1;min-width:0}.seed-setting span{font-size:11px;color:var(--muted);display:block;margin-bottom:5px}.seed-setting code{font:12px/1.6 var(--mono);overflow-wrap:anywhere;user-select:all}
 .settings-navigation>button:disabled,.settings-link:disabled{opacity:.45;cursor:wait}.settings-navigation>button:disabled:hover,.settings-link:disabled:hover{background:transparent;color:var(--muted)}.setting-confirm>.settings-leave-error{color:var(--danger);margin:4px 0 0}
 .ai-access-badge{padding:6px 12px;border:1px solid var(--line);border-radius:var(--button-radius);background:var(--surface);font-size:12px;font-weight:600;color:var(--muted)}

@@ -15,7 +15,7 @@ import './journal.css';
    slots on the left, and the chosen one is written over its painting. Phones put the painting in a band at the top and
    open the chosen slot in place. */
 type Filter='active'|'finished'|'archived';
-type Props={games:SavedAdventure[];ready:boolean;busy:boolean;onOpen:(id:string)=>unknown;onReplay:(id:string)=>unknown;onUpdate:(id:string,patch:{title?:string;pinned?:boolean;archived?:boolean})=>Promise<boolean>;onDelete:(id:string)=>Promise<boolean>;
+type Props={initialId?:string|null;games:SavedAdventure[];ready:boolean;busy:boolean;onOpen:(id:string)=>unknown;onReplay:(id:string)=>unknown;onUpdate:(id:string,patch:{title?:string;pinned?:boolean;archived?:boolean})=>Promise<boolean>;onDelete:(id:string)=>Promise<boolean>;
  onCamp:()=>void;onNew:(mode:'solo'|'online')=>void;onJoin:()=>void;onHelp:()=>void;onSettings:()=>void;disabled?:boolean};
 const finished=(g:SavedAdventure)=>g.status==='victory'||g.status==='defeat';
 const scenes=(g:SavedAdventure)=>SCENE_FOR_BIOME[g.biome??'woodland'];
@@ -49,15 +49,21 @@ function stateLine(g:SavedAdventure){
 function Road({g,big=false}:{g:SavedAdventure;big?:boolean}){
  const total=g.chapters??0;if(!total||g.status==='lobby'||g.status==='unavailable')return null;
  const reached=g.status==='victory'?total:g.scene;
- if(big)return <span className="adv-bigroad" role="img" aria-label={g.status==='victory'?`All ${total} chapters walked`:`Chapter ${g.scene+1} of ${total}`}>{Array.from({length:total},(_,i)=><span key={i} className="adv-stop-wrap">{i?<i className={i<=reached?'lit':''}/>:null}<span className={`adv-stop${i<reached?' done':''}${i===reached&&g.status==='playing'?' here':''}`}>{ROMAN[i]??i+1}</span></span>)}</span>;
+ if(big)return <span className="adv-bigroad" role="img" aria-label={g.status==='victory'?(total===1?'Chapter complete':`All ${total} chapters complete`):`Chapter ${g.scene+1} of ${total}`}>{Array.from({length:total},(_,i)=><span key={i} className="adv-stop-wrap">{i?<i className={i<=reached?'lit':''}/>:null}<span className={`adv-stop${i<reached?' done':''}${i===reached&&g.status==='playing'?' here':''}`}>{ROMAN[i]??i+1}</span></span>)}</span>;
  return <span className="adv-road" aria-hidden="true">{Array.from({length:total},(_,i)=><span key={i}>{i?<i className={i<=reached?'lit':''}/>:null}<b className={i<reached||(i===reached&&g.status==='playing')?'lit':''}/></span>)}</span>;
 }
 
-export default function GameLibrary({games,ready,busy,onOpen,onReplay,onUpdate,onDelete,onCamp,onNew,onJoin,onHelp,onSettings,disabled=false}:Props){
- const[filter,setFilter]=useState<Filter>('active'),[search,setSearch]=useState(''),[edit,setEdit]=useState<SavedAdventure|null>(null),[title,setTitle]=useState(''),[remove,setRemove]=useState<SavedAdventure|null>(null),[saving,setSaving]=useState(false),[notice,setNotice]=useState(''),[picked,setPicked]=useState('');
+export default function GameLibrary({initialId,games,ready,busy,onOpen,onReplay,onUpdate,onDelete,onCamp,onNew,onJoin,onHelp,onSettings,disabled=false}:Props){
+ const[filter,setFilter]=useState<Filter>(()=>{
+  const initial=games.find(g=>g.id===initialId);
+  if(initial?.archived)return 'archived';
+  if(initial)return finished(initial)?'finished':'active';
+  const visible=games.filter(g=>!g.archived);
+  return visible.length&&visible.every(finished)?'finished':'active';
+ }),[search,setSearch]=useState(''),[edit,setEdit]=useState<SavedAdventure|null>(null),[title,setTitle]=useState(''),[remove,setRemove]=useState<SavedAdventure|null>(null),[saving,setSaving]=useState(false),[notice,setNotice]=useState(''),[picked,setPicked]=useState(initialId??'');
  const[narrow,setNarrow]=useState(false);
  const panelId=useId();
- useEffect(()=>{const media=window.matchMedia('(max-width:760px)');const sync=()=>setNarrow(media.matches);sync();media.addEventListener('change',sync);return()=>media.removeEventListener('change',sync)},[]);
+ useEffect(()=>{const media=window.matchMedia('(max-width:980px)');const sync=()=>setNarrow(media.matches);sync();media.addEventListener('change',sync);return()=>media.removeEventListener('change',sync)},[]);
  const filtered=useMemo(()=>games.filter(g=>(filter==='archived'?g.archived:!g.archived&&(filter==='finished'?finished(g):!finished(g)))&&`${g.title} ${g.heroName} ${g.taleTitle??''} ${g.roomCode||''}`.toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updatedAt-a.updatedAt),[games,filter,search]);
  const counts={active:games.filter(g=>!g.archived&&!finished(g)).length,finished:games.filter(g=>!g.archived&&finished(g)).length,archived:games.filter(g=>g.archived).length};
  const selected=filtered.find(g=>g.id===picked)??filtered[0];

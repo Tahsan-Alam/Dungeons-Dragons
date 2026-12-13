@@ -22,7 +22,7 @@ export function ownHeroPreset(own:OwnHeroInput,profile:HeroProfile|null,painted?
 
 /** The workbench for your own hero: their figure large on the hero stage, the choices beside it.
     Draw them (class and colour) or paint them with AI (the class, which sets their gear and rules, and the player's description). */
-export default function OwnHeroBench({hero,own,setOwn}:{hero:HeroPreset;own:OwnHeroInput;setOwn:(own:OwnHeroInput)=>void}){
+export default function OwnHeroBench({hero,own,setOwn,replaces}:{hero:HeroPreset;own:OwnHeroInput;setOwn:(own:OwnHeroInput)=>void;replaces?:string}){
  const set=(patch:Partial<OwnHeroInput>)=>setOwn({...own,...patch});
  const access=useImageAccess(),painting=own.mode==='paint',paintings=own.paintings??[],painted=usePaintedFigure(ownPortrait(own)),waiting=painting&&!painted;
  return <div className="qs-bench" style={{['--own-colour' as string]:own.color}}>
@@ -32,6 +32,7 @@ export default function OwnHeroBench({hero,own,setOwn}:{hero:HeroPreset;own:OwnH
    {waiting?<p className="qs-bench-waiting">{paintings.length?'Choose a painting to stand here':'Your painting will stand here'}</p>:null}
   </section>
   <div className="qs-bench-form">
+   {replaces?<p className="qs-note">Saving updates the story hero slot held by <strong>{replaces}</strong>. Back keeps the previous version.</p>:null}
    <ModeSwitch mode={painting?'paint':'draw'} setMode={mode=>set({mode})} canPaint={!!access} drawHint="Pick a class and a colour"/>
    <label className="qs-own-name"><span className="realm-eyebrow">Their name</span>
     <input name="own-hero-name" value={own.name} maxLength={24} placeholder="Type a name" autoComplete="off" spellCheck={false} onChange={e=>set({name:e.target.value})}/></label>
@@ -47,6 +48,7 @@ export default function OwnHeroBench({hero,own,setOwn}:{hero:HeroPreset;own:OwnH
    :<fieldset className="qs-own-set"><legend className="realm-eyebrow">Their colour</legend>
     <div className="qs-own-swatches" role="radiogroup" aria-label="Their colour">{HERO_COLORS.map(c=><button key={c} type="button" role="radio" aria-checked={own.color===c} aria-label={`Colour ${c}`} data-tooltip="Their colour" className="qs-own-swatch" style={{background:c}} onClick={()=>set({color:c})}/>)}</div>
    </fieldset>}
+   {own.personality?<p className="qs-note"><strong>Manner</strong> · {own.personality.join(' · ')}</p>:null}
    <label className="qs-own-who"><span className="realm-eyebrow">Who are they? <em>For the story</em></span>
     <textarea name="own-hero-who" value={own.who} maxLength={240} rows={2} placeholder="Optional. For example: a fisher’s daughter who left home to find her brother." onChange={e=>set({who:e.target.value})}/></label>
    {own.name||own.who||own.portrait||paintings.length?<button type="button" className="qs-own-chip qs-own-reset" onClick={()=>setOwn({...OWN_HERO_DEFAULT,mode:own.mode})}>Start again with a blank hero</button>:null}

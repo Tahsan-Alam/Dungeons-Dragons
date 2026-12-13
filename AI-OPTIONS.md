@@ -1,6 +1,6 @@
 # AI models for Painted Realms
 
-Independently checked against official OpenAI sources November 5, 2026. These are application API IDs, not inferred coding-agent picker labels. All three catalog lookups succeeded with the installed project key. Budgeted Luna text inference passed; a follow-up Realtime clip passed transcript validation and native Edge playback using a real cache-backed test harness. General speech reliability, acoustic fidelity and fresh production-route playback remain unverified. Terra inference was not invoked. See AI-VALIDATION.md.
+The December 12 [validation notes](AI-VALIDATION.md) cover live local tests of Luna, Terra, Realtime mini and conversational voice. The model and price comparison below is the November 5, 2026 snapshot. Check provider prices before changing caps.
 
 | Role | API model and endpoint | Listed Standard price |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ The [Speech guide](https://developers.openai.com/api/docs/guides/text-to-speech)
 
 One project credential can route all roles subject to permissions. Separate dev/prod projects and keys isolate spending; a key per model is unnecessary. See [authentication](https://developers.openai.com/api/reference/overview#authentication), [permissions](https://developers.openai.com/api/docs/guides/rbac), and [spend limits](https://developers.openai.com/api/docs/guides/spend-limits). Alerts alone are not hard limits. Even enforced provider limits can overshoot slightly; this app reserves allowance before requests.
 
-The engine owns maps, dice, combat, damage, turns and legal actions. Fixed three-shard facts and chapter goals cannot be replaced by model output. Generated text adds bounded flavor, not autonomous rule adjudication or a semantic truth guarantee. Recipes select existing classes/colors; no arbitrary SVG, HTML, code or new game assets are generated. The optional generated image is a painted portrait for your own hero (see below). Bots remain scripted. Intent suggestions require confirmation through ordinary controls.
+The engine owns maps, dice, damage, chapter goals, turns and legal actions. The party needs one shard for each of its one, three or five chapters. Text models produce bounded data for the player and game to review. Character recipes select supported classes and colors. No generated code or SVG is executed. Optional art can supply raster portraits, creatures and scenes. Companions and foes stay scripted. A hint can lead to a preview, but only a player action can commit the suggested move.
 
 See [AI-SETUP.md](AI-SETUP.md) for local setup, secure provisioning, explicit opt-in, cost estimates, persistence and limits, and [AI-VALIDATION.md](AI-VALIDATION.md) for tests.
 
@@ -25,7 +25,9 @@ See [AI-SETUP.md](AI-SETUP.md) for local setup, secure provisioning, explicit op
 
 **Free (default): device speech.** The narrator reads with the most natural English voice the device offers (neural and online voices such as Edge's “Natural” voices are preferred over older system voices). Each Game Master personality has its own pace and pitch, leaning to a lower voice for Steady and Severe and a higher one for Compassionate and Mischievous. Lines are read in sentence-sized pieces with dice notation and abbreviations turned into words. **Settings › Sound › Narrator voice** lets the player choose any English voice on the device. None of this costs anything.
 
-**Paid speech, prepared but off.** Paid read-aloud (AI_ENABLE_AUDIO, above) uses one voice, marin, for every line. Setting `AI_SPEECH_VOICES=personality` gives each personality its own Realtime voice: Steady cedar, Compassionate marin, Severe ash, Mischievous verse. It changes no price or spending cap: the same tokens are charged, and cached lines are reused per voice. Clips stay 8 kHz G.711 so they fit the reusable cache. That is telephone quality, and the main limit on paid speech quality; a 24 kHz format would need a larger cache row.
+**Paid read-aloud.** When enabled on the server, **Read with AI** requests a checked clip for a written caption. The default voice is marin. With `AI_SPEECH_VOICES=personality`, Steady uses cedar, Compassionate uses marin, Severe uses ash and Mischievous uses verse. The server reuses cached lines per voice. Clips use 8 kHz G.711 to fit the cache, which limits fidelity. Keep device voice and captions available.
+
+**Live creation.** [Conversational voice](server/live-voice.md) uses `gpt-live-1` for an optional, bounded microphone session in world creation. A requested edit returns to the same review flow as typing. Keep the call muted or ended when you do not want to send audio. Check names and constraints before approval.
 
 **Listening test (not yet run).** Before switching personality voices on for players, a host should:
 1. Confirm on the current [voice list](https://developers.openai.com/api/docs/guides/realtime-conversations) that cedar, ash and verse are offered for gpt-realtime-2.1-mini. An unsupported voice fails the session setup and the game falls back to device speech.

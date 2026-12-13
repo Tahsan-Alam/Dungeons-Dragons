@@ -12,7 +12,7 @@ import {D1AssetLibrary,parseWorldArtRequest,prepareWorldArt,rejectWorldAsset} fr
     switched on World art, AI is on for this device, and the owner configured painting (server/world-art.ts). */
 export async function POST(request:Request){
  return handle(async()=>{
-  const input=await body(request);
+  const input=await body(request,'world');
   const library=new D1AssetLibrary(env.DB!);
   if(input.action==='reject'){await throttle(request,'command');return rejectWorldAsset(input.id,library);}
   if(input.action!=='prepare')throw new RoomError('Choose prepare or reject.');

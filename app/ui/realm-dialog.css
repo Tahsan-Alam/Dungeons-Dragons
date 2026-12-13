@@ -12,8 +12,9 @@ html[data-color-mode][data-theme] dialog.modal{
  border:1px solid #435263;border-radius:3px;box-shadow:var(--panel-shadow);font-family:Inter,system-ui,sans-serif
 }
 html[data-color-mode][data-theme] dialog.modal::backdrop{background:rgba(5,8,12,.72);backdrop-filter:blur(2px)}
-html[data-color-mode][data-theme] dialog.modal .modal-head{background:transparent;border-bottom:1px solid #2a3340;padding:20px 24px}
-html[data-color-mode][data-theme] dialog.modal .modal-head h2{font:600 24px/1.15 Cinzel,'EB Garamond',Georgia,serif;letter-spacing:.03em;color:var(--ink)}
+/* The header sticks while long dialogs scroll. Preserve the underlying slate or parchment. */
+html[data-color-mode][data-theme] dialog.modal .modal-head{background:inherit;border-bottom:1px solid #2a3340;padding:20px 24px}
+html[data-color-mode][data-theme] dialog.modal .modal-head h2{min-width:0;overflow-wrap:anywhere;text-wrap:balance;font:600 24px/1.15 Cinzel,'EB Garamond',Georgia,serif;letter-spacing:.03em;color:var(--ink)}
 html[data-color-mode][data-theme] dialog.modal .modal-tools .icon-button{width:40px;height:40px;border-radius:2px;border:1px solid #435263;background:#141a23;box-shadow:none;color:var(--ink)}
 html[data-color-mode][data-theme] dialog.modal .modal-tools .icon-button:hover:not(:disabled){border-color:#6a7d92;background:#1a222d}
 html[data-color-mode][data-theme] dialog.modal :is(h3,h4){font-family:Cinzel,'EB Garamond',Georgia,serif;font-weight:600;letter-spacing:.02em;color:var(--ink)}

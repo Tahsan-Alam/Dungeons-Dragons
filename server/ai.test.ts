@@ -9,7 +9,8 @@ import {MemoryRoomStore} from './room-store.ts';
 import {createGame,applyAction,getReachable,getValidTargets,hasLineOfSight,encounterCleared} from '../game/engine.ts';
 import type {GameAction,GameState} from '../game/types.ts';
 import {DEFAULT_OPTIONS,HERO_COLORS} from '../game/types.ts';
-import {campaignFixture,installCampaign,parseCampaign,narrationFixture,acceptNarration,applyStoryDirection,guidanceFixture,storyGoal} from '../game/campaign.ts';
+import {campaignFixture,installCampaign,parseCampaign,narrationFixture,acceptNarration,applyStoryDirection,storyGoal} from '../game/campaign.ts';
+import {guidanceFixture} from '../game/guidance.ts';
 import {legalChoices} from '../game/legal-actions.ts';
 import {newReplay,appendReplay,reconstructReplay} from '../game/replay.ts';
 const players=[{id:'you',name:'Ada',heroClass:'ranger' as const,color:HERO_COLORS[0],bot:false}];
@@ -184,6 +185,24 @@ test('AI guidance carries story memory and direction, caches identical questions
  assert.deepEqual(await ai.guide('guide',state,'you','What next?'),result);assert.equal(calls,1);
  const context=JSON.parse(payload.input);assert.match(context.memories[0].summary,/courier/);assert.match(context.direction.prompt,/foxes/);assert.equal(context.totalChapters,3);
  assert.deepEqual(state,before);assert.ok(!('tools' in payload));
+});
+
+test('guidance distinguishes a quiet new round from a retry at the same position',async()=>{
+ const state=game(),hero=state.actors.find(a=>a.playerId==='you')!;
+ for(const foe of state.actors.filter(a=>a.enemy)){foe.hp=0;foe.defeated=true;}
+ state.turnOrder=[hero.id];state.activeActorId=hero.id;hero.movement=0;
+ state.chest.opened=true;state.objective='Bring the lantern shard to the glowing gateway.';
+ const next=applyAction(state,'you',{type:'end'});
+ assert.equal(next.eventSequence,state.eventSequence);
+ assert.notEqual(next.round,state.round);
+ let calls=0;
+ const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async(_url,init)=>{
+  calls++;return reply({reply:JSON.parse(JSON.parse(String(init?.body)).input).rulesGuidance});
+ });
+ const ask=(g:GameState)=>ai.guide('quiet',g,'you','What next?');
+ assert.match((await ask(state)).reply,/End turn/);
+ assert.match((await ask(next)).reply,/Choose Move/);
+ await ask(next);assert.equal(calls,2);
 });
 
 test('guidance and narration do not receive the future payoff before it becomes a committed event',async()=>{

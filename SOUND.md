@@ -42,7 +42,7 @@ Other music: the title and menus share *Exploration*; the party camp has *Calmin
 | Your turn / the creatures' turn | A soft bell / a low gong |
 | Moving | Footsteps timed to the walk: soft ground, stone, the pier's planks at Saltreach, splashes in water |
 | Choosing an attack | The dice rattle in the hand |
-| Every roll | The die lands; the blow lands when the die stops (0.8 s, shorter with reduced motion) |
+| Rolls | The strike follows the die. Your roll and Watch tumble for 0.8 s, Fast shared rolls for 0.24 s. Reduced motion removes the tumble and Skip omits shared playback. |
 | Hero blows | Knight sword swing (special: blade drawn, heavy swing); ranger arrow (special: from the quiver); mage spell (special: fire); rogue knife; cleric swing (special: healing light); guardian heavy swing (special: metal shield wall); bard swing (special: a song); druid roots |
 | Hits | A body blow; a critical lands heavier with a bright bell; a guarded target clashes |
 | Creatures | One voice per family (imps chitter, goblins and bandits grunt, wisps whisper, golems and sentinels grind, thorn beasts growl, oozes squelch, crabs clack, eels burble, moths buzz): as they strike, when hurt, when they fall |
@@ -87,7 +87,7 @@ Generated effects under Table settings → AI Features opts into chapter prepara
 - **Our own recordings** for the signature sounds (the lantern shard, the Waylantern relight) once there is a recording setup; they are the sounds most worth making unique.
 - **Reduced sound** option: surroundings off and fewer cues per action, for players who find the table busy.
 
-## Narrator voice: how to add an API later
+## Narrator voice and future improvements
 
 The game already has three pieces to build on: device speech (free, the default), a server route that turns one caption into speech with a paid model (`server/ai-speech.ts`, behind `AI_ENABLE_AUDIO` and the usage limits), and the live, conversational narrator (`server/live-voice.md`). A voice API should slot in like this:
 

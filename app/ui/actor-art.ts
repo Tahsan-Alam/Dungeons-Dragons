@@ -1,5 +1,6 @@
 import type {Actor,Biome,KeeperKind} from '../../game/types.ts';
-import {HEROES,HERO_ART_RATIO,HERO_FEET,type FaceCentre,type HeroPreset} from '../../game/presets.ts';
+import {rosterHero} from '../../game/party.ts';
+import {HERO_ART_RATIO,HERO_FEET,type FaceCentre,type HeroPreset} from '../../game/presets.ts';
 import {CUSTOM_FACE,customHeroArt} from './hero-figure.ts';
 import {paintedFigure} from './painted-portrait.ts';
 import {CREATURE_FRAME} from './world-art-view.ts';
@@ -47,10 +48,7 @@ export function enemyArtKey(actor:KeeperArtActor,biome:Biome):EnemyArtKey|undefi
 
 /** A roster hero's painting, when the actor is that hero: the full or short name, playing that hero's class.
     A companion who shares a roster name (the party's "Pip" is a ranger) is someone else. */
-export function heroArtFor(actor:Pick<Actor,'name'|'heroClass'>):HeroPreset|undefined{
- const name=actor.name.trim().toLowerCase();
- return HEROES.find(h=>(h.name.toLowerCase()===name||h.short.toLowerCase()===name)&&h.profile.heroClass===actor.heroClass);
-}
+export const heroArtFor=rosterHero;
 /** Mira's drawing includes Ash beside her, so her body sits left of the art's centre. */
 export const heroAnchor=(hero:HeroPreset)=>hero.id==='mira'?.58:.5;
 /** The full-body drawing that stands for a hero: their roster painting, or one drawn for them from their name,
