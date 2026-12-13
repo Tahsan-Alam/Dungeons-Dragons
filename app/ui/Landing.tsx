@@ -23,18 +23,23 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
  const [menu,setMenu]=useState<{view:View;focus?:string}>({view:'main'});
  const {view}=menu;
  const nav=useRef<HTMLElement>(null);
+ const hoverTimer=useRef<number|undefined>(undefined);
  function open(next:View){
   setMenu({view:next,focus:next==='main'?view:next});
  }
  function hover(target:HTMLElement,next:View){
-  if(getComputedStyle(target).getPropertyValue('--flyout').trim()==='1'&&next!==view)setMenu({view:next});
+  window.clearTimeout(hoverTimer.current);
+  if(getComputedStyle(target).getPropertyValue('--flyout').trim()!=='1'||next===view)return;
+  // A diagonal crossing over another parent should not replace the open choices.
+  if(view==='main')setMenu({view:next});
+  else hoverTimer.current=window.setTimeout(()=>setMenu({view:next}),160);
  }
  useEffect(()=>{
   const outside=(e:PointerEvent)=>{
    if(!nav.current?.contains(e.target as Node))setMenu({view:'main'});
   };
   document.addEventListener('pointerdown',outside);
-  return()=>document.removeEventListener('pointerdown',outside);
+  return()=>{window.clearTimeout(hoverTimer.current);document.removeEventListener('pointerdown',outside)};
  },[]);
  useEffect(()=>{
   if(!menu.focus)return;
@@ -73,7 +78,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
   }
   // Enter and Space on a focused button keep their native behavior.
   const atStart=target===document.body;
-  if(atStart&&(key==='Enter'||key===' ')){
+  if(atStart&&(key==='Enter'||key===' '||key==='ArrowRight')){
    event.preventDefault();if(!event.repeat)open(view==='main'?'quest':view);return;
   }
   if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(key))return;
@@ -104,7 +109,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
   </div>
   <section className="title-panel" aria-labelledby="title-heading">
    <h1 id="title-heading" className="sr-only">Painted Realms</h1>
-   <nav ref={nav} className="title-nav" aria-label={HEADINGS.main} onPointerLeave={e=>{
+   <nav ref={nav} className="title-nav" onKeyDown={()=>window.clearTimeout(hoverTimer.current)} onPointerDown={()=>window.clearTimeout(hoverTimer.current)} aria-label={HEADINGS.main} onPointerLeave={e=>{
     if(e.pointerType==='mouse'&&!e.currentTarget.querySelector('.title-branch :focus-visible'))hover(e.currentTarget,'main');
    }} onBlur={e=>{
     if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setMenu({view:'main'});
@@ -125,7 +130,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
       aria-describedby={child.detail?`title-detail-${child.id}`:undefined}>
       <Icon name={child.icon} size={19}/><span className="title-item-label">{child.label}{child.detail?<small id={`title-detail-${child.id}`} aria-hidden="true">{child.detail}</small>:null}</span>
      </button>
-    </li>)} </ul>
+    </li>)}</ul>
    </div>:null}
   </li>;
  })}</ul>

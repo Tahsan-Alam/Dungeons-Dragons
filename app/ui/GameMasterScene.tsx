@@ -7,7 +7,7 @@ import {worldLight} from './world-light';
 import {useWorldScene} from './world-art-view';
 import './gm-scene.css';
 
-/** The region behind the Game Master, by day or after dusk (design canvas: World page mood boards). Follows Time of day. */
+/** The region behind the Game Master follows the saved chapter's light. */
 const REGION:Record<Biome,string>={woodland:'lanternwood',ruins:'reach',coast:'saltreach'};
 export const regionScene=(biome:Biome,night:boolean)=>`/art/scenes/region-${REGION[biome]??'lanternwood'}-${night?'dusk':'day'}.svg`;
 

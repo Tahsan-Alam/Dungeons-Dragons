@@ -129,7 +129,7 @@ export default function GameLibrary({boards,initialId,games,ready,busy,onOpen,on
       :!filtered.length?<p className="adv-empty">{search?'No adventure by that name.':filter==='archived'?'Nothing archived.':filter==='finished'?'No tale finished yet.':'No adventure under way.'}</p>
       :<div className="adv-slots" role="radiogroup" aria-label="Saved adventures">{filtered.map(g=>{const on=g.id===selected?.id,state=stateLine(g),board=boards.get(g.id);return <div key={g.id} className={`adv-slot${on?' on':''}`}>
        <div role="radio" aria-checked={on} tabIndex={on?0:-1} className="adv-slot-face" onClick={()=>pick(g.id)} onDoubleClick={()=>{if(!busy)primary(g)}}>
-        {board?<SaveMap game={board}/>:<img src={scenes(g).thumb} alt="" className="adv-thumb"/>}
+        {board?<SaveMap game={board} id={g.id}/>:<img src={scenes(g).thumb} alt="" className="adv-thumb"/>}
         <span className="adv-slot-text"><strong>{named(g)}</strong><span>{whoLine(g)}</span><Road g={g}/></span>
         <span className="adv-state">{yours(g)?<span className="adv-turn">Your turn</span>:state?<span>{state}</span>:null}<span>{day(g.updatedAt)}</span></span>
         {g.pinned?<span className="adv-ribbon" aria-label="Pinned" role="img"/>:null}
@@ -159,7 +159,7 @@ function Details({g,busy,game,onPrimary,onReplay,onPin,onRename,onArchive,onDele
  const painted=usePaintedFigure(me?.portrait);
  const hero=painted??(me?.custom?undefined:me?rosterHero(me):HEROES.find(h=>h.name===g.heroName&&h.profile.heroClass===g.heroClass)),done=finished(g),where=region(g);
  const label=action(g);
- const player=game?.actors.find(a=>a.playerId==='you'||(!a.enemy&&!a.bot&&a.name===g.heroName));
+ const player=game?.actors.find(a=>g.kind==='solo'?a.playerId==='you':!a.enemy&&!a.bot&&a.name===g.heroName);
  const difficulty=game?.options.difficulty??'adventurer';
  const main=g.status==='unavailable'&&!g.archived?null:<RealmButton variant={g.archived||(g.kind==='online'&&!g.yourTurn&&g.status==='playing')?'secondary':'primary'}  disabled={busy} onClick={onPrimary}>{label}{label==='Continue'||label==='Watch replay'||label==='Open party camp'?<span aria-hidden="true">›</span>:null}</RealmButton>;
  return <article className="adv-tale" data-light={game&&worldLight(game)} aria-label={named(g)}>

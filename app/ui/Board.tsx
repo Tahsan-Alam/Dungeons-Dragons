@@ -7,6 +7,7 @@ import {guidancePosition} from '../../game/guidance';
 import {movePreview} from './move-preview';
 import {Icon} from './Art';
 import {SlidersHorizontal} from 'lucide-react';
+import BoardThought from './BoardThought';
 import PassageArt from './PassageArt';
 import {boardKey,boardName,currentRoom,passagesFor,type Passage} from '../../game/structure-board';
 import {useTheme} from './Theme';
@@ -212,6 +213,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  {!a.defeated&&a.hp>0&&marked.get(a.id)?<g className="actor-marked" transform={`translate(-20 ${top+14})`}><circle r="7" fill="#3a1f1a" stroke="#f3946a" strokeWidth="2"/><path d="M-4 0h8M0 -4v8" stroke="#f3946a" strokeWidth="1.8" strokeLinecap="round"/>{marked.get(a.id)!>1?<text x="9" y="-5" fontSize="10" fontWeight="700" fill="#f3946a" stroke="#1d1411" strokeWidth="2.5" paintOrder="stroke">×{marked.get(a.id)}</text>:null}</g>:null}
  </g>;
  }
+ const observer=onPassage&&!inside&&!dragging?game.actors.find(a=>a.id===focusId&&!a.enemy):undefined;
  const passages=useMemo(()=>passagesFor(game),[game]);
  function renderPassage(passage:Passage){
   const {x,y}=projection.tileCenter(passage.at.x,passage.at.y);
@@ -269,6 +271,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  {viewMode==='2.5d'?depthItems.map(item=><g key={item.key} data-depth={item.depth}>{item.kind==='prop'?<DepthProp tile={item.tile} projection={projection} faded={item.faded} lit={nightLit.has(`${item.tile.x},${item.tile.y}`)}/>:item.kind==='gateway'?<DepthGateway {...game.exit} active={game.chest.opened} projection={projection}/>:item.kind==='chest'?<DepthChest {...game.chest} projection={projection}/>:item.kind==='passage'?renderPassage(item.passage):renderActor(item.actor)}</g>):<>{passages.map(renderPassage)}{[...game.actors].sort((a,b)=>a.y-b.y||Number(b.defeated)-Number(a.defeated)).map(renderActor)}</>}
  {feedback.length?<g className="board-feedback" aria-hidden="true">{feedback.map(item=>{const point=projection.tileCenter(item.x,item.y);return <g key={item.key} transform={`translate(${point.x} ${point.y-36})`}><text className={`board-float ${item.kind}`} textAnchor="middle" style={{animationDelay:`${item.delay}ms`}}>{item.text}</text></g>})}</g>:null}
  </g></svg>
+ {observer?<BoardThought svg={svg} game={game} hero={observer} reducedMotion={reducedMotion}/>:null}
  <span id={keyboardHelpId} className="sr-only">Arrow keys preview a destination. Enter or Space moves. Tab leaves the tiles.</span>
  <div className={`board-keyboard-help${showKeyHelp?" visible":""}`} aria-hidden="true">Arrows preview · Enter moves · Tab leaves tiles</div>
  {preview?<div className={`board-route-cost${preview.danger?' danger':''}`} role="status">{preview.text}</div>:null}
@@ -279,7 +282,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
    e.currentTarget.querySelector<HTMLButtonElement>('.camera-toggle')?.focus();
   }
  }}>
-  <button className="camera-toggle" type="button" aria-expanded={cameraOpen} aria-label="Camera controls" onClick={()=>setCameraOpen(!cameraOpen)}>
+  <button className="camera-toggle" type="button" aria-expanded={cameraOpen} aria-label="Camera controls" title="Zoom, grid and framing" onClick={()=>setCameraOpen(!cameraOpen)}>
    {cameraOpen?<Icon name="close" size={17}/>:<SlidersHorizontal size={17} aria-hidden="true"/>}
   </button>
   <button title={grid?'Hide grid':'Show grid'} aria-label="Toggle grid" aria-pressed={grid} onClick={()=>setGrid(!grid)}><Icon name="eye" size={16}/></button>
