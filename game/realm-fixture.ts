@@ -1,3 +1,4 @@
+import {INSPIRATIONS} from './creator-rolls.ts';
 import {chapterStructureRequests} from './chapter-requests.ts';
 import {GAME_MASTER_PERSONALITIES,revealsGameMasterOrigin,type GameMasterPersonality} from './game-master.ts';
 import {REALM_ENEMY_ART,type RealmChapter,type RealmEnemy} from './realm-encounters.ts';
@@ -52,13 +53,15 @@ function requestedStructures(text: string, previous: ChapterStructure[], biome: 
 /** Offline understands a limited vocabulary. Keep the player's words in the reviewed premise. */
 export function realmFixture(r: CreationRequest, personality: GameMasterPersonality): {story: StoryBlueprint; reply: string} {
   const previous = r.story;
-  const brief = safeLine((r.message || r.prompt).split(/(?<=[.!?])\s+/).filter(sentence=>!revealsGameMasterOrigin(sentence)).join(' '));
-  const biome = biomeFrom(brief) ?? previous?.biome ?? 'ruins';
+  const premise = r.message || r.prompt;
+  const brief = safeLine(premise.split(/(?<=[.!?])\s+/).filter(sentence=>!revealsGameMasterOrigin(sentence)).join(' '));
+  const variant = !previous && r.roll!==undefined ? INSPIRATIONS[r.roll] : undefined;
+  const biome = biomeFrom(brief) ?? previous?.biome ?? (variant ? (['woodland','coast','ruins'] as const)[r.roll!%3] : 'ruins');
   const region = REGIONS[biome];
   const world = /\b(?:world|realm|city|island)\s+(?:named|called)\s+["“]?([^".,;”]+)/i.exec(brief)?.[1]?.trim().slice(0, 80)
     || previous?.world || region.world;
   const objective = 'Defeat the guardians, recover the lantern shards, and reach the final gateway.';
-  const synopsis = previous ? (previous.synopsis.slice(0, 300)+' '+brief.slice(0, 300)).trim() : (brief.slice(0, 530)+' '+objective).trim();
+  const synopsis = previous ? (previous.synopsis.slice(0, 300)+' '+brief.slice(0, 300)).trim() : [brief.slice(0, variant?460:530),variant?.[1],objective].filter(Boolean).join(' ');
   const excludes = excludesStructures(brief);
   const encounters = new Map<number,RealmChapter>(previous?.encounters?.map(chapter => [chapter.chapter, chapter]));
   const chapter = Number(/\bchapter\s+([1-5])\b/i.exec(brief)?.[1] ?? 1);
@@ -69,8 +72,8 @@ export function realmFixture(r: CreationRequest, personality: GameMasterPersonal
     event: eventName ? {name: eventName, description: eventName+' reaches the party on the road.', kind: /\b(storm|quake|hazard|flood)\b/i.test(eventName) ? 'hazard' : 'omen'} : encounters.get(chapter)?.event ?? null,
   });
   return {
-    story: {title: (previous?.title || 'The Road Through '+world).slice(0, 80), world, biome,
-      timeline: previous?.timeline || 'As the lantern light is fading', synopsis, locations: previous?.locations ?? [...region.places],
+    story: {title: (previous?.title || (variant ? variant[0]+' of '+world : 'The Road Through '+world)).slice(0, 80), world, biome,
+      timeline: previous?.timeline || 'As the lantern light is fading', synopsis, locations: previous?.locations ?? (variant ? [region.places[0],variant[2],region.places[2]] : [...region.places]),
       structures: excludes ? [] : requestedStructures(r.message || r.prompt, previous?.structures ?? [], biome),
       encounters: [...encounters.values()].sort((a, b) => a.chapter - b.chapter),
       allowOptionalStructures: excludes || excludesOptionalStructures(brief) ? false : allowsOptionalStructures(brief) || (previous?.allowOptionalStructures ?? true)},

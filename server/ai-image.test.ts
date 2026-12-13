@@ -109,6 +109,25 @@ test('a hero paint request names a class, and the class sets the gear in the pro
  const prompt=heroPaintPrompt(hero as Parameters<typeof heroPaintPrompt>[0]);
  assert.match(prompt,/^PRSTYLE, freckles and a fox-fur collar, a fantasy hero, a ranger in a hood and cloak with a longbow and a quiver, full body/);
 });
+test('a Game Master uses a square portrait, the existing painting ledger and a separate receipt from a hero',async()=>{
+ const {fetcher,calls}=fakeFal(),store=new MemoryImageStore(),ledger=new BudgetLedger(new MemoryLedger());
+ const raw={...request,kind:'master',description:'A clown in a velvet hat'};
+ const master=parsePaintRequest(raw);
+ assert.ok(master&&master.kind==='master');
+ assert.equal('heroClass' in master,false);
+ assert.equal(parsePaintRequest({...raw,description:'<svg>'}),null);
+ const painted=await paintPicture(master,{env,ledger,store,fetcher});
+ assert.match(painted.images[0],/^[a-f0-9]{32}$/);
+ assert.deepEqual(await paintPicture(master,{env,ledger,store,fetcher}),painted);
+ await paintPicture(request,{env,ledger,store,fetcher});
+ const paints=calls.filter(call=>call.url.includes('fal.run'));
+ assert.equal(paints.length,2);
+ const params=JSON.parse(String(paints[0].init?.body));
+ assert.match(params.prompt,/A clown in a velvet hat.*storyteller/);
+ assert.equal(params.enable_safety_checker,true);
+ assert.equal(params.image_size.width,params.image_size.height);
+ assert.ok(params.image_size.width*params.image_size.height<=1_000_000);
+});
 test('a hero is painted through the same checks and ledger',async()=>{
  const {fetcher,calls}=fakeFal();
  const result=await paintPicture({kind:'hero',heroClass:'mage',description:'a tall mage with a grey beard',requestId:'hero-0002'},{env,ledger:new BudgetLedger(new MemoryLedger()),store:new MemoryImageStore(),fetcher});

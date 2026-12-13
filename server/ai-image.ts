@@ -5,7 +5,7 @@ import {HERO_CLASSES,type HeroClass} from '../game/types.ts';
 import {borrowedName} from '../game/paint-words.ts';
 import {COLOUR_RULE,styleSafeSubject} from '../game/world-art.ts';
 
-/* Painting your own hero with the image model (FLUX with the team's style LoRA, hosted on fal).
+/* Painting a hero or Game Master with the image model (FLUX with the team's style LoRA, hosted on fal).
    The player describes them in their own words (and, for a hero, picks the class that sets their gear); the server
    wraps that in the style prompt, checks the words, paints one picture per try, reserves
    the cost in the shared AI ledger, holds each player to a daily allowance, keeps only images that
@@ -37,10 +37,12 @@ export function imagesPerPlayerDay(env:ImageEnv){
 /** The longest description a player may give the painter. */
 export const PAINT_DESCRIPTION_MAX=200;
 export interface HeroPaintRequest {kind:'hero';heroClass:HeroClass;description:string;requestId:string}
-/** A paint request: the player's description (required) and their hero class. Anything else sent is ignored. */
-export function parsePaintRequest(v:Record<string,unknown>):HeroPaintRequest|null{
+export interface MasterPaintRequest {kind:'master';description:string;requestId:string}
+type PaintRequest=HeroPaintRequest|MasterPaintRequest;
+export function parsePaintRequest(v:Record<string,unknown>):PaintRequest|null{
  const description=typeof v.description==='string'?v.description.replace(/\s+/g,' ').trim():'';
  if(description.length<3||!creationText(description,PAINT_DESCRIPTION_MAX)||typeof v.requestId!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(v.requestId))return null;
+ if(v.kind==='master')return {kind:'master',description,requestId:v.requestId};
  return v.kind==='hero'&&HERO_CLASSES.includes(v.heroClass as HeroClass)?{kind:'hero',heroClass:v.heroClass as HeroClass,description,requestId:v.requestId}:null;
 }
 
@@ -121,18 +123,20 @@ export async function falPaint(input:{prompt:string;width:number;height:number;k
  }
 }
 
-/** Paints one picture of your own hero (see the file comment for the checks around it). */
-export async function paintPicture(request:HeroPaintRequest,deps:{env:ImageEnv;ledger:BudgetLedger;store:ImageStore;fetcher?:typeof fetch;now?:number;signal?:AbortSignal}):Promise<{images:string[]}>{
+/** Paints one character (see the file comment for the checks around it). */
+export async function paintPicture(request:PaintRequest,deps:{env:ImageEnv;ledger:BudgetLedger;store:ImageStore;fetcher?:typeof fetch;now?:number;signal?:AbortSignal}):Promise<{images:string[]}>{
  const {env}=deps,fetcher=deps.fetcher??fetch,now=deps.now??Date.now();
  if(!imagesConfigured(env))throw new RoomError('Painting is not set up on this server. You can still draw them.',503,'PAINT_UNAVAILABLE');
- const key=`paint:${request.requestId}`;
+ const key=request.kind==='master'?`paint:master:${request.requestId}`:`paint:${request.requestId}`;
  const cached=await deps.ledger.cached(key) as {images:string[]}|null;
  if(cached){if(!cached.images.length)throw new RoomError('That painting did not finish. Try again.',503,'PAINT_UNAVAILABLE');return cached;}
  const borrowed=borrowedName(request.description);
  if(borrowed)throw new RoomError(`“${borrowed}” belongs to another story. Describe how they look instead.`,400,'PAINT_BORROWED');
  if(await descriptionFlagged(request.description,env,fetcher,deps.signal))throw new RoomError('That description can’t be painted. Try different words.',400,'PAINT_REJECTED');
  try{
-  const id=await falPaint({prompt:heroPaintPrompt(request),width:768,height:1024,key,scope:`paint:${new Date(now).toISOString().slice(0,10)}`,loraScale:HERO_LORA_SCALE},deps);
+  const prompt=request.kind==='hero'?heroPaintPrompt(request):
+   `PRSTYLE, ${styleSafeSubject(request.description,PAINT_DESCRIPTION_MAX)}, one fantasy storyteller, expressive face, head and shoulders portrait, face centered in a square, painted storybook illustration, dark navy night sky with golden flecks, no text, no frame, ${COLOUR_RULE}`;
+  const id=await falPaint({prompt,width:request.kind==='hero'?768:896,height:request.kind==='hero'?1024:896,key,scope:`paint:${new Date(now).toISOString().slice(0,10)}`,loraScale:HERO_LORA_SCALE},deps);
   return {images:[id]};
  }catch(error){
   if(error instanceof RoomError&&error.code==='PAINT_ALLOWANCE')throw new RoomError('Today’s painting allowance is used up. You can still draw them.',503,'PAINT_ALLOWANCE');
