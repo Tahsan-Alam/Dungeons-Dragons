@@ -32,7 +32,7 @@ export default function OwnHeroBench({hero,own,setOwn,replaces}:{hero:HeroPreset
    {waiting?<p className="qs-bench-waiting">{paintings.length?'Choose a painting to stand here':'Your painting will stand here'}</p>:null}
   </section>
   <div className="qs-bench-form">
-   {replaces?<p className="qs-note">Saving updates the story hero slot held by <strong>{replaces}</strong>. Back keeps the previous version.</p>:null}
+   {replaces?<p className="qs-note">Saving updates the story hero slot held by <strong>{replaces}</strong>. Return to the list without saving to keep the previous version.</p>:null}
    <ModeSwitch mode={painting?'paint':'draw'} setMode={mode=>set({mode})} canPaint={!!access} drawHint="Pick a class and a colour"/>
    <label className="qs-own-name"><span className="realm-eyebrow">Their name</span>
     <input name="own-hero-name" value={own.name} maxLength={24} placeholder="Type a name" autoComplete="off" spellCheck={false} onChange={e=>set({name:e.target.value})}/></label>
@@ -42,7 +42,8 @@ export default function OwnHeroBench({hero,own,setOwn,replaces}:{hero:HeroPreset
      <Portrait art={customHeroArt({name:hero.name,heroClass:c,color:own.color})} face={CUSTOM_FACE} ratio={HERO_ART_RATIO} width={46} height={46} scale={1.9}/><span>{ownHeroClassName(c)}</span></button>)}</div>
     <p className="qs-own-class-note">{CLASS_INFO[own.heroClass].description} · {CLASS_INFO[own.heroClass].ability}</p>
    </fieldset>
-   {painting?<PaintPanel heroClass={own.heroClass} paintings={paintings} portrait={own.portrait} available={!!access} perDay={access?.imagesPerDay}
+   {painting?<PaintPanel description={own.paintDescription??''} setDescription={paintDescription=>set({paintDescription})}
+     heroClass={own.heroClass} paintings={paintings} portrait={own.portrait} available={!!access} perDay={access?.imagesPerDay}
      onPainted={id=>set({portrait:id,paintings:addPainting(paintings,id)})} onChoose={portrait=>set({portrait})}
      placeholder={`For example: a young ${ownHeroClassName(own.heroClass).toLowerCase()} with freckles, braided red hair and a fox-fur collar`}/>
    :<fieldset className="qs-own-set"><legend className="realm-eyebrow">Their colour</legend>
@@ -51,7 +52,7 @@ export default function OwnHeroBench({hero,own,setOwn,replaces}:{hero:HeroPreset
    {own.personality?<p className="qs-note"><strong>Manner</strong> · {own.personality.join(' · ')}</p>:null}
    <label className="qs-own-who"><span className="realm-eyebrow">Who are they? <em>For the story</em></span>
     <textarea name="own-hero-who" value={own.who} maxLength={240} rows={2} placeholder="Optional. For example: a fisher’s daughter who left home to find her brother." onChange={e=>set({who:e.target.value})}/></label>
-   {own.name||own.who||own.portrait||paintings.length?<button type="button" className="qs-own-chip qs-own-reset" onClick={()=>setOwn({...OWN_HERO_DEFAULT,mode:own.mode})}>Start again with a blank hero</button>:null}
+   {own.name||own.who||own.paintDescription||own.portrait||paintings.length?<button type="button" className="qs-own-chip qs-own-reset" onClick={()=>setOwn({...OWN_HERO_DEFAULT,mode:own.mode})}>Start again with a blank hero</button>:null}
    <p className="qs-own-note">Your hero plays as a {ownHeroClassName(own.heroClass).toLowerCase()}: the class sets every rule{painting?' and the gear they are painted with':''}. Sealed notes belong to the sixteen heroes, so yours keeps none.</p>
   </div>
  </div>;

@@ -14,17 +14,19 @@ type Props={
  story:StoryBlueprint;
  narrator:NarratorProfile;
  generated:HeroProfile[]|null;
+ note:string;
+ setNote:(note:string)=>void;
  onGenerate:(heroes:HeroProfile[])=>void;
  onEdit:(draft:OwnHeroInput)=>void;
  onClose:()=>void;
 };
 
 /** The three built-in hooks are always available. Paid suggestions are requested on a
-    separate click and kept for this visit, so comparing drafts never repeats a call. */
-export default function HeroIdeas({scope,story,narrator,generated,onGenerate,onEdit,onClose}:Props){
+    separate click and saved with this draft, so comparing drafts never repeats a call. */
+export default function HeroIdeas({scope,story,narrator,generated,note,setNote,onGenerate,onEdit,onClose}:Props){
  const [enabled]=useAIPreference(),access=useAIAvailability(enabled);
  const creation=useCreation(scope),results=useRef<HTMLHeadingElement>(null);
- const [note,setNote]=useState(''),[useGenerated,setUseGenerated]=useState(!!generated);
+ const [useGenerated,setUseGenerated]=useState(!!generated);
  const [local]=useState(()=>storyHeroIdeas(story));
  const heroes=useGenerated&&generated?generated:local;
  const available=enabled&&access?.configured?.adventures&&access.unlocked;

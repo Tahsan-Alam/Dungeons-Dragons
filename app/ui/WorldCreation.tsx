@@ -12,30 +12,36 @@ import {useLiveNarrator} from './useLiveNarrator';
 import {adoptLegacyAIUnlock,useAIPreference,useAIAvailability} from './ai-preferences';
 import LiveTranscript from './LiveTranscript';
 import RequestedStructures from './RequestedStructures';
-import {RealmButton,RealmTools,QuestSteps,type QuestNavigation} from './RealmKit';
+import QuestDraftTools,{type DraftControls} from './QuestDraftTools';
+import {RealmButton,QuestSteps,type QuestNavigation} from './RealmKit';
 import './world-creation.css';
 
 type Line={role:'player'|'narrator';text:string};
-export type WorldDraft={message:string;proposal?:StoryBlueprint;brief?:string;proposalKind?:'AI proposal'|'Built-in proposal'|'Starter world';roll?:number};
+export type WorldDraft={message:string;starter?:string;lines?:Line[];proposal?:StoryBlueprint;brief?:string;proposalKind?:'AI proposal'|'Built-in proposal'|'Starter world';roll?:number};
 export function restoreWorldDraft(raw:unknown):WorldDraft{
  if(!raw||typeof raw!=='object')return {message:''};
  const d=raw as Partial<WorldDraft>;
- return {message:typeof d.message==='string'?d.message.slice(0,WORLD_PROMPT_LIMIT):'',
+ const lines=Array.isArray(d.lines)?d.lines.slice(-12).filter(line=>line&&(line.role==='player'||line.role==='narrator')&&typeof line.text==='string')
+  .map(line=>({role:line.role,text:line.text.slice(0,Math.max(WORLD_PROMPT_LIMIT,2000))})):undefined;
+ return {lines,starter:TALES.find(tale=>tale.id===d.starter)?.id,message:typeof d.message==='string'?d.message.slice(0,WORLD_PROMPT_LIMIT):'',
   brief:typeof d.brief==='string'?d.brief.slice(0,WORLD_PROMPT_LIMIT):undefined,
   proposal:parseStory(d.proposal)??undefined,
   proposalKind:d.proposalKind==='AI proposal'||d.proposalKind==='Starter world'?d.proposalKind:'Built-in proposal',
   roll:typeof d.roll==='number'&&Number.isInteger(d.roll)&&INSPIRATIONS[d.roll]?d.roll:undefined};
 }
-type Props={scope:string;profile:NarratorProfile;navigation:QuestNavigation;nextLabel:string;draft:WorldDraft;update:(patch:Partial<WorldDraft>)=>void;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
+type Props={controls:DraftControls;scope:string;profile:NarratorProfile;navigation:QuestNavigation;nextLabel:string;draft:WorldDraft;update:(patch:Partial<WorldDraft>)=>void;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
 
-export default function WorldCreation({scope,profile,navigation,nextLabel,draft,update,personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
+export default function WorldCreation({controls,scope,profile,navigation,nextLabel,draft,update,personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
  const [savedAI,setSavedAI]=useAIPreference();
  const access=useAIAvailability(savedAI);
  const creation=useCreation(scope);
  const speaker=gameMasterName(profile)??GAME_MASTER_TITLE;
- const [lines,setLines]=useState<Line[]>([{role:'narrator',text:GAME_MASTER_PERSONALITIES[personality].greeting}]);
+ const lines:Line[]=draft.lines?.length?draft.lines:[{role:'narrator',text:GAME_MASTER_PERSONALITIES[personality].greeting}];
+ function remember(text:string,reply:string){
+  update({lines:[...lines,{role:'player' as const,text},{role:'narrator' as const,text:reply}].slice(-12)});
+ }
  const {message,proposal,proposalKind,brief=initialBrief}=draft;
- const [starter,setStarter]=useState(TALES[0].id);
+ const starter=draft.starter??TALES[0].id;
  const latestMessage=useRef(message);
  const tale = TALES.find(item=>item.id===starter)??TALES[0];
  // Approving chooses (or, with World art on, paints) the world's pictures before it is handed to setup.
@@ -72,7 +78,7 @@ export default function WorldCreation({scope,profile,navigation,nextLabel,draft,
   const said=text.trim().slice(0,WORLD_PROMPT_LIMIT);
   if(creation.pending||aiBlocked||artWork!=='idle')return null;
   if(asksGameMasterOrigin(said)){
-   setLines(previous=>[...previous,{role:'player' as const,text:said},{role:'narrator' as const,text:GAME_MASTER_ORIGIN_REDIRECT}].slice(-12));
+   remember(said,GAME_MASTER_ORIGIN_REDIRECT);
    return {reply:GAME_MASTER_ORIGIN_REDIRECT};
   }
   const sent=version.current, current=reroll?null:proposal??approved,roll=nextRoll(draft.roll);
@@ -82,7 +88,7 @@ export default function WorldCreation({scope,profile,navigation,nextLabel,draft,
    ? await creation.run({...common,action:'guide',prompt:brief,message:said,focus:'story',draftVersion:sent,story:current})
    : await creation.run({...common,action:'story',prompt:said,message:'',roll,history:[]});
   if(!result||version.current!==sent)return null;
-  setLines(previous=>[...previous,{role:'player' as const,text:said||'Surprise me.'},{role:'narrator' as const,text:result.reply}].slice(-12));
+  remember(said||'Surprise me.',result.reply);
   const story=result.story??result.guide?.proposal?.story;
   if(story){
    // A conversation can reply while the player is already typing the next message.
@@ -122,7 +128,9 @@ export default function WorldCreation({scope,profile,navigation,nextLabel,draft,
  const lastReply=lines.filter(line=>line.role==='narrator').at(-1)?.text;
  return <main className={`realm qs world-creation${voiceAvailable?" with-voice":""}`} aria-labelledby="world-title">
   <div className="qs-scroll">
-  <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1><RealmTools/><QuestSteps {...navigation} busy={artWork!=='idle'} onGo={step=>{if(step!==1)leave(()=>navigation.onGo(step));}}/></header>
+  <header className="qs-top"><h1 id="world-title" tabIndex={-1} ref={heading}>Create your world</h1>
+   <QuestDraftTools {...controls} disabled={controls.disabled||artWork!=='idle'} onReset={all=>leave(()=>controls.onReset(all))}/>
+   <QuestSteps {...navigation} busy={artWork!=='idle'} onGo={step=>{if(step!==1)leave(()=>navigation.onGo(step));}}/></header>
   <div className="world-columns">
    <section className="realm-panel world-conversation" aria-label="World prompt and conversation">
     <div className="world-speaker">{profile.guise?<GameMasterPortrait profile={profile} size={56}/>:<span className="gm-unformed" aria-hidden="true">✦</span>}<div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}<span>{GAME_MASTER_PERSONALITIES[personality].label} · {checkingAI?'Checking AI…':aiBlocked?'AI unavailable':savedAI?'AI storyteller':'Built-in storyteller'}</span></div></div>
@@ -162,7 +170,7 @@ export default function WorldCreation({scope,profile,navigation,nextLabel,draft,
       {!aiBlocked?<button type="button" className="qs-link world-reroll" disabled={creation.pending||artWork!=='idle'} onClick={()=>void converse(brief,false,true)}>{savedAI?'Reroll world with AI':'Reroll world'}</button>:null}
      </div></>:<><img className="world-preview-art" src={SCENE_FOR_BIOME[tale.biome].scene} alt=""/><div className="world-preview-body">
       <h2>Start with a tale</h2><p>Prefer a ready-made world? Pick one to explore or revise.</p>
-      <label className="world-starter">Starter worlds<select value={starter} onChange={event=>setStarter(event.target.value as typeof starter)}>{TALES.map(tale=><option key={tale.id} value={tale.id}>{tale.title}</option>)}</select></label>
+      <label className="world-starter">Starter worlds<select value={starter} onChange={event=>update({starter:event.target.value})}>{TALES.map(tale=><option key={tale.id} value={tale.id}>{tale.title}</option>)}</select></label>
       <RealmButton disabled={creation.pending} onClick={previewStarter}>Preview starter world</RealmButton>
      </div></>}
    </section>

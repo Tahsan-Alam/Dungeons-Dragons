@@ -74,6 +74,107 @@ async function checkLayout(page, selector, parts, action) {
   }
 }
 
+async function draftControls(page,origin){
+  await page.setViewportSize({width:390,height:844});
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const tab=async name=>button(name).click();
+  const open=async()=>{await click(page,/New quest/i);await click(page,/Create your own/i);};
+  const reset=async name=>{
+    await tab('Reset draft');
+    const dialog=page.getByRole('dialog',{name:'Reset quest draft'});
+    if(!name)await dialog.getByRole('radio',{name:/Start from scratch/}).check();
+    await dialog.getByRole('button',{name:name?'Reset '+name:'Clear entire draft'}).click();
+    await dialog.waitFor({state:'hidden'});
+  };
+  await page.route('**/api/ai/access',route=>route.fulfill({json:{
+    available:true,enabled:true,unlocked:true,configured:{adventures:false},imagesAvailable:true,imagesPerDay:4,
+    limits:{campaign:1,day:2,month:3}
+  }}));
+  await page.goto(origin);
+  await open();
+  await page.locator('#game-master-name').fill('Linden');
+  await tab('Next portrait');
+  const portrait=await page.locator('.gm-setup-art').getAttribute('src');
+  await tab('World');
+  const starter=page.getByLabel('Starter worlds');
+  const [tale]=await starter.selectOption({index:1});
+  const brief='On an island named Veyra';
+  await page.locator('#world-message').fill(brief);
+  await tab('Hero');
+  await page.locator('#hero-brief').fill('A runaway mage named Rook');
+  await tab('Generate hero');
+  await page.getByRole('button',{name:/Play as Rook/i}).waitFor();
+  await tab('World');
+  await tab('Back');
+  await open();
+  assert.equal(await starter.inputValue(),tale);
+  assert.equal(await page.locator('#world-message').inputValue(),brief);
+  await click(page,/^Create world$/i);
+  const title=await page.locator('.world-review h2').innerText();
+  await page.locator('#world-message').fill('Unsent revision');
+  await page.reload();
+  assert.equal(await page.locator('.world-review h2').innerText(),title);
+  assert.equal(await page.locator('#world-message').inputValue(),'Unsent revision');
+  assert.ok((await page.locator('.world-history').textContent()).includes(brief));
+  await click(page,/^Approve world$/i);
+  await page.getByRole('button',{name:/Review quest/i}).click();
+  await tab('Advanced options');
+  await page.getByLabel('World seed').fill('keep-my-seed');
+  await page.reload();
+  assert.equal(await page.getByLabel('World seed').inputValue(),'keep-my-seed');
+  await reset('Set Out');
+  assert.equal(await page.getByLabel('World seed').count(),0);
+  await tab('Advanced options');
+  assert.notEqual(await page.getByLabel('World seed').inputValue(),'keep-my-seed');
+  await tab('World');
+  await tab('Reset draft');
+  await tab('Cancel');
+  assert.equal(await page.locator('.world-review h2').innerText(),title);
+  await reset('World');
+  assert.equal(await page.locator('#world-message').inputValue(),'');
+  await starter.waitFor();
+  assert.equal(await page.locator('.world-history').count(),0);
+  assert.ok(await button('Set Out').isDisabled());
+  await tab('Hero');
+  await page.getByRole('button',{name:/Play as Rook/i}).waitFor();
+  await page.getByRole('radio',{name:'Create your own hero'}).click();
+  const name=page.locator('[name="own-hero-name"]');
+  await name.fill('Skye');
+  await page.getByRole('radio',{name:/Paint them with AI/i}).click();
+  const painting=page.locator('[name="paint-description"]');
+  await painting.fill('A travel-stained cloak');
+  await page.reload();
+  assert.equal(await painting.inputValue(),'A travel-stained cloak');
+  assert.equal(await name.inputValue(),'Skye');
+  await reset('Hero');
+  assert.equal(await page.locator('#hero-brief').inputValue(),'');
+  await page.getByRole('radio',{name:'Create your own hero'}).waitFor();
+  await tab('Game Master');
+  assert.equal(await page.locator('#game-master-name').inputValue(),'Linden');
+  assert.equal(await page.locator('.gm-setup-art').getAttribute('src'),portrait);
+  await reset('Game Master');
+  await page.locator('.gm-ether').waitFor();
+  assert.equal(await page.locator('#game-master-name').inputValue(),'');
+  await page.locator('#game-master-name').fill('Juniper');
+  await tab('Hero');
+  await page.locator('#hero-brief').fill('A brave ranger');
+  await tab('World');
+  await page.locator('#world-message').fill('A jungle crossroads');
+  await page.setViewportSize({width:320,height:568});
+  await reset();
+  await page.locator('.gm-ether').waitFor();
+  await page.reload();
+  assert.equal(await page.locator('#game-master-name').inputValue(),'');
+  await tab('Hero');
+  assert.equal(await page.locator('#hero-brief').inputValue(),'');
+  await tab('World');
+  assert.equal(await page.locator('#world-message').inputValue(),'');
+  await page.goBack();
+  await button('New quest').waitFor();
+  await page.close();
+  console.log('Draft exit, refresh, hero editing, tab resets and starting from scratch passed');
+}
+
 async function freeformQuest(page, origin) {
   const requests=[];
   page.on('request',request=>{if(request.url().endsWith('/api/quest/create'))requests.push(request.url());});
@@ -95,7 +196,9 @@ async function freeformQuest(page, origin) {
   await page.locator('#world-message').fill(brief);
   await click(page,/^Hero$/);
   assert.equal(await page.locator('#hero-brief').inputValue(),idea);
+  await click(page,/^World$/);
   await click(page,/^Back$/i);
+  for(const step of [/New quest/i,/Create your own/i])await click(page,step);
   assert.equal(await page.locator('#world-message').inputValue(),brief);
   await click(page,/^Create world$/i);
   const titles=new Set();
@@ -125,7 +228,8 @@ async function freeformQuest(page, origin) {
   await checkLayout(page,'.qs',['.qs-top','.gm-gallery','.gm-setup-panel'],'.qs-footer .realm-primary');
   await page.setViewportSize({width:390,height:844});
   await page.reload();
-  for(const step of [/New quest/i,/Create your own/i,/^World$/])await click(page,step);
+  await page.locator('.gm-setup-art').waitFor();
+  await click(page,/^World$/);
   assert.equal(await page.locator('.world-speaker img').getAttribute('src'),portrait);
   assert.equal(await page.locator('.world-review h2').innerText(),[...titles].at(-1));
   await click(page,/^Approve world$/i);
@@ -731,7 +835,6 @@ async function gameMasterReveal(page, reducedPage, origin) {
 
   const beforeReload = {calls: ai.calls.length, paints: ai.paints.length};
   await page.reload();
-  for (const step of [/New quest/i, /Create your own/i]) await click(page, step);
   await page.locator(`.gm-setup-stage[data-phase="ready"] .gm-setup-art[src="${paintedSrc}"]`).waitFor({state: 'visible'});
   assert.ok(await next.isEnabled());
   assert.equal(ai.calls.length, beforeReload.calls);
@@ -792,6 +895,7 @@ try {
   await titleAudio(await browser.newPage({reducedMotion:'reduce'}),origin);
   await recoverAI(await player(), origin);
   await gameMasterReveal(await player('no-preference'), await player('reduce'), origin);
+  await draftControls(await player(),origin);
   await freeformQuest(await player(),origin);
   await assistedQuest(await player(),origin);
   await quickStart(await player(), origin);

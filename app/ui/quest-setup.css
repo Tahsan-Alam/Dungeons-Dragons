@@ -11,6 +11,28 @@
 .qs-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .qs:has(.creator-nav){background:radial-gradient(ellipse at 32% 45%,#172738 0%,#101a27 36%,#090f19 80%)}
 .qs:has(.creator-nav) .qs-footer{border-color:#746449}
+.draft-tools{display:flex;gap:6px;align-self:flex-start}
+html:root[data-color-mode][data-theme] body .realm button.realm-tool.draft-reset{width:auto;padding:0 12px;gap:7px;font:600 14px var(--body)}
+.draft-warning{flex-basis:100%;margin:0;color:#ffc3ad}
+.draft-dialog{max-width:min(460px,calc(100% - 24px))}
+.draft-options{padding:18px 22px 22px;font:400 15px/1.45 var(--body)}
+.draft-options fieldset{min-width:0;margin:0;padding:0;border:none}
+.draft-options legend{padding:0;font:600 15px/1.4 var(--body)}
+.draft-options label{display:flex;align-items:flex-start;gap:10px;padding:12px;margin-top:10px;cursor:pointer;border:1px solid var(--line-strong);color:var(--muted);font-size:14px}
+.draft-options label:has(:checked){border-color:#d7b576;background:#322a1c}
+.draft-options input{flex:none;accent-color:#edcc91;margin:4px 0 0}
+.draft-options strong{display:block;font-size:16px;color:var(--ink);margin-bottom:3px}
+html[data-color-mode][data-theme] dialog.modal .draft-options p{font-size:14px;line-height:1.4;color:#eac098;margin:14px 0}
+.draft-options>div{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:520px){
+ .draft-options{padding:14px}
+ html[data-color-mode][data-theme] dialog.modal.draft-dialog .modal-head{padding:14px}
+ html[data-color-mode][data-theme] dialog.modal.draft-dialog .modal-head h2{font-size:20px}
+ .draft-options>div button{flex:1 1 auto}
+ html:root[data-color-mode][data-theme] body .realm button.realm-tool.draft-reset{padding:0 9px;font-size:13px}
+ .draft-reset svg{display:none}
+ .qs .qs-top:has(.draft-tools)>h1{font-size:clamp(17px,5.6vw,23px)}
+}
 .qs-top h1{margin:0;font-size:clamp(24px,2.8vw,36px);line-height:1.16;outline:none;text-wrap:balance}
 .qs-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid #2a3440}
 .jp.qs .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
