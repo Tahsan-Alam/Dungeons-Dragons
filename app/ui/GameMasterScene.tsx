@@ -2,7 +2,7 @@
 import {useOpenCue} from './sound/useCue';
 import {useLayoutEffect,useRef,type ReactNode} from 'react';
 import type {Biome,GameState} from '../../game/types';
-import {gameMasterArt} from './GameMasterArt';
+import {GuideImage,gameMasterArt} from './GameMasterArt';
 import {useTheme} from './Theme';
 import {useWorldScene} from './world-art-view';
 import './gm-scene.css';
@@ -28,7 +28,7 @@ export default function GameMasterScene({game,label,eyebrow,title,talking=false,
   <img className={`gm-backdrop${backdrop.painted?' painted':''}`} src={backdrop.src} alt="" aria-hidden="true"/>
   <div className="gm-wash" aria-hidden="true"/>
   <div className="gm-stage">
-   <div className={`gm-figure${figure.legacy?'':' gm-tower'}${talking&&figure.legacy?' speaking':''}`} aria-hidden="true"><img src={figure.art} alt=""/>{figure.legacy?<span className="gm-shadow"/>:null}</div>
+   <div className={`gm-figure${figure.legacy?'':' gm-tower'}${talking&&figure.legacy?' speaking':''}`} aria-hidden="true"><GuideImage profile={game.options.creation?.narrator} alt=""/>{figure.legacy?<span className="gm-shadow"/>:null}</div>
    <header className="gm-title"><p className="gm-eyebrow">{eyebrow}</p><h1>{title}</h1></header>
   </div>
   <section className="gm-panel">

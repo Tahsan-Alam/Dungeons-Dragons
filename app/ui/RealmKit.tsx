@@ -1,6 +1,7 @@
 'use client';
 import {createContext,useContext} from 'react';
 import type {ButtonHTMLAttributes,CSSProperties,ReactNode} from 'react';
+import {LockKeyhole} from 'lucide-react';
 import {Icon} from './Art';
 import {portraitCrop} from '../../game/presets';
 import type {FaceCentre} from '../../game/presets';
@@ -36,15 +37,19 @@ export function Check({size=10}:{size?:number}){
 export const Diamond=()=><span className="realm-diamond" aria-hidden="true"/>;
 export const CheckBadge=()=><span className="realm-check" aria-hidden="true"><Check/></span>;
 
-export const QUEST_STEPS=['Personality','World','Hero','Set Out'] as const;
-/** Personality → World → Hero → Set Out, always at the top right of quest setup. */
-export function QuestSteps({current,className=''}:{current:number;className?:string}){
- return <ol className={`realm-steps ${className}`} aria-label="Quest steps">
-  {QUEST_STEPS.map((step,i)=><li key={step} className={i<current?'done':i===current?'current':''} aria-current={i===current?'step':undefined}>
-   {i<current?<span className="realm-step-done" aria-hidden="true"><Check size={9}/></span>:<span className="realm-step-mark" aria-hidden="true"/>}
-   {step}{i<current?<span className="sr-only"> (done)</span>:null}
-  </li>)}
- </ol>;
+export const QUEST_STEPS=['Game Master','World','Hero','Set Out'] as const;
+export type QuestNavigation={current:number;done:boolean[];onGo:(step:number)=>void;busy?:boolean};
+export function QuestSteps({current,done,onGo,busy}:QuestNavigation){
+ return <nav className="creator-nav" aria-label="Quest setup">
+  {QUEST_STEPS.map((step,i)=>{
+   const locked=i===3&&!done.every(Boolean);
+   return <button key={step} type="button" disabled={locked||busy} aria-current={i===current?'step':undefined} onClick={()=>onGo(i)}
+    aria-label={step} title={locked?'Choose a Game Master, world and hero to unlock Set Out':undefined}>
+    {locked?<LockKeyhole size={15}/>:done[i]?<span className="creator-check" aria-label="Ready"><Check size={13}/></span>:<span className="realm-step-mark" aria-hidden="true"/>}
+    {step}
+   </button>;
+  })}
+ </nav>;
 }
 
 /** A head-to-chest crop of full-body art, centred on the face so every portrait lines up. */

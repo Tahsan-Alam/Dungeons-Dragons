@@ -9,7 +9,7 @@ import {builtInTale} from '../../game/lore';
 import RouteMap from './RouteMap';
 import {routeHeadline,routeView} from './route-map';
 import {adventureRecap,fallenLine} from './recap';
-import {GameMasterPortrait,gameMasterArt,gameMasterLabel} from './GameMasterArt';
+import {GuideImage,GameMasterPortrait,gameMasterArt,gameMasterLabel} from './GameMasterArt';
 import {useTheme} from './Theme';
 import './chapter-map.css';
 import './adventure-end.css';
@@ -39,7 +39,7 @@ export default function AdventureEnd({game,caption,reading,onReplay,onAdventures
    <div className={`ae-visual${view&&story?' ae-road':''}`}>
     {view&&story?<RouteMap view={view} places={story.locations} animate={!reducedMotion} motion={!reducedMotion}/>
      :<><img className="ae-scene" src={scene} alt="" aria-hidden="true"/><div className="ae-wash" aria-hidden="true"/>
-      <div className={`ae-figure${figure.legacy?'':' ae-tower'}`} aria-hidden="true"><img src={figure.art} alt=""/></div></>}
+      <div className={`ae-figure${figure.legacy?'':' ae-tower'}`} aria-hidden="true"><GuideImage profile={narrator} alt=""/></div></>}
    </div>
    <section className="ae-panel" aria-label="Adventure recap">
     <span className="realm-eyebrow">{eyebrow}</span>

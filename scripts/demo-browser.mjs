@@ -74,6 +74,121 @@ async function checkLayout(page, selector, parts, action) {
   }
 }
 
+async function freeformQuest(page, origin) {
+  const requests=[];
+  page.on('request',request=>{if(request.url().endsWith('/api/quest/create'))requests.push(request.url());});
+  await page.goto(origin);
+  for(const step of [/New quest/i,/Create your own/i,/^Hero$/])await click(page,step);
+  const review=page.getByRole('button',{name:'Set Out',exact:true});
+  assert.ok(await review.isDisabled());
+  const idea='A runaway mage named Rook';
+  await page.locator('#hero-brief').fill(idea);
+  const backstories=new Set();
+  for(let i=0;i<3;i++){
+    await click(page,/^Generate hero$/i);
+    await page.getByRole('button',{name:/Play as Rook/i}).waitFor();
+    backstories.add(await page.locator('.qs-hero-info .qs-intro').innerText());
+  }
+  assert.equal(backstories.size,3);
+  await click(page,/^World$/);
+  const brief='An island named Veyra. Chapter 1 has a tower called Bellhouse.';
+  await page.locator('#world-message').fill(brief);
+  await click(page,/^Hero$/);
+  assert.equal(await page.locator('#hero-brief').inputValue(),idea);
+  await click(page,/^Back$/i);
+  assert.equal(await page.locator('#world-message').inputValue(),brief);
+  await click(page,/^Create world$/i);
+  const titles=new Set();
+  for(let i=0;i<3;i++){
+    if(i)await click(page,/^Reroll world$/i);
+    const title=await page.locator('.world-review h2').innerText();
+    assert.match(title,/Veyra/i);titles.add(title);
+  }
+  assert.equal(titles.size,3);
+  await click(page,/^Game Master$/);
+  await page.locator('#game-master-name').fill('Pip');
+  await page.locator('#master-direction').fill('A funny, annoying clown in a velvet hat');
+  const portraits=new Set();
+  for(let i=0;i<4;i++){
+    await click(page,/^Generate$/i);
+    portraits.add(await page.locator('.gm-setup-art').getAttribute('src'));
+  }
+  assert.equal(portraits.size,4);
+  assert.ok(await review.isDisabled());
+  const portrait=await page.locator('.gm-setup-art').getAttribute('src');
+  await checkLayout(page,'.qs',['.qs-top','.gm-gallery','.gm-setup-panel'],'.qs-footer .realm-primary');
+  await page.setViewportSize({width:390,height:844});
+  await page.reload();
+  for(const step of [/New quest/i,/Create your own/i,/^World$/])await click(page,step);
+  assert.equal(await page.locator('.world-speaker img').getAttribute('src'),portrait);
+  assert.equal(await page.locator('.world-review h2').innerText(),[...titles].at(-1));
+  await click(page,/^Approve world$/i);
+  await click(page,/^Review quest$/i);
+  assert.equal(await page.locator('.qs-line img').first().getAttribute('src'),portrait);
+  await click(page,/Begin adventure/i);
+  await page.locator('.gm-opening[open]').waitFor();
+  assert.equal(await page.locator('.gm-opening .gm-figure img').getAttribute('src'),portrait);
+  await click(page,/^Enter /i);
+  await page.locator('.ph-ask').click();
+  assert.equal(await page.locator('.gm-ask .gm-figure img').getAttribute('src'),portrait);
+  assert.deepEqual(requests,[]);
+  await page.close();
+  console.log('Any-order setup, repeated prompts, draft recovery and portrait continuity passed');
+}
+
+async function assistedQuest(page,origin){
+  await page.addInitScript(()=>{
+    localStorage.setItem('painted-realms.ai-enabled.v1','true');
+    localStorage.setItem('painted-realms.ai-preference-revision','2');
+  });
+  await page.route('**/api/ai/access',route=>route.fulfill({json:{
+    available:true,enabled:true,unlocked:true,remembered:true,imagesAvailable:true,imagesPerDay:4,
+    configured:{adventures:true},limits:{campaign:1,day:2,month:3},
+  }}));
+  const id='a'.repeat(32),paints=[];
+  await page.route('**/api/ai/paint',route=>{
+    paints.push(route.request().postDataJSON());
+    return route.fulfill({json:{images:[id]}});
+  });
+  await page.route('**/api/ai/image/'+id,route=>route.fulfill({path:'public/art/guides/jester.webp',contentType:'image/webp'}));
+  const calls=[];
+  await page.route('**/api/quest/create',route=>{
+    const data=route.request().postDataJSON();
+    calls.push(data);
+    const response=data.action==='master'
+      ?{master:{name:'Bells',disposition:'mischievous',guise:'jester'}}
+      :data.action==='hero'
+      ?{hero:{name:'Rose',heroClass:'bard',color:'#edcf75',personality:['Brave'],background:'I sing for lost travelers.'}}
+      :{story:{world:'Dusk',title:'The last dance',biome:'coast',locations:['Jetty'],timeline:'Winter',synopsis:'The waves call your name.'}};
+    return route.fulfill({json:{source:'openai',reply:'A song for the road.',...response}});
+  });
+  await page.goto(origin);
+  for(const step of [/New quest/i,/Create your own/i,/^Generate with AI$/i])await click(page,step);
+  await page.getByText('Bells',{exact:true}).waitFor();
+  assert.equal(paints.length,0);
+  await page.locator('#master-direction').fill('A jester with brass bells');
+  await click(page,/^Paint portrait with AI$/i);
+  await click(page,/^Illustration$/);
+  assert.equal(await page.locator('.gm-setup-art').getAttribute('src'),'/art/guides/jester.webp');
+  await click(page,/^Painting 1$/);
+  assert.equal(paints.length,1);
+  assert.equal(paints[0].kind,'master');assert.equal(paints[0].description,'A jester with brass bells');
+  await click(page,/^Hero$/);
+  await click(page,/^Generate with AI$/i);
+  await page.getByRole('button',{name:/Play as Rose/i}).waitFor();
+  await click(page,/^World$/);
+  await click(page,/^Surprise me with AI$/i);
+  await page.locator('.world-preview-body h2').waitFor();
+  assert.deepEqual(calls.map(c=>c.action),['master','hero','story']);
+  assert.equal(calls[1].story,undefined);
+  assert.equal(await page.locator('.world-speaker img').getAttribute('src'),'/api/ai/image/'+id);
+  assert.equal(paints.length,1);
+  assert.equal(new Set(calls.map(c=>c.scope)).size,1);
+  assert.ok(calls.every(c=>c.enabled&&Number.isInteger(c.roll)));
+  await page.close();
+  console.log('Simulated AI can create all three parts from blank prompts under one spending scope');
+}
+
 async function recoverAI(page, origin) {
   // A player who had opted in should keep their draft when the server goes away.
   await page.addInitScript(()=>{
@@ -449,6 +564,8 @@ try {
   }
   await titleAudio(await browser.newPage({reducedMotion:'reduce'}),origin);
   await recoverAI(await player(), origin);
+  await freeformQuest(await player(),origin);
+  await assistedQuest(await player(),origin);
   await quickStart(await player(), origin);
   await solo(await player(), origin);
   await party(await player(), await player(), await player(), origin);

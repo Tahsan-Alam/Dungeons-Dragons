@@ -33,7 +33,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
   ],
   quest:[
    {id:'quick',label:'Quick start',detail:'No live AI. Roll a hero and story with built-in art. Reroll or play.',icon:'bolt',run:onQuick,locked:disabled},
-   {id:'create',label:'Create your own',detail:'Choose a Game Master, shape your world and make a hero. AI optional.',icon:'spark',run:()=>onNew('solo'),locked:disabled},
+   {id:'create',label:'Create your own',detail:'Shape your Game Master, world and hero in any order. AI optional.',icon:'spark',run:()=>onNew('solo'),locked:disabled},
    back,
   ],
   friends:[

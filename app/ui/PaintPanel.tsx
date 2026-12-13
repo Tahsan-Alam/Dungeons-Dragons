@@ -45,7 +45,7 @@ export default function PaintPanel({heroClass,paintings,portrait,onPainted,onCho
     onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void paint();}}}/></label>
   <div className="qs-paint-row">
    <button type="button" className="qs-own-chip qs-paint-go" onClick={()=>void paint()} disabled={!available||pending||words.length<3||!!borrowed}>{pending?'Painting…':paintings.length?'Paint another':'Paint them'}</button>
-   <span className="qs-paint-hint">{available?`One picture per try · up to ${perDay??4} hero paintings a day`:'Painting isn’t available here. Switch to Draw them.'}</span>
+   <span className="qs-paint-hint">{available?`One picture per try · up to ${perDay??4} character paintings a day`:'Painting isn’t available here. Switch to Draw them.'}</span>
   </div>
   {borrowed?<p className="qs-own-taken" role="status">“{borrowed}” belongs to another story. Describe how they look instead.</p>:null}
   {error?<p className="qs-own-taken" role="status">{error}</p>:null}

@@ -20,7 +20,7 @@ AI_ACCESS_MODE=open (also the default when unset) allows visitors to use configu
 
 An optional gate remains: set AI_ACCESS_MODE=password and supply a valid AI_ACCESS_PASSWORD_HASH from node scripts/team-password.mjs. It uses hashed opaque sessions and a PBKDF2 verifier. Missing/invalid verifier or an unknown access mode fails closed. Password mode is not required for normal team development.
 
-## Painting heroes
+## Painting heroes and Game Masters
 
 Off unless all of these are set (locally in .dev.vars, on the host as secrets):
 
@@ -29,7 +29,7 @@ Off unless all of these are set (locally in .dev.vars, on the host as secrets):
 - FAL_LORA_URL: the trained LoRA's weights URL (the "Diffusers Lora File" link from fal's training result).
 - A D1 binding with the painted_images table (drizzle/0004_painted_images.sql; npm run local:setup applies it).
 
-Players also need AI switched on for their device. Each player gets AI_IMAGES_PER_PLAYER_DAY hero pictures per day (default 4, one picture per try; at most 12), counted per connection; every try also reserves $0.04 in the shared ledger, so the campaign/day/month caps still bound total spend. Set a monthly limit in fal's billing settings as well. Tests use a fake fal and need no key.
+Players also need AI and **Character painting** switched on for their device. Each explicit **Paint portrait with AI** request uses the same allowance as a hero painting. Local rolls and text suggestions do not request images. Each player gets AI_IMAGES_PER_PLAYER_DAY pictures shared across their heroes and Game Masters per day (default 4, one picture per try; at most 12), counted per connection; every try also reserves $0.04 in the shared ledger, so the campaign/day/month caps still bound total spend. Set a monthly limit in fal's billing settings as well. Tests use a fake fal and need no key.
 
 ## World art
 
