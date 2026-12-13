@@ -17,7 +17,7 @@ export function RealmTools(){
  if(!tools)return null;
  return <div className="realm-tools" role="group" aria-label="Guide and settings">
   <button type="button" className="realm-tool" aria-label="Adventurer’s guide" data-tooltip="Adventurer’s guide" onClick={tools.onHelp}><Icon name="book" size={18}/></button>
-  <button type="button" className="realm-tool" aria-label="Game settings" data-tooltip="Game settings" onClick={tools.onSettings}><Icon name="gear" size={18}/></button>
+  <button type="button" className="realm-tool" aria-label="Game settings" data-tooltip="Game settings" onClick={tools.onSettings}><Icon name="gear" size={20}/></button>
  </div>;
 }
 

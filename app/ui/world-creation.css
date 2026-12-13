@@ -8,6 +8,7 @@
 .world-speaker>div{min-width:0;overflow-wrap:anywhere}
 .world-speaker strong,.world-speaker span{display:block}
 .world-speaker span{margin-top:4px;font-size:.9rem}
+.world-speaker .gm-unformed{flex:none;display:grid;place-items:center;width:54px;height:54px;margin:0;border-radius:50%;border:1px solid #aa8e60;background:radial-gradient(#427e97,#172949 52%,#0f1525);color:#ffe8b7;font-size:28px;text-shadow:0 0 10px #fff0bb}
 .world-reply{font:italic clamp(18px,1.5vw,21px)/1.4 var(--realm-prose,Georgia,serif);min-height:3em;margin:14px 0;overflow-wrap:anywhere}
 .world-form{display:grid;gap:8px}
 .world-form label,.world-starter{font-weight:650}

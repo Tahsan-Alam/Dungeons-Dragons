@@ -10,7 +10,7 @@
 .ui-icon .icon-book-left{transform:rotate(calc(var(--icon-engaged)*-6deg))}
 .ui-icon .icon-book-right{transform:rotate(calc(var(--icon-engaged)*6deg))}
 .ui-icon .icon-book-lines{opacity:calc(var(--icon-engaged)*.65);transition:opacity var(--motion-fast,140ms) ease 50ms}
-.ui-icon.icon-gear>.ui-icon-body{transform:rotate(calc(var(--icon-engaged)*72deg));transition-duration:var(--motion-slow,280ms)}
+.ui-icon.icon-gear>.ui-icon-body{transform:rotate(calc(var(--icon-engaged)*45deg));transition-duration:var(--motion-slow,280ms)}
 .ui-icon.icon-arrow>.ui-icon-body{transform:translateX(calc(var(--icon-engaged)*1.75px));transition-duration:var(--motion-normal,200ms)}
 .ui-icon.icon-back>.ui-icon-body{transform:translateX(calc(var(--icon-engaged)*-1.75px));transition-duration:var(--motion-normal,200ms)}
 .ui-icon.icon-sword>.ui-icon-body{transform:rotate(calc(var(--icon-engaged)*-8deg));transition-duration:var(--motion-normal,200ms)}

@@ -16,6 +16,11 @@ test('your own hero is an ordinary checked hero profile; the class sets every ru
  assert.equal(ownHero({...OWN_HERO_DEFAULT,name:'Tamsin',mode:'paint',portrait:'c'.repeat(32)})!.portrait,'c'.repeat(32));
  assert.equal(ownHero({...OWN_HERO_DEFAULT,name:'Tamsin',mode:'draw',portrait:'c'.repeat(32)})!.portrait,undefined,'a drawn hero keeps their drawing');
 });
+test('painting notes stay in the editor and out of the hero profile',()=>{
+ const draft=parseOwnHeroInput({...OWN_HERO_DEFAULT,name:'Lark',paintDescription:'a'.repeat(210)});
+ assert.equal(draft.paintDescription,'a'.repeat(200));
+ assert.ok(!Object.hasOwn(ownHero(draft)!,'paintDescription'));
+});
 test('saved choices restore, and bad ones fall back',()=>{
  // Saved before the two modes: a chosen painting opens in paint mode, with it in the list.
  assert.deepEqual(parseOwnHeroInput({name:'Rook',heroClass:'bard',color:'#ef997c',who:'A singer.',portrait:'d'.repeat(32)}),{name:'Rook',heroClass:'bard',color:'#ef997c',who:'A singer.',mode:'paint',paintings:['d'.repeat(32)],portrait:'d'.repeat(32)});

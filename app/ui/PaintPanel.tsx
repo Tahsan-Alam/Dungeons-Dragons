@@ -1,5 +1,5 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {HERO_ART_RATIO} from '../../game/presets';
 import type {HeroClass} from '../../game/types';
 import {MAX_PAINTINGS} from '../../game/own-paintings';
@@ -24,20 +24,26 @@ function Option({id,checked,onPick,label}:{id:string;checked:boolean;onPick:()=>
 /** Paint mode: the player describes their hero in their own words and the image model paints one
     picture per try. Every painting stays in the list (newest first) to choose from; the chosen one is theirs.
     The hero's class is sent with the description so the gear fits. */
-export default function PaintPanel({heroClass,paintings,portrait,onPainted,onChoose,placeholder,available,perDay}:{heroClass:HeroClass;
+export default function PaintPanel({description,setDescription,heroClass,paintings,portrait,onPainted,onChoose,placeholder,available,perDay}:{description:string;setDescription:(text:string)=>void;heroClass:HeroClass;
  paintings:string[];portrait?:string;onPainted:(id:string)=>void;onChoose:(id:string)=>void;placeholder:string;available:boolean;perDay?:number}){
- const [description,setDescription]=useState(''),[pending,setPending]=useState(false),[error,setError]=useState('');
+ const active=useRef<AbortController|null>(null);
+ const accept=useRef(onPainted);
+ useEffect(()=>{accept.current=onPainted;},[onPainted]);
+ useEffect(()=>()=>active.current?.abort(),[]);
+ const [pending,setPending]=useState(false),[error,setError]=useState('');
  const borrowed=borrowedName(description),words=description.trim();
  async function paint(){
   if(pending||words.length<3||borrowed||!available)return;setPending(true);setError('');
+  const controller=new AbortController();
+  active.current=controller;
   try{
-   const response=await fetch('/api/ai/paint',{method:'POST',headers:{'Content-Type':'application/json'},
+   const response=await fetch('/api/ai/paint',{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({kind:'hero',heroClass,description:words,requestId:crypto.randomUUID()})});
    const data=await response.json() as {images?:string[];error?:string};
    if(!response.ok||!data.images?.length)throw new Error(data.error??'The painter could not finish. Try again.');
-   onPainted(data.images[0]);
+   if(!controller.signal.aborted)accept.current(data.images[0]);
   }catch(e){setError(e instanceof Error?e.message:'The painter could not finish.');}
-  finally{setPending(false);}
+  finally{active.current=null;setPending(false);}
  }
  return <div className="qs-paint">
   <label className="qs-own-who qs-paint-describe"><span className="realm-eyebrow">Describe them</span>

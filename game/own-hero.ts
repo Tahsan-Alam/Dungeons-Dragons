@@ -9,7 +9,7 @@ import {PLAYS_AS,ROLE,type ClassName,type Role} from './presets.ts';
  * boundary as every other hero. The class sets every rule. A painted portrait, if chosen, is only a server id.
  */
 /** Like your own Game Master: drawn, or painted from the player's description (mode, portrait and paintings as there). */
-export interface OwnHeroInput {name:string;heroClass:HeroClass;color:string;who:string;personality?:string[];mode?:OwnMode;portrait?:string;paintings?:string[]}
+export interface OwnHeroInput {name:string;heroClass:HeroClass;color:string;who:string;personality?:string[];mode?:OwnMode;paintDescription?:string;portrait?:string;paintings?:string[]}
 export const OWN_HERO_DEFAULT:OwnHeroInput={name:'',heroClass:'ranger',color:HERO_COLORS[8],who:'',mode:'draw',paintings:[]};
 /** Names the player can start from; never sent anywhere. */
 export const OWN_HERO_NAME_IDEAS=['Tamsin','Rook','Wynn','Odalys','Bram','Sorrel'];
@@ -51,6 +51,7 @@ export function parseOwnHeroInput(raw:unknown):OwnHeroInput{
   color:HERO_COLORS.includes(String(v.color))?v.color!:OWN_HERO_DEFAULT.color,
   // Creations saved before the two modes kept a chosen painting: they open painted, with it in their list.
   mode:v.mode==='paint'||(v.mode===undefined&&isPortraitId(v.portrait))?'paint':'draw',paintings:parsePaintings([...(Array.isArray(v.paintings)?v.paintings:[]),v.portrait]),
+  ...(typeof v.paintDescription==='string'?{paintDescription:v.paintDescription.slice(0,200)}:{}),
   ...(isPortraitId(v.portrait)?{portrait:v.portrait}:{}),
  };
  if(Array.isArray(v.personality)){
