@@ -13,6 +13,7 @@
  .ph-hint{max-width:calc(100% - 662px)}
 }
 @media (max-width:1120px){
+ .ph .ph-actions:has(.ws-trigger) .ph-action:not(.quest){width:78px}
  .ph .ph-tool.wide{width:40px;padding:0;font-size:0;gap:0}
  .ph .ph-end{min-width:115px;padding-inline:10px;font-size:14px}
  .ph .ph-end kbd{display:none}
@@ -84,6 +85,8 @@
  .ph-target-actions{grid-area:act;flex-direction:row;align-items:center;gap:6px;margin-right:42px}
  .ph-target-head .ph-close{grid-area:act;justify-self:end}
  .ph .ph-target-actions>button{width:36px;min-height:36px;padding:0;justify-content:center}.ph .ph-target-actions>button>span{display:none}
+ .ph .ph-target-actions>.ph-approach{width:auto;padding-inline:8px;gap:4px;font-size:12px}
+ .ph .ph-target-actions>.ph-approach>span:first-of-type{display:inline}
  .ph .ph-close{width:36px;height:36px}
  .ph-target dl{grid-area:facts;display:flex;gap:4px;min-width:0;align-items:stretch}
  .ph-target dl>.ph-fact{flex:none;display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid #2f3a48;border-radius:2px;background:rgba(10,14,20,.55);font-size:12px;white-space:nowrap}
@@ -108,6 +111,7 @@
  .ph-hero-info strong{font-size:16px;line-height:1.2}
  .ph .ph-end{grid-column:2;grid-row:1;min-width:100px;height:46px;padding:0 14px;font-size:13px}
  .ph-actions{grid-column:1/-1;gap:5px}
+ .ph .ph-actions:has(.ws-trigger) .ph-action:not(.quest){width:auto}
  .ph .ph-action{flex:1;width:auto;min-width:46px;height:60px;padding:3px 1px 4px;gap:2px;font-size:12px;line-height:1.05}
  .ph .ph-action span{display:flex;align-items:center;min-height:24px;line-height:1.05}
  .ph .ph-action small{top:2px;right:3px;font-size:10px}
@@ -143,6 +147,11 @@
  .ph-dock{padding-block:6px;row-gap:5px}
  .ph-hint{max-height:44px;padding-block:5px}
  .ph-title h1 span{-webkit-line-clamp:1}
+}
+@media (max-width:365px){
+ .ph-actions:has(.ws-trigger){gap:2px}
+ .ph .ph-actions:has(.ws-trigger) .ph-action:not(.quest){min-width:40px;font-size:11px}
+ .ph .ph-actions:has(.ws-trigger) .ph-action small{font-size:9px;top:1px;right:1px}
 }
 @media (max-width:499px) and (max-height:520px){
  .ph-objective,.ph-hero-info strong{display:none}

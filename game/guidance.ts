@@ -1,12 +1,16 @@
-import {canUsePassage,encounterCleared,getQuestAction,getValidTargets} from './engine.ts';
+import {activeChapterGoal,attackPower,canUsePassage,canUseTechnique,encounterCleared,getQuestAction,getValidTargets,techniqueTargets} from './engine.ts';
 import {storyGoal} from './campaign.ts';
+import {recall} from './deeds.ts';
 import {gameMasterDisposition} from './game-master.ts';
 import {boardKey,currentRoom,passagesFor,PREVIOUS_CHAPTER} from './structure-board.ts';
 import {localActors,playerBoard} from './travel.ts';
 import {CLASS_INFO,type Actor,type Cell,type GameAction,type GameState} from './types.ts';
 import {threatsAt} from './keepers.ts';
-import {movementSearch} from './movement.ts';
-import {cellKey,distance} from './board-map.ts';
+import {movementSearch,routeStep} from './movement.ts';
+import {distance} from './board-map.ts';
+import {COVER,FOLLOW_UP,openingFrom} from './teamwork.ts';
+import {fieldTactics,profileOf,teamTactics,TECHNIQUE} from './tactics.ts';
+import {burstTargets,groundAt,pushPath,ridgeBonus} from './terrain.ts';
 
 /** Passing a turn on a cleared board can replenish movement without adding a log entry. */
 export function guidancePosition(game:GameState){
@@ -14,7 +18,23 @@ export function guidancePosition(game:GameState){
 }
 
 /** One suggested first step. It can be previewed, but only player input commits an action. */
-export type TurnSuggestion={action:GameAction;advice:string};
+export type TurnSuggestion={action:GameAction;advice:string;opening?:{foeId:string;prompt:string}};
+
+function followUp(game:GameState,hero:Actor,targets:Actor[],cells:Cell[]):TurnSuggestion|undefined {
+ const openings=new Map(localActors(game).filter(a=>a.openedBy).map(a=>[a.id,openingFrom(game,hero,a)]));
+ if(!openings.size)return;
+ for(const cell of [hero,...cells]){
+  const reachable=cell===hero?targets:getValidTargets(game,{...hero,...cell});
+  const foe=reachable.find(a=>openings.get(a.id));
+  if(!foe)continue;
+  const ally=openings.get(foe.id)!;
+  const opening={foeId:foe.id,prompt:`${ally.name} left ${foe.name} open. Follow up?`};
+  const bonus=foe.guarding?'Guard cancels advantage, but the damage bonus still applies.':'You also get advantage.';
+  const why=`Attack ${foe.name} before ${ally.name}’s next turn for +${FOLLOW_UP} damage on a hit. ${bonus} A miss spends the opening too.`;
+  if(cell!==hero)return {...moveToward(hero,cell,why),opening};
+  return {action:{type:'attack',targetId:foe.id},advice:why,opening};
+ }
+}
 
 function position(from:Cell,to:Cell){
  const dx=to.x-from.x,dy=to.y-from.y;
@@ -24,6 +44,60 @@ function position(from:Cell,to:Cell){
 
 function moveToward(hero:Actor,cell:Cell,why:string):TurnSuggestion{
  return {action:{type:'move',x:cell.x,y:cell.y},advice:`Choose Move. Select the square ${position(hero,cell)} from ${hero.name}. ${why}`};
+}
+
+/** Explain the tactical payoff before recommending a limited resource. */
+function classPlay(game:GameState,hero:Actor,foes:Actor[],powers:Actor[]):TurnSuggestion|undefined {
+ const cls=hero.heroClass;
+ const skill=(target:Actor,why:string):TurnSuggestion=>({
+  action:{type:'ability',targetId:target.id},
+  advice:`Use ${CLASS_INFO[cls].ability} on ${target.name}. ${why}`,
+ });
+ if(cls==='mage'){
+  const group=powers.map(foe=>({foe,near:burstTargets(game,hero,foe)})).sort((a,b)=>b.near.length-a.near.length)[0];
+  if(group?.near.length)return skill(group.foe,`A hit also catches ${group.near.map(a=>a.name).join(' and ')}.`);
+ }
+ if(cls==='cleric'){
+  const hurt=powers.find(a=>a.hp*2<a.maxHp);
+  if(hurt)return skill(hurt,`They have only ${hurt.hp} HP left.`);
+ }
+ if(cls==='druid'&&localActors(game).some(a=>!a.enemy&&a.heroClass==='rogue'&&a.hp>0)){
+  const pin=powers.find(foe=>!foe.rooted&&!foe.keeper&&foe.hp>7);
+  if(pin)return skill(pin,'Roots prevent movement and let a rogue land the stronger Sneak attack until this foe acts.');
+ }
+ if(canUseTechnique(game,hero)&&(cls==='knight'||cls==='ranger'||cls==='rogue')){
+  const targets=techniqueTargets(game,hero);
+  const free=(target:Actor,why:string):TurnSuggestion=>({
+   action:{type:'technique',targetId:target.id},
+   advice:`Try ${TECHNIQUE[cls].name} on ${target.name}. ${why} You keep your action.`,
+  });
+  if(cls==='knight')for(const target of targets){
+   const path=pushPath(game,target,hero,2);
+   if(path.thorns)return free(target,'Push them through thorns for 3 damage.');
+   if(path.slammed&&distance(path,hero)===1)return free(target,'The collision deals 1d6 damage and leaves them in reach.');
+  }
+  if(cls==='ranger'){
+   const pin=targets.find(a=>!a.keeper&&!a.rooted&&distance(hero,a)>1&&a.intent?.kind==='strike');
+   if(pin)return free(pin,'Pin them before they can move toward their mark.');
+  }
+  if(cls==='rogue'&&!(game.options.rules==='simple'&&profileOf(game).sureHits)){
+   const foe=targets.find(a=>!a.exposed&&a.hp>7);
+   if(foe)return free(foe,'Lower their armour before you strike.');
+  }
+ }
+ const foe=foes.find(a=>a.hp>7&&powers.some(t=>a.id===t.id));
+ if(!foe)return;
+ if(cls==='rogue'&&attackPower(game,hero,foe,true).sneak)return skill(foe,foe.rooted?'The roots give you +7 damage.':'An adjacent ally gives you +7 damage.');
+ if(cls==='ranger')return skill(foe,'Advantage and 4 extra damage make this a good time to spend a use.');
+ if(cls==='knight'||cls==='mage')return skill(foe,`They have ${foe.hp} HP. A hit deals ${cls==='knight'?5:4} extra damage.`);
+}
+
+/** Use the engine's actual range and line-of-sight rules, including around corners. */
+export function approachTarget(game:GameState,hero:Actor,foe:Actor){
+ if(hero.id!==game.activeActorId||hero.actionUsed||!foe.enemy||foe.defeated||foe.hp<=0)return;
+ return routeStep(game,hero,
+  cell=>getValidTargets(game,{...hero,...cell}).some(target=>target.id===foe.id),
+  cell=>!threatsAt(game,cell).length);
 }
 
 export function suggestTurn(state:GameState,playerId:string):TurnSuggestion|null {
@@ -49,23 +123,40 @@ export function suggestTurn(state:GameState,playerId:string):TurnSuggestion|null
   if(near)return moveToward(hero,near,exit?`Then choose Return to head back toward the chapter.`:`Then choose ${quest?.label}.`);
   // A passage, chest or gate may be farther away than one turn, or occupied by
   // another hero. Route to an adjacent square and offer only this turn's leg.
-  const routes=movementSearch(game,hero,game.width*game.height);
-  let toward:Cell|undefined=routes.positions.find(cell=>distance(cell,destination)<=1);
-  const reachable=new Set(cells.map(cell=>cellKey(cell.x,cell.y)));
-  while(toward&&!reachable.has(cellKey(toward.x,toward.y))){
-   toward=routes.parents.get(cellKey(toward.x,toward.y));
-  }
-  return toward?moveToward(hero,toward,`This takes you closer to the ${exit?'return passage':game.chest.opened?'gateway':'chest'}.`):end;
+  const toward=routeStep(game,hero,cell=>distance(cell,destination)<=1,cell=>!threatsAt(game,cell).length);
+  return toward?moveToward(hero,toward.step,`This takes you closer to the ${exit?'return passage':game.chest.opened?'gateway':'chest'}.`):end;
  }
- if(hero.actionUsed)return end;
+ const activeGoal=activeChapterGoal(game);
+ const holding=activeGoal?.kind==='hold'&&distance(hero,activeGoal.at[0])===0;
+ const stone=activeGoal?.kind==='hold'&&!holding?cells.find(cell=>distance(cell,activeGoal.at[0])===0):undefined;
+ const charge=stone&&moveToward(hero,stone,'Stay on the lantern stone until the round ends to charge it.');
+ if(hero.actionUsed)return charge??end;
  const power=CLASS_INFO[hero.heroClass].ability;
  const abilities=getValidTargets(game,hero,true);
  const fallen=hero.heroClass==='cleric'&&abilities.find(a=>a.hp<=0);
  if(fallen)return {action:{type:'ability',targetId:fallen.id},advice:`Use ${power} on ${fallen.name} to bring them back into the fight.`};
+ if(activeGoal?.kind==='rescue'){
+  const rescue=cells.find(cell=>distance(cell,activeGoal.at[0])<=1);
+  if(rescue)return moveToward(hero,rescue,activeGoal.progress+1>=activeGoal.need?
+   'Choose Free captive now. This is the last round.':'Then choose Free captive to earn potions for the party.');
+ }
  if(hero.hp*3<=hero.maxHp&&hero.potions>0)return {action:{type:'potion'},advice:`${hero.name} has ${hero.hp} HP left. Choose Potion to spend this action on healing.`};
  const foes=getValidTargets(game,hero).sort((a,b)=>a.hp-b.hp);
+ const teamwork=followUp(game,hero,foes,holding||charge?[]:cells);
+ if(teamwork)return teamwork;
+ if(fieldTactics(game)){
+  const skill=classPlay(game,hero,foes,abilities);
+  if(skill)return skill;
+  if(!foes.length&&!holding&&!charge&&!(game.options.rules==='simple'&&profileOf(game).sureHits)){
+   const ridge=cells.find(c=>groundAt(game,c)==='ridge');
+   const target=ridge&&getValidTargets(game,{...hero,...ridge}).find(a=>ridgeBonus(game,ridge,a));
+   if(ridge&&target)return moveToward(hero,ridge,`Take high ground for +2 to hit ${target.name}.`);
+  }
+ }
  if(foes.length)return {action:{type:'attack',targetId:foes[0].id},advice:`Select ${foes[0].name} (${foes[0].hp} HP) and choose Attack. You’re already in reach.`};
  if(abilities.length)return {action:{type:'ability',targetId:abilities[0].id},advice:`Choose ${power} and select ${abilities[0].name}. You have ${hero.abilityUses} ${hero.abilityUses===1?'use':'uses'} left.`};
+ if(holding)return {action:{type:'guard'},advice:'Choose Guard and stay on the lantern stone until the round ends.'};
+ if(charge)return charge;
  for(const cell of cells){
   const there={...hero,...cell};
   const goal=getQuestAction(game,there);
@@ -94,12 +185,20 @@ export function guidanceFixture(game:GameState,text:string,playerId:string):stri
 }
 
 function guidanceForBoard(game:GameState,text:string,playerId:string):string {
+ if(/\b(remember|our choices|past decisions|last chapter|our deeds)\b/i.test(text)&&recall(game))return recall(game);
  if(game.status==='victory')return 'The lantern is restored. Your adventure is complete; return to Adventures to replay it or start a new quest.';
  if(game.status==='defeat')return 'The party has fallen. You can replay the adventure or try a new quest with more companions.';
  if(/\b(end|finish|wrap|ending|stop\s+soon)\b/i.test(text))return game.story?.direction?.endAfterChapter?'We’ll end at this chapter’s gateway, after you defeat its guardians and collect the shard.':'The host can choose “End after this chapter”. You’ll still finish this encounter and collect its shard before a short closing scene.';
  if(/\b(faster|hurry|quicker|speed\s*up|brisk|pace)\b/i.test(text))return game.story?.direction?.pace==='brisk'?'I’ll keep narration brief and guide you toward the next objective. Turns and dice still follow the game rules.':'The host can choose “A little faster” for shorter narration and direct guidance. Turns and dice still follow the game rules.';
  const active=game.actors.find(a=>a.id===game.activeActorId),mine=game.actors.find(a=>a.playerId===playerId);
  const foes=localActors(game).filter(a=>a.enemy&&a.hp>0&&!a.defeated),near=(a:{x:number;y:number})=>mine?Math.abs(a.x-mine.x)+Math.abs(a.y-mine.y):0;
+ if(mine&&teamTactics(game)&&/\b(teamwork|together|cooperate|assist|follow[ -]?up|cover)\b/i.test(text)){
+  const ally=localActors(game).find(a=>!a.enemy&&a.id!==mine.id&&!a.defeated&&a.hp>0);
+  if(!ally)return 'You need a standing companion on this board to work together. Guard still protects you on your own.';
+  const tip=suggestTurn(game,playerId);
+  if(tip?.opening)return tip.advice;
+  return `When one hero hits, a different hero can follow up on that foe with advantage and +${FOLLOW_UP} damage before the first hero’s next turn. Or Guard beside ${ally.name} to give them +${COVER} armour while you stay adjacent.`;
+ }
  const room=currentRoom(game);
  if(room&&(!foes.length||/\b(exit|back|return|passage|gateway|chest)\b/i.test(text))){
   const exit=passagesFor(game)[0];

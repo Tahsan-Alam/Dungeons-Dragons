@@ -5,7 +5,8 @@ import {BudgetLedger} from './ai-ledger.ts';
 import {campaignFixture,parseCampaign,narrationFixture,storyGoal} from '../game/campaign.ts';
 import {guidanceFixture,guidancePosition} from '../game/guidance.ts';
 import type {Campaign,StoryRecord} from '../game/campaign.ts';
-import {legalChoices,fixtureChoice} from '../game/legal-actions.ts';
+import {legalChoices,fixtureChoice,trialChoices} from '../game/legal-actions.ts';
+import {chapterMemory,chapterConsequence} from '../game/deeds.ts';
 import type {GameOptions,GameState,PlayerSpec} from '../game/types.ts';
 import {DEFAULT_GUIDE,creationFixture,creationSchema,parseCreationResult,requestedChapterStructures} from '../game/creation.ts';
 import type {CreationRequest,CreationResult} from '../game/creation.ts';
@@ -138,13 +139,13 @@ export class GameAI {
   const fallback=narrationFixture(game);
   if(game.options.aiEnabled===false)return fallback;
   const policy=gameMasterPolicy(game.options.creation?.narrator);
-  return this.generate(scope,String(game.eventSequence),'narrate',{eventId:game.eventSequence,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,scene:boardName(game),chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,objective:game.objective,events:game.events.slice(-6),memories:game.story?.memories,direction:game.story?.direction,persona:gameMasterStoryProfile(game.options.creation?.narrator),narrator:game.options.narrator,preferences:game.options.narratorPrompt},narrationSchema,fallback,value=>{
+  return this.generate(scope,String(game.eventSequence),'narrate',{eventId:game.eventSequence,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,scene:boardName(game),chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,objective:game.objective,events:game.events.slice(-6),deeds:chapterMemory(game)||undefined,favors:chapterConsequence(game)||undefined,memories:game.story?.memories,direction:game.story?.direction,persona:gameMasterStoryProfile(game.options.creation?.narrator),narrator:game.options.narrator,preferences:game.options.narratorPrompt},narrationSchema,fallback,value=>{
    const v=value as {eventId:number;caption:string};
    return v&&Object.keys(v).length===2&&v.eventId===game.eventSequence&&typeof v.caption==='string'&&(!policy||!revealsGameMasterOrigin(v.caption))&&v.caption.trim()&&v.caption.length<=800&&!/[<>\u0000-\u001f]/.test(v.caption)?{...v,source:'openai'}:null;
   },policy?GAME_MASTER_IDENTITY+policy.direction+' ':'');
  }
- async choose(scope:string,game:GameState,playerId:string,text:string):Promise<string|null>{
-  const choices=legalChoices(game,playerId),fallback=fixtureChoice(text,choices);
+ async choose(scope:string,game:GameState,playerId:string,text:string,idea=false):Promise<string|null>{
+  const choices=idea?trialChoices(game,playerId):legalChoices(game,playerId),fallback=fixtureChoice(text,choices);
   if(game.options.aiEnabled===false)return fallback;
   // One paid interpretation per player/state, even if text or request IDs change.
   const result=await this.generate(scope,`${game.eventSequence}:${playerId}`,'choose',{text:text.slice(0,400),choices:choices.map(({id,label})=>({id,label}))},choiceSchema,{choiceId:fallback},value=>{
@@ -159,7 +160,7 @@ export class GameAI {
   if(policy&&asksGameMasterOrigin(text))return {source:'fixture',reply:'I can guide you through this world. '+game.objective};
   // A new round can change the legal advice without adding any events.
   const event=await digest(JSON.stringify([guidancePosition(game),playerId,text]));
-  return this.generate(scope,event,'guide',{persona:gameMasterStoryProfile(game.options.creation?.narrator),question:text.slice(0,400),rulesGuidance:fallback.reply,scene:boardName(game),objective:game.objective,chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,memories:game.story?.memories,direction:game.story?.direction,events:game.events.slice(-4)},guidanceSchema,fallback as {reply:string;source:'fixture'|'openai'},value=>{
+  return this.generate(scope,event,'guide',{persona:gameMasterStoryProfile(game.options.creation?.narrator),question:text.slice(0,400),rulesGuidance:fallback.reply,scene:boardName(game),objective:game.objective,chapter:game.scene+1,totalChapters:storyGoal(game),status:game.status,campaign:game.story?{...game.story.campaign,resolution:undefined}:undefined,memories:game.story?.memories,direction:game.story?.direction,events:game.events.slice(-4),deeds:chapterMemory(game)||undefined,favors:chapterConsequence(game)||undefined},guidanceSchema,fallback as {reply:string;source:'fixture'|'openai'},value=>{
    const v=value as {reply:string};
    return v&&Object.keys(v).length===1&&typeof v.reply==='string'&&(!policy||!revealsGameMasterOrigin(v.reply))&&v.reply.trim().length>0&&v.reply.length<=600&&!/[<>\u0000-\u001f]/.test(v.reply)?{reply:v.reply,source:'openai'}:null;
   },policy?GAME_MASTER_IDENTITY+policy.direction+' ':'');

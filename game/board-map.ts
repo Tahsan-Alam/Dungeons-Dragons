@@ -7,6 +7,20 @@ export const distance = (a: Cell, b: Cell) => Math.abs(a.x - b.x) + Math.abs(a.y
 
 type BoardMap = Pick<GameState, 'tiles' | 'width' | 'height'>;
 
+/** Walls block ranged attacks; water and low decoration do not. */
+export function hasLineOfSight(game: BoardMap, a: Cell, b: Cell) {
+  let x = a.x, y = a.y;
+  const dx = Math.abs(b.x - x), dy = Math.abs(b.y - y), sx = x < b.x ? 1 : -1, sy = y < b.y ? 1 : -1;
+  let error = dx - dy;
+  while (x !== b.x || y !== b.y) {
+    const twice = 2 * error;
+    if (twice > -dy) { error -= dy; x += sx; }
+    if (twice < dx) { error += dx; y += sy; }
+    if (game.tiles[y * game.width + x]?.kind === 'wall') return false;
+  }
+  return true;
+}
+
 export function walkable({tiles, width, height}: BoardMap, x: number, y: number) {
   const tile = tiles[y * width + x];
   return x >= 0 && y >= 0 && x < width && y < height && !!tile && tile.kind !== 'wall' && tile.kind !== 'water';

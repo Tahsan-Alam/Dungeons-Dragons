@@ -4,7 +4,7 @@ Painted Realms is a cooperative adventure for one to ten heroes. Recover one lan
 
 ## On your turn
 
-1. Click a reachable square to move. Each square is five feet and movement follows horizontal and vertical paths. Walls, water and standing characters block movement. In new adventures, heroes can cross a downed ally’s square but cannot stop there. Older saves and replays keep the original blocking rule. Hover or focus a destination to preview the path, potential attacks, nearby objectives and marked Keeper attacks.
+1. Click a reachable square to move. Each square is five feet and movement follows horizontal and vertical paths. Walls and water block movement. During combat, standing characters also block movement. You can pass through a fallen ally’s square, or any ally’s square once the board is clear. You must still stop on an unoccupied square. Older saves and replays keep the original blocking rule. Hover or focus a destination to preview the path, potential attacks, nearby objectives and marked Keeper attacks. Select a distant enemy and choose **Route** to preview a move toward attack range. If the destination is still too far, the preview shows how far you can go this turn. Click the highlighted square or press Enter to move.
 2. Take one action. Attack, use your class power, guard or drink a potion. Select an enemy and choose **Attack** on its card, or choose an attack tool and then pick its target. This commits the attack and rolls the die immediately. The card shows the confirmed roll, hit or miss and damage. **Continue** dismisses the result. Reduced motion skips the tumble. You can move before or after your action within your remaining movement.
 3. End your turn. Other heroes and enemies then take their turns.
 
@@ -79,7 +79,36 @@ The Game Master's personality still shifts these: Compassionate adds recovery an
 
 These rules belong to the tactics edition too, at every difficulty.
 
-**Intents.** Each ordinary guardian announces what it will do on its next turn. A faint line runs from it to the hero it means to strike, and that hero gets a red ring and a red mark above their head; its card and the foe list say **Next: Strikes Corin**, **Mends Thornling 2** or **Calls a helper**. A foe keeps to its plan unless it becomes impossible: its mark falls or leaves the board, or a technique changes it. A foe that cannot reach its mark strikes whoever it can reach instead. Planning uses no dice. Keepers keep their own announced signature attacks.
+**Temperaments.** In new adventures, select an ordinary guardian and open its temperament beside the health bar. The first time it survives damage at half health or less, it reacts once. A check mark means the reaction is spent. The guardian keeps its announced intent.
+
+| Temperament | Reaction |
+| --- | --- |
+| Bold | Gains advantage on its next attack. |
+| Wary | Guards until the start of its next turn. |
+| Loyal | Restores up to 3 HP to the ally with the lowest fraction of health within four tiles. If none is injured, it heals itself. |
+
+**Intents.** Red rings and overhead marks warn heroes who are being targeted. Select a foe to trace its plan to the hero it intends to strike or the ally it intends to mend. Its card and the foe list also show the plan. A foe keeps to that plan unless its mark falls, leaves the board, or a technique changes the plan. A foe that cannot reach its mark strikes whoever it can reach instead. Planning uses no dice. Keepers keep their own announced signature attacks.
+
+### Working together
+
+Tactics edition 5 introduced teamwork. Older saves and replays keep their original combat rules.
+
+- **Set up a follow-up.** Hit a foe with an attack roll while another hero stands on your board. The next different hero to attack that foe before your next turn gains advantage and +3 damage on a hit. Guard cancels the advantage. A miss still spends the opening. A follow-up cannot create another opening, and a fallen hero loses their setups.
+- **Watch the formation.** While guarding, you give each adjacent ally +2 Armor Class against attack rolls. Only the four neighboring squares count. This bonus ends when you move apart, you fall or your next turn begins. Multiple guards grant only +2 in total. A Keeper's marked area can still catch a covered ally.
+- **Ask the Game Master.** When a follow-up is a good next step, choose **Preview follow-up** to inspect the move or the target first. A preview spends no movement, action or dice. Ask **How can we work together?** for tactical advice.
+- **Plan for a second hit.** Guardians and helpers start with at least 17 HP. Above Story, ordinary guardians gain one point on that minimum for each chapter after the first, up to three points. Heroic adds another two. Tougher foes can exceed those numbers. Critical rolls, runes and equipment can still lead to a one-hit victory.
+
+### Battlefield tactics and party choices
+
+New adventures use tactics edition 6. Open **Sites → Field** to inspect a terrain feature and preview a route. The button reads **Gear** when a relic is ready. Both board views share the same terrain.
+
+- **Ridge.** The double chevron marks high ground. A roll against a target two or more squares away on lower ground gets +2 to hit. This applies to enemies too. A natural 1 still misses.
+- **Thorns.** A voluntary move onto thorns costs two movement points and does no damage. A creature pushed through thorns takes 3 damage once per push. Knights can shove, mages can repel groups and brutes can push heroes. The route preview shows both distance and movement cost.
+- **Cracked obstacle.** When a breakable obstacle is present, move beside it and choose **Break through** under **Field**. This spends your action and opens a route and line of sight. Pushing a creature into the obstacle breaks it too. The creature stops just before the obstacle.
+- **Class combinations.** Roots from druids, rangers or a Briar arch let a rogue use the stronger Sneak attack without an adjacent ally. On a hit, a mage’s burst jumps to the two weakest enemies next to its target, dealing 2 damage each, or 3 to a rooted neighbor. The attack odds panel shows which enemies the burst can reach.
+- **Party choice.** Count from the party’s first arrival in each chapter, even if the table is already on a later round. During rounds 2 and 3 of that fight, the active human can spend two movement points to decide for the entire party. Close the prompt to leave the choice open. Doing nothing is free. The choice expires when the fight or round 3 ends.
+
+In odd-numbered chapters, escort a scout for a potion or track a foe to expose it and root it if it is an ordinary guardian. In even-numbered chapters, shelter wounded heroes nearby or inspire up to two heroes anywhere on the board. The Game Master remembers your answer when you claim the shard.
 
 **Kinds of foe.** Every ordinary guardian has a kind, chosen by the adventure's seed:
 
@@ -89,7 +118,7 @@ These rules belong to the tactics edition too, at every difficulty.
 | Skirmisher | Quick. Marks the most wounded hero, and after attacking darts up to two squares away. |
 | Archer | The planned ranged creatures. Marks the hero easiest to hit. |
 | Mender | Heals a badly wounded ally for 1d6 + 2 instead of attacking, up to three times a fight. One appears in fights of three or more. |
-| Caller | From the second chapter, calls a helper twice a fight, never twice in a row, with at most two helpers standing. A helper is frail and its blows do half damage. |
+| Caller | From the second chapter, calls one helper per fight. Its helper has lower armour and deals half normal damage. Only one helper can stand on a board at once, including Rift-spawn. |
 
 **Techniques.** Once per chapter each hero has a technique. It is free: it does not use the turn's action, so it combines with an attack or power. Use the **Technique** button (key 6 or T); targeted techniques then highlight their targets.
 
@@ -106,15 +135,65 @@ These rules belong to the tactics edition too, at every difficulty.
 
 Companions use their techniques when they clearly help: a guardian taunts foes marking others, a cleric shelters a wounded, marked ally, and so on.
 
+### Try an idea
+
+During a fight on the main chapter board, open **Ask → Try an idea** on your turn. Describe a plan or choose an available approach. **Respond** opens a timely opportunity directly, such as a wounded guardian asking for safe passage. Ignore the prompt to keep playing normally.
+
+The preview is free. Confirming spends your action and the party’s one attempt at that approach for this chapter, even on a miss. You keep your remaining movement. Roll a d20 and add 5 for a specialist or 2 for anyone else, plus any bonuses from earlier choices. Meet or beat the difficulty to succeed. Enemies must be visible and within five tiles.
+
+| Approach | Check | Specialists | Success |
+| --- | --- | --- | --- |
+| Create a diversion | Deception 13 | Rogue, Bard | Strip Guard, reduce AC by 3 until the foe’s turn and set up an ally’s follow-up. Choose a foe who isn’t already exposed. |
+| Offer terms | Persuasion 14 | Bard, Knight | An ordinary guardian at half health or less leaves alive. Minions and Keepers never yield. |
+| Find supplies | Investigation 12 | Ranger, Rogue | Gain one potion if carrying fewer than three. |
+| Protect a hero | Medicine 12 | Cleric, Guardian | You or an adjacent standing ally at half health or less regain up to 4 HP and Guard until that hero’s turn. |
+| Disrupt the Keeper | Arcana 15 | Mage, Druid | Cancel the announced move. The Keeper still takes an ordinary turn. |
+
+Escorting the scout grants +2 to search in the next chapter. Following the tracks grants +2 to diversions instead. Shelter grants +2 to protect, and the rallying song grants +2 to negotiate. Showing mercy grants a further +2 to negotiation in all later chapters, once regardless of how many guardians yield. Ask what the Game Master remembers to revisit recent choices.
+
+The built-in interpreter recognizes phrases such as “throw a pebble to distract the guard.” An AI-enabled room can suggest a matching legal check for an unfamiliar idea. The game validates the target and rolls the die only on confirmation. Replays record the chosen check and target. Older adventures keep their original rules.
+
 ## Chapter goals
 
 In the tactics edition every middle chapter (not the first, and not the last, which belongs to its Keeper) has a goal, chosen by seed and marked on the ground. The objective bar shows how it stands.
 
-- **Seal the rifts.** Two violet rifts each spill a frail Rift-spawn into the fight at the start of every round (while fewer than eight foes stand). A hero beside a rift seals it with **Seal rift**, which uses the action. Sealing both adds a lantern light.
+- **Seal the rifts.** At the start of each round, an open rift can bring in a Rift-spawn if no helper remains and fewer than eight foes stand. A hero beside a rift seals it with **Seal rift**, which uses the action. Sealing both adds a lantern light.
 - **Hold the lantern stone.** Each round that starts with a hero standing on the golden stone counts. After three, the stone blazes and every guardian takes 6 damage.
 - **Free the captive.** A hero beside the captive frees them with **Free captive** (uses the action) before the end of round 5: every hero gets a potion (up to three) and the lantern gains a light. Otherwise the captive is dragged away.
 
 Once every guardian is defeated the goal ends, done or not, and the chapter carries on as usual: open the chest, then the gateway. Companions go for the goal: the nearest companion seals, frees or holds.
+
+## Waystones
+
+In new adventures, look for the gold diamond on the chapter map. Open **Sites** and select **Runes** to preview the walk. Stand on the stone or one square beside it and choose a rune on your turn. Each player gets one choice per chapter, even if the party splits up or backtracks. Choosing costs no action.
+
+| Rune | Effect | Rank I | Rank II | Rank III |
+| --- | --- | --- | --- | --- |
+| Ember | Extra damage on your next successful attack roll in this chapter | +3 | +4 | +5 |
+| Bloom | Restore missing HP immediately | 5 | 7 | 9 |
+| Gale | Extra tiles of movement for this turn | +2 | +3 | +4 |
+
+Choosing the same rune in another chapter raises its rank, up to III. Check your hero sheet to see your ranks. Long adventures also give you a different side objective in each of the three middle chapters.
+
+## Landmarks
+
+Open **Sites → Landmark** to see who is in range and preview the route. Stand on or beside the landmark to activate it for free on your turn. The party shares one use per chapter. The effect reaches out from the landmark, so timing matters. You can save it for a later round.
+
+| Landmark | Effect |
+| --- | --- |
+| Moonwell | Restores up to 4 HP to each injured, standing hero within three tiles. |
+| Dawn prism | Gives each hero within three tiles advantage on their next attack. Inspiration does not stack. |
+| Briar arch | Roots ordinary foes within four tiles for their next turn, including a skirmisher’s retreat. They can still attack from their square. Keepers are immune. |
+
+## Relics
+
+The first time a foe falls on the main chapter map, **Sites** becomes **Gear**. Each player can choose one relic for free on their turn, even after spending their action. Everyone gets their own choice. A worn relic stays equipped between chapters. After another chapter’s first defeat you can trade it for a different relic or keep it. Backtracking never refreshes a spent choice. Inspect your portrait to check what you wear.
+
+| Relic | Effect |
+| --- | --- |
+| Foxfire brooch | Adds 2 damage to a successful attack roll against a foe at full health, before Guard reduces damage. |
+| Moss mantle | Restores up to 3 HP when you choose Guard during a fight. |
+| Windstep boots | Grants two more tiles of movement this turn after a successful attack roll. |
 
 ## Gifts
 

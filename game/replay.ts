@@ -15,18 +15,25 @@ export function appendReplay(replay:ReplayArchive,command:ReplayCommand):ReplayA
 export function* iterateReplay(archive:ReplayArchive):Generator<GameState> {
  if(archive.schemaVersion!==1)throw new Error('This replay uses an unsupported version.');
  let last:GameState|undefined;const maps=new Map<string,GameState['tiles']>();
+ // A chapter can lose its single breakable wall mid-fight. Cache both versions
+ // independently so later frames never repair it or rewrite earlier frames.
+ const sharedTiles=(id:string,tiles:GameState['tiles'])=>{
+  const key=tiles.some(t=>t.terrain==='cracked')?id+'/intact':id;
+  const cached=maps.get(key);
+  if(cached)return cached;
+  maps.set(key,tiles);
+  return tiles;
+ };
  const normalize=(game:GameState)=>{
   if(last&&last.story?.narrations.length===game.story?.narrations.length&&last.eventSequence===game.eventSequence&&last.activeActorId===game.activeActorId&&last.round===game.round&&last.status===game.status&&boardKey(last)===boardKey(game)&&last.actors.every((a,i)=>a.bot===game.actors[i]?.bot))return null;
-  // Share each immutable board, including the chapter parked while the party is inside.
-  const key=boardKey(game),tiles=maps.get(key)??game.tiles;maps.set(key,tiles);
+  const tiles=sharedTiles(boardKey(game),game.tiles);
   const structure=game.structure;
   const chapter=structure?.chapter;
   const travel=game.travel&&{...game.travel,boards:Object.fromEntries(Object.entries(game.travel.boards).map(([key,board])=>{
-   const tiles=maps.get(key)??board.tiles;maps.set(key,tiles);
-   return [key,{...board,tiles}];
+   return [key,{...board,tiles:sharedTiles(key,board.tiles)}];
   }))};
   last=travel ? {...game,tiles,travel} : chapter
-   ? {...game,tiles,structure:{...structure!,chapter:{...chapter,tiles:maps.get(`${game.scene}:-1`)??chapter.tiles}}}
+   ? {...game,tiles,structure:{...structure!,chapter:{...chapter,tiles:sharedTiles(`${game.scene}:-1`,chapter.tiles)}}}
    : {...game,tiles};
   return last;
  };

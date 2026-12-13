@@ -60,9 +60,9 @@ export default function GuideBook({onClose,onCustomize,moveKeys,panKeys}:Props){
    <p className="gb-lede">Look around before you move. Nothing here costs your turn.</p>
    <ul className="gb-list">
     <li>{BOARD_ICONS.look}<span><strong>Look around:</strong> drag the board{panKeys?<span className="desk-only"> or use <kbd>{panKeys}</kbd></span>:null}, and scroll or pinch to come closer.</span></li>
-    <li>{BOARD_ICONS.way}<span><strong>See the way:</strong> point at a lit tile to see the route and what it costs.</span></li>
+    <li>{BOARD_ICONS.way}<span>Preview a walk on a lit tile. <strong>Sites</strong> finds runes and landmarks. After a foe falls, open <strong>Gear</strong> to choose a relic.</span></li>
     <li>{BOARD_ICONS.map}<span><strong>Scene or map:</strong> <em>Map</em> beside the zoom turns the board to the tactical map from above. Same board, same keys.</span></li>
-    <li>{BOARD_ICONS.foe}<span><strong>Know your foe:</strong> select one to see its card: its armour, how far it is, and what you need to hit. Select your portrait for your hero sheet.</span></li>
+    <li>{BOARD_ICONS.foe}<span>Select a foe to see its plan and attack odds. In new adventures, <strong>follow up</strong> on an ally’s hit for advantage and +3 damage, or <strong>Guard</strong> beside them for +2 to their armour.</span></li>
     <li>{BOARD_ICONS.journal}<span><strong>The journal</strong> keeps the tale so far, your questions to the Game Master and the story’s pace.</span></li>
     <li>{BOARD_ICONS.leave}<span><strong>Leave the table</strong> with the arrow at the top right (on a phone: Table settings, then <em>Save &amp; return</em>). Your game is kept.</span></li>
    </ul>

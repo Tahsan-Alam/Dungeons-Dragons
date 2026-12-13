@@ -27,6 +27,19 @@ function chapterWith(kind: GoalKind): GameState {
   throw new Error(`no seed gave ${kind}`);
 }
 
+test('a long quest uses every middle chapter objective once', () => {
+  for (const seed of ['trail','lantern','crossroads']) {
+    let game=createGame([hero],{...base,seed,duration:'long'});
+    const kinds=[];
+    for(let i=0;i<3;i++) {
+      game=nextChapter(game);
+      kinds.push(game.goal?.kind);
+    }
+    assert.deepEqual(kinds.sort(),[...GOAL_KINDS].sort());
+    assert.equal(nextChapter(game).goal,undefined);
+  }
+});
+
 test('the first and final chapters have no goal; middle chapters do, chosen by seed', () => {
   const first = createGame([hero], base);
   assert.equal(first.goal, undefined);

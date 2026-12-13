@@ -1,5 +1,9 @@
 # Rehearsing Painted Realms
 
+## Recorded showcase
+
+[Watch the five-round Brinefall adventure](showcase/Painted-Realms-Showcase.mp4) or use the [silent cut](showcase/Painted-Realms-Silent.mp4) with the [music and effects track](showcase/Painted-Realms-Music-and-Effects.m4a). Both cuts run 4 minutes 51 seconds. The [voice-over guide](showcase/Painted-Realms-Voiceover.md) includes timing, recording details and credits.
+
 Use a fictional prompt and a fresh adventure. The steps below describe this branch. Check the build you will show before going on stage.
 
 ## Pick a route

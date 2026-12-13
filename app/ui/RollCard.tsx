@@ -21,11 +21,13 @@ export function Die({value,size=48,tone='ally',big=false,rolling=false}:{value?:
 /** Show the actual check. Streamlined Story skips the AC check. */
 export function rollSum(event:GameEvent,sure=false):ReactNode {
  const a=event.attack,roll=event.roll??0;
+ if(event.check)return <>{roll} <span className="roll-dim">+ {event.check.bonus}</span> = {roll+event.check.bonus} <span className="roll-dim">vs DC {event.check.dc}</span></>;
  if(sure)return <>{roll} <span className="roll-dim">on the die · 2+ to hit</span></>;
  if(a?.bonus!==undefined&&a.ac!==undefined)return <>{roll} <span className="roll-dim">+ {a.bonus}</span> = {roll+a.bonus} <span className="roll-dim">against AC {a.ac}</span></>;
  return <>{roll} <span className="roll-dim">on the die</span></>;
 }
 export function rollOutcome(event:GameEvent):{text:string;tone:'hit'|'miss'|'crit'|'plain'} {
+ if(event.check)return {text:(event.check.success?'Pass · ':'Miss · ')+event.check.effect,tone:event.check.success?'hit':'miss'};
  const a=event.attack;
  if(!a)return {text:event.text,tone:'plain'};
  if(a.critical)return {text:`Critical hit · ${a.damage} damage`,tone:'crit'};
@@ -63,14 +65,14 @@ export function SharedRollCard({roll,remaining,paused,big,onPausedChange,onDone,
  useEffect(()=>{const changed=()=>setVisible(!document.hidden);document.addEventListener('visibilitychange',changed);return()=>document.removeEventListener('visibilitychange',changed)},[]);
  useEffect(()=>{if(reducedMotion||!visible)return;const t=setTimeout(()=>setTumbled(true),tumble);return()=>clearTimeout(t)},[reducedMotion,visible,tumble]);
  useEffect(()=>{if(!tumbled||paused||held||!visible)return;const t=setTimeout(()=>done.current(),linger);return()=>clearTimeout(t)},[tumbled,paused,held,visible,linger]);
- const crit=tumbled&&roll.event.roll===20,outcome=tumbled?rollOutcome(roll.event):undefined;
+ const crit=tumbled&&!!roll.event.attack?.critical,outcome=tumbled?rollOutcome(roll.event):undefined;
  const label=`${roll.actorName} · ${roll.description}${roll.targetName?` → ${roll.targetName}`:''}`;
  return <div className={`roll-card ${roll.foe?'foe':'ally'}${big&&tumbled?' big':''}${crit?' crit':''}`} role="status" aria-live="polite" aria-atomic="true" onPointerMove={e=>{if(e.pointerType==='mouse')setHeld(true)}} onPointerLeave={()=>setHeld(false)}>
   <Die value={roll.event.roll} rolling={!tumbled} tone={crit?'crit':roll.foe?'foe':'ally'} big={crit} size={crit?68:48}/>
   <div className="roll-lines"><span className="roll-label">{label}</span>
    {crit?<strong className="roll-moment">Natural 20 · Critical hit</strong>:null}
-   <span className="roll-sum">{tumbled?(roll.event.attack?rollSum(roll.event,roll.sure):<>Rolled {roll.event.roll}</>):`${roll.actorName} is rolling…`}</span>
-   {outcome?<span className={`roll-outcome ${outcome.tone}`}>{roll.event.attack?outcome.text:roll.event.text}</span>:null}
+   <span className="roll-sum">{tumbled?(roll.event.attack||roll.event.check?rollSum(roll.event,roll.sure):<>Rolled {roll.event.roll}</>):`${roll.actorName} is rolling…`}</span>
+   {outcome?<span className={`roll-outcome ${outcome.tone}`}>{outcome.text}</span>:null}
    <span className="roll-queue" onFocus={e=>{if(e.target.matches(':focus-visible'))setHeld(true)}} onBlur={()=>setHeld(false)}>
     {remaining>1?<span>{remaining-1} more</span>:null}
     <button type="button" aria-label={paused?'Resume auto-advance':'Pause auto-advance'} onClick={()=>{setHeld(false);onPausedChange(!paused)}}>{paused?'Resume':'Pause'}</button>

@@ -1,0 +1,25 @@
+.ws-dialog .discovery-pages{display:flex;margin:14px clamp(12px,4vw,24px) 0;border:1px solid var(--line-strong)}
+.ws-dialog .discovery-pages button{flex:1;padding:8px 2px;min-height:40px;font:600 13px Inter,system-ui,sans-serif;background:#111a24;color:var(--muted);border:0;cursor:pointer}
+.ws-dialog .discovery-pages button[aria-pressed=true]{background:#263c51;color:#f9e6bc;box-shadow:inset 0 -2px #e5bc71}
+.ws-option[data-relic=brooch]{--rune:#ffc68d}
+.ws-option[data-relic=mantle]{--rune:#b7dfa4}
+.ws-option[data-relic=boots]{--rune:#9cdbff}
+.worn-relic{display:flex;align-items:center;gap:10px;border-block:1px solid #675331;padding:10px 0;font-size:14px;line-height:1.4}
+.worn-relic svg,.worn-relic strong{color:#f2ce86;flex:none}
+.site-emblem{display:grid;justify-items:center;gap:8px;padding:16px 8px;color:#f2cf8b;font:600 20px Cinzel,serif;background:radial-gradient(ellipse at center,#303e4b,#151d28);border-block:1px solid #45566a}
+.site-emblem[data-site=well]{color:#99deff}
+.site-emblem[data-site=briars]{color:#b2e8ab}
+.site-targets{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-block:6px;font-size:13px}
+.site-targets span{padding:4px 7px;background:#1c3042;border-radius:3px;color:#bbdef7}
+.ph .foe-temper{font:600 11px Inter,system-ui,sans-serif;color:#f3c884;background:none;border:0;padding:3px 0;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
+.ph .foe-temper[data-reacted=true]{color:var(--ph-dim)}
+.party-decision blockquote{margin:0;font:600 21px/1.25 'EB Garamond',Georgia,serif;color:var(--ink)}
+.ph-gm .ph-decide{color:#ffdf92}
+@media(max-height:480px) and (min-width:600px){
+ .ws-dialog.party-decision .ws-body{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 16px;gap:6px}
+ .party-decision .ws-body>:is(.realm-eyebrow,blockquote,p){grid-column:1/-1}
+ .party-decision blockquote{font-size:17px}
+ .party-decision .ws-body .ws-option{padding:7px;gap:6px;font-size:12px;align-items:flex-start}
+ .party-decision .ws-option b{font-size:14px}
+ .party-decision .button{grid-column:1/-1;justify-self:end}
+}

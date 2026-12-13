@@ -49,6 +49,9 @@ export function nextSummary(previous: ReturnType<typeof startSummary>, game: Gam
       const verb = !hit ? 'missed' : event.outcome === 'defeated' ? 'defeated' : event.outcome === 'down' ? 'downed' : 'hit';
       text = `${actor.name} ${moved ? moved + ' and ' : ''}${verb} ${target.name}${hit ? ` · ${damage} damage${critical ? ' (critical)' : ''}` : ''}`;
       if (target.keeper && event.outcome) text = event.text;
+      const assist=actors.get(strike.attack.assistedBy??''),cover=actors.get(strike.attack.coveredBy??'');
+      if(assist)text+=` · follow-up with ${assist.name}`;
+      if(cover)text+=` · cover from ${cover.name}`;
     }
   }
   next.message = {id: event.id, actorId: actor.id, text, outcome: event.outcome};

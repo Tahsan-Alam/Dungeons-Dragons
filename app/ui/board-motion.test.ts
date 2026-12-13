@@ -34,6 +34,16 @@ test('movement preview forecasts the same legal attacks as a committed move and 
  hero.actionUsed=true;
  assert.equal(movePreview(game,hero,route).targets.length,0);
 });
+test('a selected foe keeps its own forecast and the route explains lantern progress',()=>{
+ const game=fixture(),[hero,foe]=game.actors;
+ game.goal={kind:'hold',at:[{x:2,y:3}],progress:1,need:3,done:false};
+ const arrive=findBoardPath(game,hero,{x:2,y:3})!;
+ const preview=movePreview(game,hero,arrive,foe.id);
+ assert.match(preview.text,/Hold until round end · 2\/3/);
+ assert.match(preview.text,/% to hit/);
+ const next=applyAction(game,'you',{type:'move',x:2,y:3});
+ assert.match(movePreview(next,next.actors[0],[{x:2,y:3},{x:2,y:2}]).text,/Leaving the lantern stone/);
+});
 test('water and occupied enemy tiles block routes, defeated actors do not',()=>{
  const game=fixture();game.tiles[6].kind='water';Object.assign(game.actors[1],{x:0,y:2,hp:0,defeated:false});
  const path=findBoardPath(game,game.actors[0],{x:2,y:1})!;

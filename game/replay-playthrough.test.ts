@@ -91,7 +91,13 @@ for(const rules of ['simple','classic'] as const)for(const biome of ['woodland',
   for(let i=1;i<frames.length;i++){
    assert.ok(frames[i].eventSequence>=frames[i-1].eventSequence,'Replay event numbers cannot go backward');
    assert.ok(frames[i].scene>=frames[i-1].scene,'Scene order cannot go backward');
-   if(frames[i].scene===frames[i-1].scene)assert.equal(frames[i].tiles,frames[i-1].tiles,'Static scene map is shared instead of duplicated per frame');
+   if(frames[i].scene===frames[i-1].scene){
+    const before=frames[i-1].tiles,after=frames[i].tiles;
+    const wall=before.findIndex(t=>t.terrain==='cracked');
+    if(wall>=0&&after[wall].terrain!=='cracked'){
+     assert.deepEqual(after,before.map((t,j)=>j===wall?{x:t.x,y:t.y,kind:'path'}:t),'Only the cracked obstacle changes');
+    }else assert.equal(after,before,'Unchanged map versions are shared instead of duplicated per frame');
+   }
   }
   assert.deepEqual(reconstructReplay(JSON.parse(stored)).at(-1),game,'Reloading the archive produces the same outcome');
  });

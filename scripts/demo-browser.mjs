@@ -125,6 +125,8 @@ async function quickStart(page, origin) {
   const count = page.locator('.qs-party-options .qs-note');
   assert.equal(await count.innerText(),'2 companions');
   await click(page,/Advanced options/i);
+  // The waystone is within Corin's first move on this board.
+  await page.getByLabel('World seed').fill('waystone-6');
   const picker = page.getByRole('combobox',{name:'Companions',exact:true});
   await picker.selectOption('0');
   await page.locator('.qs-alone').waitFor();
@@ -135,6 +137,157 @@ async function quickStart(page, origin) {
   await click(page,/Begin adventure/i);
   await page.locator('.ph-end').waitFor({state:'attached'});
   console.log('Short quest and solo companion choices passed');
+  const proceed=page.getByRole('button',{name:/^Continue$/i});
+  const enter=page.getByRole('button',{name:/^Enter /i});
+  await proceed.or(enter).first().waitFor();
+  if(await proceed.isVisible())await proceed.click();
+  await enter.click();
+  const later=page.getByRole('button',{name:/^Later$/i});
+  if(await later.isVisible())await later.click();
+  const stone=page.locator('.board-ground-overlay [aria-label="Waystone"]');
+  await stone.waitFor();
+  const position=await stone.getAttribute('transform');
+  await click(page,/Show the tactical map/);
+  await page.getByRole('button',{name:'Show the scene'}).waitFor();
+  assert.equal(await stone.getAttribute('transform'),position);
+  await click(page,/Show the scene/);
+  assert.equal(await page.locator('.intent-line').count(),0);
+  await page.locator('.ph-turn.foe').first().click();
+  await page.locator('.intent-line.chosen').first().waitFor({state:'attached'});
+  await page.locator('.foe-temper').click();
+  await page.locator('dialog[open] .od-tip').filter({hasText:/Once at/}).waitFor();
+  await click(page,/Close dialog/);
+  const approach=page.getByRole('button',{name:/Preview route to /});
+  await approach.waitFor();
+  for(const [width,height] of screens){
+    await page.setViewportSize({width,height});
+    const before=await page.locator('.ph-hero-stats').innerText();
+    await approach.click();
+    await page.locator('.board-route-cost').filter({hasText:/still out of reach|% to hit/}).waitFor();
+    assert.equal(await page.locator('.ph-hero-stats').innerText(),before);
+    if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/route-'+width+'.png'});
+  }
+  await click(page,/Clear selection/);
+  for(const [width,height] of screens){
+    await page.setViewportSize({width,height});
+    const overflow=await page.locator('.ph-actions').evaluate(async row=>{
+      await document.fonts.ready;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return row.scrollWidth-row.clientWidth;
+    });
+    assert.ok(overflow<=1,`Starting actions overflow by ${overflow}px at ${width} × ${height}`);
+    if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/hud-'+width+'.png'});
+  }
+  await click(page,/Sites · Explore/);
+  const dialog=page.locator('dialog.ws-dialog[open]');
+  await click(page,/^Field$/);
+  await dialog.getByText('High ground',{exact:true}).waitFor();
+  assert.equal(await dialog.getByText('Thorns',{exact:true}).count(),2);
+  if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/terrain.png'});
+  await click(page,/^Landmark$/);
+  await dialog.locator('.site-emblem').waitFor();
+  await click(page,/^Gear$/);
+  assert.equal(await dialog.locator('[data-relic]:disabled').count(),3);
+  await page.setViewportSize({width:390,height:844});
+  if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/gear.png'});
+  await click(page,/^Runes$/);
+  await dialog.locator('.ws-option').first().waitFor();
+  assert.equal(await dialog.locator('.ws-option').count(),3);
+  await checkLayout(page,'dialog.ws-dialog[open]',['.modal-head','.ws-hint','[data-rune=ember]','[data-rune=bloom]','[data-rune=gale]'],'.modal-head button');
+  await page.setViewportSize({width:390,height:844});
+  if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/stone-mobile.png'});
+  await click(page,/Preview route/);
+  const preview=page.locator('.board-route-cost');
+  await preview.waitFor();
+  assert.match(await preview.innerText(),/free rune/);
+  await page.keyboard.press('Enter');
+  await page.locator('.ws-trigger[data-ready=true]').waitFor();
+  await click(page,/Sites · Explore/);
+  await dialog.locator('[data-rune=gale]:enabled').click();
+  await dialog.waitFor({state:'detached'});
+  await page.locator('.ph-hero-face').click();
+  await page.locator('.ws-history [data-rune=gale]').waitFor();
+  await click(page,/Close dialog/);
+  await click(page,/Sites · Explore/);
+  await click(page,/Preview route/);
+  await preview.filter({hasText:/Dawn prism in reach/}).waitFor();
+  await page.keyboard.press('Enter');
+  await page.locator('.ws-trigger[data-ready=true]').waitFor();
+  await click(page,/Sites · Explore/);
+  await dialog.locator('.site-targets').filter({hasText:/Corin/}).waitFor();
+  if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/landmark.png'});
+  await click(page,/Channel light/);
+  await page.locator('.board-ground-overlay [aria-label="Dawn prism · spent"]').waitFor();
+  console.log('Enemy temperament, map switch, rune choice, hero sheet and landmark activation passed');
+  // Stay in formation until the companion lands a hit. Previewing it costs no action.
+  const follow=page.locator('.ph-follow');
+  for(let round=1;round<=3&&!await follow.count();round++){
+    await page.locator('.ph-action').filter({hasText:'Guard'}).click();
+    await page.locator('.ph-end').click();
+    await page.locator(`.ph-turns[aria-label$="round ${round+1}"]`).waitFor({state:'attached'});
+    await page.locator('.ph-end:enabled').waitFor();
+  }
+  await follow.waitFor();
+  await page.locator('.ph-decide').click();
+  const choice=page.locator('dialog.party-decision[open]');
+  await choice.waitFor();
+  assert.equal(await choice.locator('[data-choice]').count(),2);
+  for(const [width,height] of screens){
+    await page.setViewportSize({width,height});
+    const overflow=await choice.evaluate(d=>d.scrollWidth-d.clientWidth);
+    assert.ok(overflow<=1,`Party decision wider than dialog at ${width}`);
+    if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/decision-'+width+'.png'});
+  }
+  await choice.getByRole('button',{name:'Keep playing'}).click();
+  for(const [width,height] of screens){
+    await page.setViewportSize({width,height});
+    assert.ok(await follow.isVisible());
+    assert.ok(await page.locator('.ph-ask').isVisible());
+    if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/team-'+width+'.png'});
+  }
+  await page.setViewportSize({width:390,height:844});
+  const stats=await page.locator('.ph-hero-stats').innerText();
+  await follow.click();
+  await page.locator('.ph-hint').filter({hasText:/Follow-up with/}).waitFor();
+  assert.equal(await page.locator('.ph-hero-stats').innerText(),stats);
+  await page.locator('.ph-odds').click();
+  await page.locator('dialog[open] .od-note').filter({hasText:/Follow-up with/}).waitFor();
+  await click(page,/Close dialog/);
+  await click(page,/Clear selection/);
+  await page.locator('.ph-decide').click();
+  await choice.locator('[data-choice=pursue]').click();
+  await choice.waitFor({state:'detached'});
+  await page.locator('.ph-decide').waitFor({state:'detached'});
+  assert.notEqual(await page.locator('.ph-hero-stats').innerText(),stats);
+  console.log('Companion setup, Game Master preview and follow-up odds passed');
+  await page.locator('.ph-ask').click();
+  const trial=page.locator('.gm-trial');
+  await trial.getByText(/Promise me safe passage/).waitFor();
+  await click(page,/^Back to questions$/);
+  await page.locator('.gm-idea').click();
+  await trial.locator('#gm-intent').fill('I teleport directly to the end');
+  await click(page,/^Preview idea$/);
+  await trial.getByText(/can’t resolve that here/).waitFor();
+  await trial.locator('#gm-intent').fill('I search for supplies');
+  await click(page,/^Preview idea$/);
+  await trial.getByText(/Investigation · \d+%/).waitFor();
+  await checkLayout(page,'.gm-ask[open]',['.gm-title','.gm-figure','.gm-panel'],'footer .gm-primary');
+  for(const [width,height] of screens){
+    await page.setViewportSize({width,height});
+    const roll=trial.getByRole('button',{name:'Roll Investigation'});
+    await roll.scrollIntoViewIfNeeded();
+    await roll.click({trial:true});
+    if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/idea-'+width+'.png'});
+  }
+  await click(page,/^Roll Investigation$/);
+  await trial.waitFor({state:'detached'});
+  await page.locator('.ph-action:disabled').filter({hasText:'Guard'}).waitFor();
+  await page.locator('.ph-ask').click();
+  assert.equal(await page.locator('.gm-idea').count(),0);
+  await click(page,/What do you remember about our choices/);
+  await page.locator('.gm-asked + .gm-line').filter({hasText:/Investigation/}).waitFor();
+  await click(page,/Return to the encounter/i);
+  console.log('Idea preview, skill roll and party memory passed');
 }
 
 async function solo(page, origin) {
@@ -228,7 +381,7 @@ let browser;
 try {
   const origin = (await worker.ready).origin;
   await prepareDatabase(worker);
-  browser = await browserType.launch(engine==='chromium'?{channel:'chromium'}:{});
+  browser = await browserType.launch(engine==='chromium'?{channel:'chromium',executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{});
   const errors = [];
   async function player() {
     const page = await browser.newPage({reducedMotion:'reduce', viewport:{width:1366,height:820}});

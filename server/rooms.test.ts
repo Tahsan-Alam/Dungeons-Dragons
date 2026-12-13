@@ -127,6 +127,12 @@ test('player cannot submit another actor, replace game state, or perform an out-
   const started=await command(s,host.session,ready.room,{type:'start'});assert.ok('room'in started);
   const current=started.room.game!.actors.find(a=>a.id===started.room.game!.activeActorId)!;
   const wrong=current.playerId===host.session.playerId?guest.session:host.session;
+  const owner=current.playerId===host.session.playerId?host.session:guest.session;
+  for(const action of [
+    {type:'equip',relic:'boots'}, {type:'equip',relic:'invented'},
+    {type:'activate',site:'prism'}, {type:'activate',site:null},
+    {type:'attune',rune:'gale'}, {type:'attune',rune:42},
+  ])await assert.rejects(()=>command(s,owner,started.room,{type:'action',action}),RoomError);
   await assert.rejects(()=>command(s,wrong,started.room,{type:'action',action:{type:'end'},playerId:current.playerId}),RoomError);
   await assert.rejects(()=>command(s,host.session,started.room,{type:'replace',game:{status:'victory'}}),RoomError);
   assert.equal((await roomOf(s,host.session)).version,started.room.version);

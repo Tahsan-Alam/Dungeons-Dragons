@@ -1,6 +1,7 @@
 'use client';
 import type {GameState} from '../../game/types';
 import {storyGoal} from '../../game/campaign';
+import {chapterConsequence} from '../../game/deeds';
 import {settingLine} from '../../game/lore';
 import {gameMasterLabel} from './GameMasterArt';
 import GameMasterScene from './GameMasterScene';
@@ -18,6 +19,7 @@ export default function ChapterOpening({game,caption,talking=false,reading,onClo
   <span className="gm-speaker">{narrator}{setting?<span> · {setting}</span>:null}</span>
   <p className="gm-line">“{caption}”</p>
   {reading}
+  {chapterConsequence(game)?<p className="gm-note">{chapterConsequence(game)}</p>:null}
   <p className="gm-objective"><Icon name="flag" size={16}/><span><strong>Objective</strong> · {game.objective}</span></p>
  </GameMasterScene>;
 }

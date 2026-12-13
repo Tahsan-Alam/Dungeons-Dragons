@@ -83,6 +83,14 @@
 .gm-scene .gm-choice.picked{background:rgba(156,201,234,.12);border-color:#9CC9EA;box-shadow:inset 3px 0 0 #9CC9EA}
 .gm-scene .gm-choice:disabled{opacity:.6;cursor:default}
 .gm-custom{display:flex;flex-direction:column;gap:8px}
+.gm-scene .gm-idea,.gm-trial-picks button[aria-pressed=true]{color:#f5d39b;border-color:#c49860;background:#342c20}
+.gm-trial p{margin:0;line-height:1.4}
+.gm-trial b{color:#e9c690;margin-right:5px}
+.gm-trial input{width:100%;min-width:0}
+.gm-trial select{max-width:100%;padding:6px;background:#141a22;color:#f1e5cf;font-size:16px}
+.gm-trial-picks,.gm-trial-odds{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.gm-trial-odds{justify-content:space-between;padding-block:8px;border-block:1px solid #394554;font:500 14px system-ui;color:#d0dae3}
+.gm-trial-odds strong{color:#aee1cc;font-size:16px}
 .gm-custom label{font:600 13px Inter,system-ui,sans-serif}
 .gm-custom input{min-height:44px;box-sizing:border-box;padding:8px 12px;border:1px solid #9CC9EA;border-radius:2px;background:#0f141b;color:#F1E5CF;font:500 14.5px Inter,system-ui,sans-serif}
 .gm-custom input{font-size:16px}

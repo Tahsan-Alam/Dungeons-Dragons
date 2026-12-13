@@ -2,6 +2,7 @@
 import {useLayoutEffect,useRef,type ReactNode} from 'react';
 import type {GameState} from '../../game/types';
 import {storyGoal} from '../../game/campaign';
+import {epilogue} from '../../game/deeds';
 import {SETTING} from '../../game/presets';
 import {useWorldScene} from './world-art-view';
 import {builtInTale} from '../../game/lore';
@@ -27,6 +28,7 @@ export default function AdventureEnd({game,caption,reading,onReplay,onAdventures
  const{reducedMotion}=useTheme();
  const recap=adventureRecap(game),won=game.status==='victory',story=game.options.creation?.story;
  const highlight=recap.highlight;
+ const coda=epilogue(game);
  const scene=useWorldScene(story,game.options.biome,'preview').src;
  const narrator=game.options.creation?.narrator, narratorLabel=gameMasterLabel(narrator);
  const view=won?routeView(game):null,figure=gameMasterArt(narrator);
@@ -44,6 +46,7 @@ export default function AdventureEnd({game,caption,reading,onReplay,onAdventures
     <h1 id="end-title" tabIndex={-1}>{headline}</h1>
     <div className="ae-line"><GameMasterPortrait profile={narrator} size={48}/><div>{narratorLabel?<span className="realm-eyebrow">{narratorLabel}</span>:null}<p>“{caption}”</p></div></div>
     {reading}
+    {coda?<p className="ae-memory">{coda}</p>:null}
     <dl className="ae-stats">
      <div><dt>Shards</dt><dd>{game.relics} / {storyGoal(game)}</dd></div><div><dt>Chapters</dt><dd>{recap.chapters}</dd></div><div><dt>Final round</dt><dd>{recap.rounds}</dd></div>
      <div><dt>Damage dealt</dt><dd>{recap.damageDealt}</dd></div><div><dt>Damage taken</dt><dd>{recap.damageTaken}</dd></div><div><dt>Critical hits</dt><dd>{recap.criticals}</dd></div>
