@@ -10,13 +10,13 @@ import './realm-kit.css';
 
 /** Full-window screens have no app header; they reach the guide and settings through this. */
 export const RealmToolsContext=createContext<{onHelp:()=>void;onSettings:()=>void}|null>(null);
-/** The Adventurer's guide and Table settings as two quiet icons, framed like the step tracker beside them. */
+/** The Adventurer's guide and Game settings as two quiet icons, framed like the step tracker beside them. */
 export function RealmTools(){
  const tools=useContext(RealmToolsContext);
  if(!tools)return null;
  return <div className="realm-tools" role="group" aria-label="Guide and settings">
   <button type="button" className="realm-tool" aria-label="Adventurer’s guide" data-tooltip="Adventurer’s guide" onClick={tools.onHelp}><Icon name="book" size={18}/></button>
-  <button type="button" className="realm-tool" aria-label="Table settings" data-tooltip="Table settings" onClick={tools.onSettings}><Icon name="gear" size={18}/></button>
+  <button type="button" className="realm-tool" aria-label="Game settings" data-tooltip="Game settings" onClick={tools.onSettings}><Icon name="gear" size={18}/></button>
  </div>;
 }
 

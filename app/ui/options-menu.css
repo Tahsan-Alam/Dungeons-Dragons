@@ -1,4 +1,4 @@
-/* Table settings as a game's options menu: a framed panel with brass corner ticks over the dimmed table, the pages listed
+/* Game settings as a game's options menu: a framed panel with brass corner ticks over the dimmed table, the pages listed
    like Camp's menu with a pale-blue diamond on the open one, every option a ‹ value › chooser, volumes as notches, and
    the keys along the foot. Looks the same in light and dark mode. */
 html[data-color-mode][data-theme] dialog.modal.options-menu{width:min(1060px,calc(100vw - 48px));max-height:calc(100dvh - 48px);overflow:visible;

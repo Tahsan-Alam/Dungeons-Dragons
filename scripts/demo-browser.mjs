@@ -114,11 +114,42 @@ async function recoverAI(page, origin) {
   console.log('AI connection recovery kept the draft without posting it');
 }
 
+async function titleAudio(page,origin){
+  const music=[];
+  page.on('request',req=>{if(req.url().includes('/audio/music/'))music.push(req.url())});
+  await page.goto(origin);
+  await page.getByRole('button',{name:'Unmute game sounds'}).waitFor();
+  await page.evaluate(()=>localStorage.setItem('painted-realms.audio.v1',JSON.stringify({musicOn:true,effectsOn:true,interfaceOn:false,musicVolume:.35})));
+  // The standard player fixture disables sound on every navigation. Send a preference change as another tab would.
+  await page.evaluate(()=>window.dispatchEvent(new StorageEvent('storage',{key:'painted-realms.audio.v1',newValue:localStorage.getItem('painted-realms.audio.v1')})));
+  await click(page,/^Mute game sounds$/);
+  await page.getByRole('button',{name:'Unmute game sounds'}).waitFor();
+  assert.deepEqual(music,[]);
+  const track=page.waitForRequest(req=>req.url().endsWith('/audio/music/title.mp3'));
+  await click(page,/^Unmute game sounds$/);
+  await track;
+  const prefs=await page.evaluate(()=>JSON.parse(localStorage.getItem('painted-realms.audio.v1')));
+  assert.ok(prefs.musicOn&&prefs.effectsOn&&!prefs.interfaceOn);
+  assert.equal(prefs.musicVolume,.35);
+  await click(page,/^Sound settings$/);
+  await page.getByRole('tab',{name:'Sound',selected:true}).waitFor();
+  await page.close();
+  console.log('First press mute, mix restoration and direct sound settings passed');
+}
+
 async function quickStart(page, origin) {
   await page.setViewportSize({width:320,height:568});
   await page.goto(origin);
   await click(page,/New quest/i);
   await click(page,/Quick start/i);
+  const roll=()=>page.locator('.qs-summary-row strong').allTextContents();
+  await page.getByText('Quick start · No live AI',{exact:true}).waitFor();
+  const first=await roll();
+  await click(page,/Roll again/i);
+  const second=await roll();
+  assert.equal(second.length,2);
+  assert.ok(second.every((label,i)=>label!==first[i]));
+  await click(page,/Use starter quest/i);
   const short = page.getByRole('radio',{name:'Short',exact:true});
   await short.waitFor();
   assert.equal(await short.getAttribute('aria-checked'),'true');
@@ -393,6 +424,7 @@ try {
     });
     return page;
   }
+  await titleAudio(await player(),origin);
   await recoverAI(await player(), origin);
   await quickStart(await player(), origin);
   await solo(await player(), origin);

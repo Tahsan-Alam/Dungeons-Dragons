@@ -23,7 +23,7 @@ export type Temper = 'bold' | 'wary' | 'loyal';
 export type Relic = 'brooch' | 'mantle' | 'boots';
 export type Landmark = 'well' | 'prism' | 'briars';
 export type Difficulty = 'story' | 'adventurer' | 'heroic';
-export interface GameOptions { rules: RulesMode; seed: string; narrator: Narrator; biome: Biome; companions: number; storyPrompt?:string; narratorPrompt?:string; characterPrompt?:string; aiEnabled?:boolean; duration?:'short'|'standard'|'long'; creation?:AdventureBlueprint; /** Tactics edition only; absent means Adventurer. */ difficulty?:Difficulty; }
+export interface GameOptions { rules: RulesMode; seed: string; narrator: Narrator; biome: Biome; companions: number; storyPrompt?:string; narratorPrompt?:string; characterPrompt?:string; aiEnabled?:boolean; builtInOnly?:boolean; duration?:'short'|'standard'|'long'; creation?:AdventureBlueprint; /** Tactics edition only; absent means Adventurer. */ difficulty?:Difficulty; }
 export interface PlayerSpec { id: string; name: string; heroClass: HeroClass; color: string; bot: boolean; }
 /** Landmark props of an authored chapter (game/set-pieces.ts). They stand on wall tiles; `span` marks the extra tiles a wide prop covers. */
 export type SetPieceProp = 'span' | 'shop' | 'stall' | 'salt-stall' | 'stall-skew' | 'oil-cart' | 'lamp' | 'gate-left' | 'gate-right' | 'gate-rubble' | 'masonry' | 'carving' | 'arch' | 'rubble' | 'cage-empty' | 'cage-lit' | 'crates' | 'bollard' | 'quay' | 'stairs'

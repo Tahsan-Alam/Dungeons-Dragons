@@ -251,7 +251,7 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
     <div className="ph-sound"><button type="button" className="ph-tool" aria-label="Music and voice" data-tooltip="Music and voice" aria-expanded={soundOpen} onClick={()=>setSoundOpen(!soundOpen)}><Icon name={music||voice?'sound':'mute'} size={17}/></button>
      {soundOpen?<div className="ph-popover" role="group" aria-label="Sound"><label><input type="checkbox" checked={music} onChange={onMusic}/>Music</label><label><input type="checkbox" checked={voice} onChange={onVoice}/>{narratorName}’s voice</label></div>:null}</div>
     <button type="button" className="ph-tool ph-guide" aria-label="Adventurer’s guide" data-tooltip="Adventurer’s guide" onClick={onHelp}><CircleHelp aria-hidden="true" size={18}/></button>
-    <button type="button" className="ph-tool ph-settings" aria-label="Table settings" data-tooltip="Table settings" onClick={onSettings}><Icon name="gear" size={17}/></button>
+    <button type="button" className="ph-tool ph-settings" aria-label="Game settings" data-tooltip="Game settings" onClick={onSettings}><Icon name="gear" size={17}/></button>
     <button type="button" className="ph-tool wide" aria-haspopup="dialog" data-tooltip="Pause · settings, saved adventures, the title (Esc)" onClick={()=>setPaused(true)}><Menu aria-hidden="true" size={17}/>Menu</button>
    </div>
   </header>

@@ -64,7 +64,7 @@ export default function GuideBook({onClose,onCustomize,moveKeys,panKeys}:Props){
     <li>{BOARD_ICONS.map}<span><strong>Scene or map:</strong> <em>Map</em> beside the zoom turns the board to the tactical map from above. Same board, same keys.</span></li>
     <li>{BOARD_ICONS.foe}<span>Select a foe to see its plan and attack odds. In new adventures, <strong>follow up</strong> on an ally’s hit for advantage and +3 damage, or <strong>Guard</strong> beside them for +2 to their armour.</span></li>
     <li>{BOARD_ICONS.journal}<span><strong>The journal</strong> keeps the tale so far, your questions to the Game Master and the story’s pace.</span></li>
-    <li>{BOARD_ICONS.leave}<span><strong>Leave the table</strong> with the arrow at the top right (on a phone: Table settings, then <em>Save &amp; return</em>). Your game is kept.</span></li>
+    <li>{BOARD_ICONS.leave}<span><strong>Leave the table</strong> with the arrow at the top right (on a phone: Game settings, then <em>Save &amp; return</em>). Your game is kept.</span></li>
    </ul>
   </>],
   [<>
@@ -77,7 +77,7 @@ export default function GuideBook({onClose,onCustomize,moveKeys,panKeys}:Props){
    </dl>
   </>,<>
    <h3>Shortcuts</h3>
-   <p className="gb-lede">Every action has a key. Change any of them in Table settings.</p>
+   <p className="gb-lede">Every action has a key. Change any of them in Game settings.</p>
    <ShortcutReference/>
    <button type="button" className="gb-link" onClick={onCustomize}>Change the keys ›</button>
   </>],

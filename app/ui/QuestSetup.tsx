@@ -64,6 +64,15 @@ function restoreDraft(raw: unknown, defaults: Saved): Saved {
   companions:typeof record.companions==='number'&&[0,1,2,3].includes(record.companions)?record.companions:defaults.companions};
 }
 
+/** Roll only from authored content. A reroll always changes both the story and hero. */
+function rollQuest(previous?:Saved){
+ const pick=<T,>(choices:readonly T[])=>choices[Math.floor(Math.random()*choices.length)];
+ return {world:pick(TALES.filter(t=>t.story.title!==previous?.world?.title)).story,
+  hero:pick(HEROES.filter(h=>h.id!==previous?.hero)).id,
+  personality:pick(Object.keys(GAME_MASTER_PERSONALITIES).filter(isGameMasterPersonality)),
+  seed:'quest-'+crypto.randomUUID().slice(0,8)};
+}
+
 export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISettings}:Props){
  const key='painted-realms-setup-v2-'+mode;
  const [s,setS]=useState<Saved>(fresh),[ready,setReady]=useState(false);
@@ -72,8 +81,8 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
  const [showIdeas,setShowIdeas]=useState(false),[ideas,setIdeas]=useState<HeroProfile[]|null>(null);
  const [savedAI]=useAIPreference();
  const [useBuiltIn,setUseBuiltIn]=useState(false);
- const access=useAIAvailability(savedAI&&s.step===3);
- const aiEnabled=savedAI&&!useBuiltIn;
+ const access=useAIAvailability(!quick&&savedAI&&s.step===3);
+ const aiEnabled=!quick&&savedAI&&!useBuiltIn;
  const aiBlocked=aiEnabled&&(!access?.configured?.adventures||!access.unlocked);
  const storyteller=useRef<HTMLDivElement>(null);
  // Keep one creator spending scope across world edits and repeated visits to the hero picker.
@@ -83,7 +92,7 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
 
  useEffect(()=>{
   let next=fresh();
-  if(quick)next={...next,step:3,length:'short',world:TALES[0].story};
+  if(quick)next={...next,step:3,length:'short',...rollQuest()};
   else try{next=restoreDraft(JSON.parse(localStorage.getItem(key)??localStorage.getItem('painted-realms-setup-v1-'+mode)??'null'),next);}catch{/* Setup works without storage. */}
   // eslint-disable-next-line react-hooks/set-state-in-effect
   setS(next);setReady(true);
@@ -117,7 +126,7 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
   if(busy||!s.world||!heroReady)return;
   if(aiBlocked){storyteller.current?.focus({preventScroll:true});storyteller.current?.scrollIntoView({block:'center'});return;}
   const narrator=gameMasterProfile(s.personality,s.gameMasterName);
-  const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,difficulty:s.difficulty,seed:s.seed.trim()||fresh().seed,duration:length,companions:s.companions,aiEnabled,
+  const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,difficulty:s.difficulty,seed:s.seed.trim()||fresh().seed,duration:length,companions:s.companions,aiEnabled,...(quick?{builtInOnly:true}:{}),
    narrator:narratorTone(narrator),biome:story.biome,narratorPrompt:GAME_MASTER_PERSONALITIES[s.personality].direction,
    creation:{narrator,story:plan.story,hero:hero.profile}};
   playSound('ui-confirm');
@@ -135,9 +144,16 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
   update(bench.kind==='story'?{hero:'story',storyHero:bench.draft}:{hero:'own'});
   setBench(null);
  };
- const back=()=>{if(bench)setBench(null);else if(sheet)setSheet(false);else if(s.step===0)onBack();else go(s.step-1);};
+ const back=()=>{if(bench)setBench(null);else if(sheet)setSheet(false);else if(quick||s.step===0)onBack();else go(s.step-1);};
  const wait=ownHeroProfile?'Pick a painting':draft.name.trim()?'Choose another name':'Name them first';
- const storyOptions=<div className="qs-storyteller" ref={storyteller} tabIndex={-1}>
+ const storyOptions=quick?<div className="qs-storyteller">
+  <div role="status"><strong>Quick start · No live AI</strong>
+   <span className="qs-note">{hero.short} in {story.title}. Built-in story and artwork. Saves on this device.</span></div>
+  <div className="qs-story-actions">
+   <button type="button" className="qs-link" disabled={busy} onClick={()=>update(rollQuest(s))}><Icon name="dice" size={17}/> Roll again</button>
+   <button type="button" className="qs-link" disabled={busy} onClick={()=>update({hero:'corin',world:TALES[0].story,personality:DEFAULT_GAME_MASTER_PERSONALITY,seed:fresh().seed})}>Use starter quest</button>
+  </div>
+ </div>:<div className="qs-storyteller" ref={storyteller} tabIndex={-1}>
   <div role="status">
    <strong>{!aiEnabled?'Built-in storyteller':aiBlocked?'AI connection unconfirmed':'AI adventures on'}</strong>
    <span className="qs-note">{!aiEnabled?mode==='solo'?'Saves on this device. No AI needed to play.':'Shared party room. No AI needed to play.':
@@ -156,7 +172,7 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
 
  return <main className="realm qs" aria-labelledby="qs-title">
   <div className="qs-scroll">
-   <header className="qs-top"><h1 id="qs-title" ref={heading} tabIndex={-1}>{title}</h1><div className="qs-top-end"><RealmTools/><QuestSteps current={s.step}/></div></header>
+   <header className="qs-top"><h1 id="qs-title" ref={heading} tabIndex={-1}>{title}</h1><div className="qs-top-end"><RealmTools/>{quick?null:<QuestSteps current={s.step}/>}</div></header>
    {!ready?null:bench?<OwnHeroBench hero={hero} own={draft} setOwn={next=>editingStory?setBench({kind:'story',draft:next}):update({ownHero:next})}
     replaces={editingStory&&s.storyHero?s.storyHero.name:undefined}/>
     :s.step===0?<GameMasterStep name={s.gameMasterName} onNameChange={gameMasterName=>update({gameMasterName})} personality={s.personality} onChange={personality=>update({personality})}/>

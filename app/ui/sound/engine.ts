@@ -37,7 +37,10 @@ class SoundEngine{
  /** Call once on the client: the first press or key opens the audio graph. */
  listen(){
   if(this.listening||typeof window==='undefined')return;this.listening=true;
-  const unlock=()=>{this.unlock();if(this.unlocked){window.removeEventListener('pointerdown',unlock,true);window.removeEventListener('keydown',unlock,true)}};
+  const unlock=(event:Event)=>{
+   // A first press on Mute must not start the title track before the click takes effect.
+   if(('key' in event&&event.key==='Tab')||(typeof Element!=='undefined'&&event.target instanceof Element&&event.target.closest('[data-quiet-start]')))return;
+   this.unlock();if(this.unlocked){window.removeEventListener('pointerdown',unlock,true);window.removeEventListener('keydown',unlock,true)}};
   window.addEventListener('pointerdown',unlock,true);window.addEventListener('keydown',unlock,true);
   document.addEventListener('visibilitychange',()=>this.applyMaster());
  }
@@ -64,7 +67,7 @@ class SoundEngine{
   if(!this.ctx)return;
   for(const bus of Object.keys(this.buses) as Bus[]){
    const target=this.on[bus]?this.levels[bus]*(bus==='music'&&this.ducked?.45:1):0;
-   this.buses[bus]!.gain.setTargetAtTime(target,this.ctx.currentTime,.12);
+   this.buses[bus]!.gain.setTargetAtTime(target,this.ctx.currentTime,target===0?.012:.12);
   }
  }
  private audible(bus:Bus){return this.on[bus]&&this.levels[bus]>0}
@@ -179,7 +182,7 @@ class SoundEngine{
    if(!buffer||this.requestedMusic!==name||!this.ctx||this.music)return;
    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
    source.buffer=buffer;source.loop=!MUSIC_ONCE.has(name);
-   gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.setTargetAtTime(1,this.ctx.currentTime+fadeIn,FADE/4);
+   gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.setTargetAtTime(name==='title'?.6:1,this.ctx.currentTime+fadeIn,FADE/4);
    source.connect(gain);gain.connect(this.buses.music!);source.start();
    source.onended=()=>{source.disconnect();gain.disconnect();if(this.music?.source===source)this.music=null};
    this.music={name,source,gain};

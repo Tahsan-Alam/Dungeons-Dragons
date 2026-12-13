@@ -39,7 +39,7 @@ export default function Settings({onClose,onAI,audio,game,initialSection='appear
   const index=(next+ACCENT_NAMES.length)%ACCENT_NAMES.length;
   setAccent(ACCENT_NAMES[index]);gems.current[index]?.focus();
  }
- return <Modal title="Table settings" className="game-menu options-menu" escHint={game?'Back to the table':'Back'} onClose={onClose} wide dismissible={!leaving}><div className="settings-shell"><nav className="settings-navigation" role="tablist" aria-label="Settings sections" aria-orientation="vertical">{SECTIONS.map(([key,label],index)=><button key={key} ref={el=>{tabs.current[index]=el}} id={`${id}-${key}-tab`} role="tab" disabled={leaving} aria-selected={section===key} aria-controls={`${id}-${key}-panel`} tabIndex={section===key?0:-1} onClick={()=>{setSection(key);setLeave(false)}} onKeyDown={event=>{let next:number|undefined;if(['ArrowDown','ArrowRight'].includes(event.key))next=(index+1)%SECTIONS.length;if(['ArrowUp','ArrowLeft'].includes(event.key))next=(index+SECTIONS.length-1)%SECTIONS.length;if(event.key==='Home')next=0;if(event.key==='End')next=SECTIONS.length-1;if(next!==undefined){event.preventDefault();select(next)}}}>{label}</button>)}</nav>
+ return <Modal title="Game settings" className="game-menu options-menu" escHint={game?'Back to the table':'Back'} onClose={onClose} wide dismissible={!leaving}><div className="settings-shell"><nav className="settings-navigation" role="tablist" aria-label="Settings sections" aria-orientation="vertical">{SECTIONS.map(([key,label],index)=><button key={key} ref={el=>{tabs.current[index]=el}} id={`${id}-${key}-tab`} role="tab" disabled={leaving} aria-selected={section===key} aria-controls={`${id}-${key}-panel`} tabIndex={section===key?0:-1} onClick={()=>{setSection(key);setLeave(false)}} onKeyDown={event=>{let next:number|undefined;if(['ArrowDown','ArrowRight'].includes(event.key))next=(index+1)%SECTIONS.length;if(['ArrowUp','ArrowLeft'].includes(event.key))next=(index+SECTIONS.length-1)%SECTIONS.length;if(event.key==='Home')next=0;if(event.key==='End')next=SECTIONS.length-1;if(next!==undefined){event.preventDefault();select(next)}}}>{label}</button>)}</nav>
  <section key={section} ref={panel} className="settings-content" id={`${id}-${section}-panel`} role="tabpanel" aria-labelledby={`${id}-${section}-tab`} tabIndex={-1} onKeyDown={moveBetweenControls}>
  {section==='ai'?<AISettings generatedEffects={audio.preferences.generatedSfx} onGeneratedEffects={audio.setGeneratedSfx}/>:null}
  {section==='appearance'?<>
@@ -53,6 +53,7 @@ export default function Settings({onClose,onAI,audio,game,initialSection='appear
  <p className="mk-aside">Only you see these choices; the party keeps its own.</p>
  </>:null}
  {section==='audio'?<>
+ <MenuRow name="Mute game sounds" why="Music, surroundings, effects and menu clicks. Voices are separate."><OnOff label="Mute game sounds" on={audio.muted} onChange={audio.toggleMute}/></MenuRow>
  <h3 className="mk-group">Music</h3>
  <MenuRow name="Music" why="A theme for each region, by day and after dusk, and for the Keepers."><OnOff label="Music" on={audio.music} onChange={()=>audio.toggleMusic()}/></MenuRow>
  <MenuRow name="Music volume"><Notches label="Music volume" disabled={!audio.music} value={audio.preferences.musicVolume} onChange={audio.setMusicVolume}/></MenuRow>

@@ -8,7 +8,7 @@ Painted Realms is a cooperative adventure for one to ten heroes. Recover one lan
 2. Take one action. Attack, use your class power, guard or drink a potion. Select an enemy and choose **Attack** on its card, or choose an attack tool and then pick its target. This commits the attack and rolls the die immediately. The card shows the confirmed roll, hit or miss and damage. **Continue** dismisses the result. Reduced motion skips the tumble. You can move before or after your action within your remaining movement.
 3. End your turn. Other heroes and enemies then take their turns.
 
-The turn banner summarizes movement, attacks and falls. Open **Journal → Log** for individual events. Choose the pace of other characters’ turns in **Table settings → At the table → Other turns**. Watch follows the acting character and holds each roll for reading. Fast, the default, shortens routine results while giving extra time to criticals, falls and death saves. Skip goes straight to the latest confirmed state.
+The turn banner summarizes movement, attacks and falls. Open **Journal → Log** for individual events. Choose the pace of other characters’ turns in **Game settings → At the table → Other turns**. Watch follows the acting character and holds each roll for reading. Fast, the default, shortens routine results while giving extra time to criticals, falls and death saves. Skip goes straight to the latest confirmed state.
 
 Select an enemy and open **To hit** to compare the basic attack and available powers. Movement previews show the route and its cost before you move. When the Game Master offers **Preview route** or **Inspect**, you can check the suggestion on the table before choosing an action.
 

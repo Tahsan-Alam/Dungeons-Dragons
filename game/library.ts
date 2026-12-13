@@ -3,7 +3,10 @@ import {newReplay} from './replay.ts';
 import {playerBoard} from './travel.ts';
 import {boardName} from './structure-board.ts';
 
+export interface SavedHero {name:string;heroClass:HeroClass;color:string;bot:boolean;heroId?:string;portrait?:string}
 export interface SavedAdventure {
+ /** Display only. Derived from the local snapshot without exposing the session. */
+ party?:SavedHero[];
  id:string;title:string;kind:'solo'|'online';status:'playing'|'victory'|'defeat'|'lobby'|'unavailable';
  createdAt:number;updatedAt:number;pinned:boolean;archived:boolean;heroName:string;heroClass:HeroClass;
  sceneName:string;scene:number;round:number;roomCode?:string;yourTurn:boolean;recordedActions:number;
@@ -54,7 +57,11 @@ export function updateSoloRecord(previous:AdventureRecord,game:GameState,replay:
  return {...previous,game,replay,revision:previous.revision+1,meta:{...previous.meta,status:game.status,updatedAt:now,scene:game.scene,sceneName:boardName(game),round:game.round,yourTurn:game.status==='playing',recordedActions:replay.commands.length,...journal(game.options,game)}};
 }
 export function sortedLibrary(records:AdventureRecord[]):SavedAdventure[]{
- return records.map(r=>r.meta).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updatedAt-a.updatedAt||a.id.localeCompare(b.id));
+ return records.map(({room,game,meta})=>{
+  const party=room?room.players.map(({name,heroClass,color,bot,heroId},i)=>({name,heroClass,color,bot,heroId,portrait:i===0?room.options.creation?.hero.portrait:undefined}))
+   :game?.actors.filter(a=>!a.enemy&&a.playerId).map(({name,heroClass,color,bot,portrait})=>({name,heroClass,color,bot,portrait}));
+  return party?.length?{...meta,party}:meta;
+ }).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updatedAt-a.updatedAt||a.id.localeCompare(b.id));
 }
 export function legacyRecords(solo:unknown,session:unknown,now=Date.now()):AdventureRecord[]{
  const records:AdventureRecord[]=[];

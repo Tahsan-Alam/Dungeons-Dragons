@@ -1,4 +1,4 @@
-/* Menu kit: the options-menu controls shared by Adventures, Table settings and the guide (see MenuKit.tsx).
+/* Menu kit: the options-menu controls shared by Adventures, Game settings and the guide (see MenuKit.tsx).
    Selection is the realm's pale blue; amber is kept for lamps (your turn, the lit road). Colours are fixed, so the
    menus read the same in light and dark mode. These containers are excluded from the shared button surface. */
 .game-menu{--mk-ink:#F1E5CF;--mk-prose:#d2cbbf;--mk-muted:#8d99a6;--mk-why:#a9a395;--mk-select:#9CC9EA;--mk-lamp:#e9b35a;--mk-edge:#2f3946;--mk-edge-2:#435263;--mk-brass:#b98a43;
