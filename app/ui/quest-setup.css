@@ -83,7 +83,7 @@ html:root[data-color-mode][data-theme] body .realm button.qs-filter.on{color:var
 .qs-storyteller strong,.qs-storyteller .qs-note{display:block}
 .qs-storyteller strong{font:600 14px/1.4 var(--body);margin-bottom:3px;color:#d6e9f6}
 .qs-story-actions{display:flex;flex-wrap:wrap;align-items:center;gap:2px 20px}
-html:root[data-color-mode][data-theme] body .realm .qs-story-actions .qs-link{min-height:34px;text-align:left}
+html:root[data-color-mode][data-theme] body .realm .qs-story-actions .qs-link{display:inline-flex;align-items:center;gap:6px;min-height:34px;text-align:left}
 .qs .qs-fold{margin:0;padding-inline-start:12px;border-left:2px solid #9cc9ea;color:#d6e9f6}
 @media(pointer:coarse){html:root[data-color-mode][data-theme] body .realm .qs-story-actions .qs-link{min-height:44px}}
 .qs-summary-row{display:flex;align-items:center;gap:12px;padding:7px 0}

@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
+import type {SavedAdventure} from '../../game/library';
 import {DEFAULT_OPTIONS} from '../../game/types';
 import type {Difficulty,GameOptions,HeroClass} from '../../game/types';
 import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME,TALES,type HeroPreset,type Role} from '../../game/presets';
@@ -24,7 +25,7 @@ import {ownPortrait} from '../../game/own-paintings';
 import {playSound} from './sound/engine';
 import './quest-setup.css';
 
-type Props={mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;onAISettings?:()=>void};
+type Props={library:SavedAdventure[];mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;onAISettings?:()=>void};
 type Saved={v:2;step:number;gameMasterName:string;personality:GameMasterPersonality;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;storyHero?:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';difficulty:Difficulty;seed:string;companions:number};
 type Bench={kind:'own'}|{kind:'story';draft:OwnHeroInput};
 const ROLES:('All'|Role)[]=['All','Tank','Damage','Support','Control'];
@@ -65,16 +66,19 @@ function restoreDraft(raw: unknown, defaults: Saved): Saved {
 }
 
 /** Roll only from authored content. A reroll always changes both the story and hero. */
-function rollQuest(previous?:Saved){
+function rollQuest(recent:SavedAdventure[],previous?:Saved){
  const pick=<T,>(choices:readonly T[])=>choices[Math.floor(Math.random()*choices.length)];
- return {world:pick(TALES.filter(t=>t.story.title!==previous?.world?.title)).story,
-  hero:pick(HEROES.filter(h=>h.id!==previous?.hero)).id,
-  personality:pick(Object.keys(GAME_MASTER_PERSONALITIES).filter(isGameMasterPersonality)),
+ const exclude=[previous?.world?.title,...recent.map(g=>g.taleTitle)].filter(Boolean).slice(0,TALES.length-1);
+ return {world:pick(TALES.filter(t=>!exclude.includes(t.title))).story,
+  hero:pick(HEROES.filter(h=>h.id!==previous?.hero&&!recent.some(g=>g.heroName===h.profile.name))).id,
+  personality:pick(Object.keys(GAME_MASTER_PERSONALITIES).filter(isGameMasterPersonality).filter(p=>p!==previous?.personality)),
   seed:'quest-'+crypto.randomUUID().slice(0,8)};
 }
 
-export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISettings}:Props){
+export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false,onAISettings}:Props){
  const key='painted-realms-setup-v2-'+mode;
+ // Freeze the last two choices so background party updates never reroll the review screen.
+ const [recent]=useState(()=>library.filter(g=>g.kind==='solo'&&g.taleTitle).sort((a,b)=>b.createdAt-a.createdAt).slice(0,2));
  const [s,setS]=useState<Saved>(fresh),[ready,setReady]=useState(false);
  const [role,setRole]=useState<'All'|Role>('All'),[sheet,setSheet]=useState(false),[advanced,setAdvanced]=useState(false);
  const [bench,setBench]=useState<Bench|null>(null);
@@ -92,11 +96,11 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
 
  useEffect(()=>{
   let next=fresh();
-  if(quick)next={...next,step:3,length:'short',...rollQuest()};
+  if(quick)next={...next,step:3,length:'short',...rollQuest(recent)};
   else try{next=restoreDraft(JSON.parse(localStorage.getItem(key)??localStorage.getItem('painted-realms-setup-v1-'+mode)??'null'),next);}catch{/* Setup works without storage. */}
   // eslint-disable-next-line react-hooks/set-state-in-effect
   setS(next);setReady(true);
- },[key,mode,quick]);
+ },[key,mode,quick,recent]);
  useEffect(()=>{if(!ready||quick)return;try{localStorage.setItem(key,JSON.stringify(s));}catch{/* Storage is optional. */}},[ready,quick,key,s]);
  useEffect(()=>{
   heading.current?.closest('.qs-scroll')?.scrollTo(0,0);
@@ -150,7 +154,7 @@ export default function QuestSetup({mode,onBack,onStart,busy,quick=false,onAISet
   <div role="status"><strong>Quick start · No live AI</strong>
    <span className="qs-note">{hero.short} in {story.title}. Built-in story and artwork. Saves on this device.</span></div>
   <div className="qs-story-actions">
-   <button type="button" className="qs-link" disabled={busy} onClick={()=>update(rollQuest(s))}><Icon name="dice" size={17}/> Roll again</button>
+   <button type="button" className="qs-link" disabled={busy} onClick={()=>update(rollQuest(recent,s))}><Icon name="dice" size={17}/> Roll again</button>
    <button type="button" className="qs-link" disabled={busy} onClick={()=>update({hero:'corin',world:TALES[0].story,personality:DEFAULT_GAME_MASTER_PERSONALITY,seed:fresh().seed})}>Use starter quest</button>
   </div>
  </div>:<div className="qs-storyteller" ref={storyteller} tabIndex={-1}>

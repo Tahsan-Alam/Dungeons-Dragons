@@ -1,5 +1,6 @@
 import {HEROES} from './presets.ts';
-import {HERO_COLORS,type HeroClass,type PlayerSpec,type RoomPlayer} from './types.ts';
+import {hash,random} from './seed.ts';
+import {HERO_CLASSES,HERO_COLORS,type HeroClass,type PlayerSpec,type RoomPlayer} from './types.ts';
 
 type Member=PlayerSpec&{heroId?:string};
 const spareNames=['Clover','Wren','Moss','Bramble','Fern','Otto','Cricket','Rue','Juniper','Orla'];
@@ -30,4 +31,13 @@ export function seatPresence(player:Pick<RoomPlayer,'bot'|'lastSeen'>,checkedAt?
  if(checkedAt===undefined)return 'Unknown';
  const age=checkedAt-player.lastSeen;
  return age>=OFFLINE_AFTER?'Offline':age>=HEARTBEAT_MS+5_000?'Away':'Online';
+}
+
+/** A quick party complements the player's class. Keep the first companion a support. */
+export function quickCompanions(seed:string,hero:HeroClass):HeroClass[]{
+ const rng={rng:hash(seed)},classes=HERO_CLASSES.filter(c=>c!==hero);
+ const pick=(pool:HeroClass[])=>pool[Math.floor(random(rng)*pool.length)];
+ const first=pick(classes.filter(c=>c==='cleric'||c==='bard'||c==='druid'));
+ const second=pick(classes.filter(c=>c!==first));
+ return [first,second,pick(classes.filter(c=>c!==first&&c!==second))];
 }

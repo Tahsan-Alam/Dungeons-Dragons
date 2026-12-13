@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {companion,rosterHero,seatPresence} from './party.ts';
+import {companion,rosterHero,seatPresence,quickCompanions} from './party.ts';
 import {createGame} from './engine.ts';
 import {GAME_MASTERS,HEROES,TALES} from './presets.ts';
 import {DEFAULT_OPTIONS,HERO_COLORS,type PlayerSpec} from './types.ts';
@@ -44,4 +44,16 @@ test('presence follows server time, with separate away and skip thresholds',()=>
  assert.equal(seatPresence(p,144_999),'Away');
  assert.equal(seatPresence(p,145_000),'Offline');
  assert.equal(seatPresence({...p,bot:true},190_000),'Bot');
+});
+
+test('quick parties vary by seed, include support and keep different classes',()=>{
+ const parties=new Set<string>();
+ for(let i=1;i<=20;i++){
+  const seed='quick-'+i,party=quickCompanions(seed,'cleric');
+  assert.deepEqual(party,quickCompanions(seed,'cleric'));
+  assert.equal(new Set(['cleric',...party]).size,4);
+  assert.ok(['druid','bard'].includes(party[0]));
+  parties.add(party.join());
+ }
+ assert.ok(parties.size>1);
 });
