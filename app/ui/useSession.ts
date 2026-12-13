@@ -1,4 +1,5 @@
 'use client';
+import type {HeroProfile} from '../../game/creation';
 import {NARRATION_LIMIT} from '../../game/campaign';
 import {useEffect,useEffectEvent,useRef,useState} from 'react';
 import type { GameState, GameOptions, HeroClass, RoomView, RoomPlayer, Session, GameAction, PlayerSpec } from '../../game/types';
@@ -183,7 +184,7 @@ export function useSession(){
   }
  }
  async function createRoom(name:string,heroClass:HeroClass,options:GameOptions,heroId?:string){return guarded(()=>admit('/api/rooms',heroId?{name,heroClass,heroId,options}:{name,heroClass,options}));}
- async function joinRoom(code:string,name:string,heroClass:HeroClass,heroId?:string){return guarded(()=>admit('/api/rooms/join',heroId?{code:code.trim().toUpperCase(),name,heroClass,heroId}:{code:code.trim().toUpperCase(),name,heroClass}));}
+ async function joinRoom(code:string,name:string,heroClass:HeroClass,heroId?:string,customHero?:HeroProfile){return guarded(()=>admit('/api/rooms/join',{code:code.trim().toUpperCase(),name,heroClass,heroId,customHero}));}
  async function receiveSeat(value:unknown){
   const {session:auth,room:incoming}=parseData(value);
   if(!auth||!incoming||auth.code!==incoming.code||!incoming.players.some(p=>p.id===auth.playerId&&!p.bot))

@@ -1,6 +1,6 @@
 import type {RealmEnemyArt} from './realm-encounters.ts';
 import type {StoryState,StoryRecord} from './campaign.ts';
-import type {AdventureBlueprint} from './creation.ts';
+import type {AdventureBlueprint,HeroProfile} from './creation.ts';
 import type {StructureBoard} from './structure-board.ts';
 import type {TravelState} from './travel.ts';
 export const ADVENTURE_CHAPTERS = {short: 1, standard: 3, long: 5} as const;
@@ -24,7 +24,7 @@ export type Relic = 'brooch' | 'mantle' | 'boots';
 export type Landmark = 'well' | 'prism' | 'briars';
 export type Difficulty = 'story' | 'adventurer' | 'heroic';
 export interface GameOptions { rules: RulesMode; seed: string; narrator: Narrator; biome: Biome; companions: number; storyPrompt?:string; narratorPrompt?:string; characterPrompt?:string; aiEnabled?:boolean; builtInOnly?:boolean; duration?:'short'|'standard'|'long'; creation?:AdventureBlueprint; /** Tactics edition only; absent means Adventurer. */ difficulty?:Difficulty; }
-export interface PlayerSpec { id: string; name: string; heroClass: HeroClass; color: string; bot: boolean; }
+export interface PlayerSpec { customHero?:HeroProfile; id: string; name: string; heroClass: HeroClass; color: string; bot: boolean; }
 /** Landmark props of an authored chapter (game/set-pieces.ts). They stand on wall tiles; `span` marks the extra tiles a wide prop covers. */
 export type SetPieceProp = 'span' | 'shop' | 'stall' | 'salt-stall' | 'stall-skew' | 'oil-cart' | 'lamp' | 'gate-left' | 'gate-right' | 'gate-rubble' | 'masonry' | 'carving' | 'arch' | 'rubble' | 'cage-empty' | 'cage-lit' | 'crates' | 'bollard' | 'quay' | 'stairs'
   | 'fence' | 'waymark-lit' | 'waymark-dark' | 'standing-stone' | 'shrine' | 'road-on' | 'threshold' | 'wolf-eyes'
@@ -43,7 +43,7 @@ export interface Cell { x: number; y: number; }
 /** A signature attack announced on one turn and resolved, exactly as stored, on the Keeper's next turn. */
 export interface KeeperPlan { move: 'hunt' | 'breath' | 'tide'; targetId?: string; tiles: Cell[]; route?: Cell[]; landing?: Cell; arcs?: Cell[][]; round: number; }
 export interface Tile { x: number; y: number; kind: 'grass' | 'path' | 'water' | 'wall'; terrain?: 'ridge' | 'thorns' | 'cracked'; waystone?: true; landmark?: Landmark; decoration?: 'tree' | 'rock' | 'flower' | 'mushroom' | 'ruin' | SetPieceProp | GroundMark; }
-export interface Actor { id: string; playerId?: string; name: string; heroClass: HeroClass; color: string; enemy: boolean; bot: boolean; x: number; y: number; hp: number; maxHp: number; ac: number; speed: number; movement: number; actionUsed: boolean; guarding: boolean; potions: number; abilityUses: number; initiative: number; deathSuccesses: number; deathFailures: number; defeated: boolean;
+export interface Actor { customHero?:HeroProfile; id: string; playerId?: string; name: string; heroClass: HeroClass; color: string; enemy: boolean; bot: boolean; x: number; y: number; hp: number; maxHp: number; ac: number; speed: number; movement: number; actionUsed: boolean; guarding: boolean; potions: number; abilityUses: number; initiative: number; deathSuccesses: number; deathFailures: number; defeated: boolean;
   /** Shield wall: the guardian taking hits for this actor until the guardian's next turn. */ guardedBy?: string;
   /** Board occupied by a hero. Omitted on the first chapter's main board. */ location?: string;
   /** Latest chapter in which this hero has received first-arrival recovery. */ reachedScene?: number;

@@ -6,7 +6,7 @@ import {isDecision} from '../game/decisions.ts';
 import {NARRATION_LIMIT} from '../game/campaign.ts';
 import { ADVENTURE_CHAPTERS, DEFAULT_OPTIONS, HERO_COLORS } from '../game/types.ts';
 import {gameMasterDisposition,gameMasterStoryProfile} from '../game/game-master.ts';
-import {lastPlannedChapter,parseBlueprint} from '../game/creation.ts';
+import {lastPlannedChapter,parseBlueprint,parseHero} from '../game/creation.ts';
 import type { BoonId, GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session } from '../game/types.ts';
 import { HERO_CLASSES } from '../game/types.ts';
 import { HEROES } from '../game/presets.ts';
@@ -186,9 +186,12 @@ export class RoomService {
     return reject('Could not create a room. Please try again.',503,'BUSY');
   }
 
-  async join(input: {code:unknown;name:unknown;heroClass:unknown;heroId?:unknown;requestId?:unknown}): Promise<{session:Session;room:RoomView}> {
+  async join(input: {code:unknown;customHero?:unknown;name:unknown;heroClass:unknown;heroId?:unknown;requestId?:unknown}): Promise<{session:Session;room:RoomView}> {
     const code=this.code(input.code), name=nameOf(input.name),heroClass=classOf(input.heroClass), wanted=heroOf(input.heroId,heroClass);
-    const receipt=await admission('join',input.requestId,wanted?{name,heroClass,heroId:wanted}:{name,heroClass},code);
+    const customHero=input.customHero===undefined?null:parseHero(input.customHero);
+    if(input.customHero!==undefined&&(!customHero||typeof customHero.color!=='string'||wanted||customHero.name!==name||customHero.heroClass!==heroClass))
+      return reject('Check your custom hero’s name, class and appearance.');
+    const receipt=await admission('join',input.requestId,customHero?{name,heroClass,customHero}:wanted?{name,heroClass,heroId:wanted}:{name,heroClass},code);
     const {playerId,token}=receipt,tokenHash=await hash(token);
     for(let i=0;i<20;i++) {
       const record=await this.load(code), next=structuredClone(record), now=this.now();
@@ -198,7 +201,7 @@ export class RoomService {
       if(next.room.players.length>=ROOM_CAPACITY) return reject('This party is full. The host can remove a companion to make room.',409,'ROOM_FULL');
       const color=HERO_COLORS.find(c=>!next.room.players.some(p=>p.color===c)) ?? HERO_COLORS[next.room.players.length];
       const heroId=heroOf(wanted,heroClass,next.room.players);
-      next.room.players.push({id:playerId,name,heroClass,color,bot:false,ready:false,lastSeen:now,...(heroId?{heroId}:{})});
+      next.room.players.push({id:playerId,name,heroClass,color:customHero?.color??color,...(customHero?{customHero}:{}),bot:false,ready:false,lastSeen:now,...(heroId?{heroId}:{})});
       next.tokenHashes[playerId]=tokenHash;
       const admissions=next.admissions??[];
       next.admissions=[...admissions.filter(r=>r.kind==='create'),...admissions.filter(r=>r.kind==='join').slice(-126),{kind:'join',requestHash:receipt.requestHash,payloadHash:receipt.payloadHash,playerId}];

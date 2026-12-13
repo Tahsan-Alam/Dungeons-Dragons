@@ -193,7 +193,7 @@ function storyHeroPreset(...args:Parameters<typeof ownHeroPreset>):HeroPreset{
 
 export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed=true,own}:{hero:HeroPreset;role:'All'|Role;setRole:(r:'All'|Role)=>void;pick:(id:string)=>void;sheet:boolean;openSheet:()=>void;taken?:Record<string,string>;sealed?:boolean;
  /** Offers "Your own hero" first in the roster (quest setup only). A blank one opens the workbench; a named one from earlier (saved) comes back on a click. */
- own?:{saved:HeroPreset|null;open:()=>void;story:HeroPreset|null;editStory:()=>void;ideas:()=>void}}){
+ own?:{saved:HeroPreset|null;open:()=>void;story:HeroPreset|null;editStory?:()=>void;ideas?:()=>void}}){
  const mine=hero.id==='own',inspired=hero.id==='story',saved=own?.saved;
  const wide=hero.id==='mira';
  const stage=<div className="qs-stage" aria-label={`${hero.name}, ${hero.className} ${hero.subclass}`} role="img">
@@ -224,7 +224,7 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
  const shown=HEROES.filter(h=>role==='All'||h.role===role);
  return <div className="qs-hero">
   <div className="qs-roster">
-   {own?<button type="button" className="realm-choice qs-ideas" aria-haspopup="dialog" onClick={own.ideas}>
+   {own?.ideas?<button type="button" className="realm-choice qs-ideas" aria-haspopup="dialog" onClick={own.ideas}>
     <Icon name="spark" size={20}/><span><strong>Heroes from this world</strong><span>Explore three backstories tied to your quest</span></span><Arrow/>
    </button>:null}
    <div className="qs-filters" role="group" aria-label="Filter by role">
@@ -232,9 +232,9 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
     <span>{own?'16 heroes or your own':'16 heroes'} · two may share a class</span>
    </div>
    <div className="qs-grid realm-panel" role="radiogroup" aria-label="Heroes">
-    {own?<button type="button" role="radio" aria-checked={mine} aria-label={!saved?'Make your own hero':mine?`${saved.name}, your own hero`:`${saved.name}, your hero from before`} className="realm-choice qs-tile qs-tile-own qs-make" onClick={mine||!saved?own.open:()=>pick('own')}>
+    {own?<button type="button" role="radio" aria-checked={mine} aria-label={!saved?'Create your own hero':mine?`${saved.name}, your own hero`:`${saved.name}, your hero from before`} className="realm-choice qs-tile qs-tile-own qs-make" onClick={mine||!saved?own.open:()=>pick('own')}>
      {saved?<Portrait art={saved.art} face={saved.face} ratio={HERO_ART_RATIO} width={120} height={58} scale={1.33} eye={0.42}/>:<span className="qs-make-mark" aria-hidden="true">+</span>}
-     <span className={`qs-tile-name${mine?' realm-tint':''}`}><strong>{saved?saved.name:'Your own hero'}</strong><span>{!saved?'Make one':mine?saved.className:'Yours, from last time'}</span></span>
+     <span className={`qs-tile-name${mine?' realm-tint':''}`}><strong>{saved?saved.name:'Your own hero'}</strong><span>{!saved?'Create your own':mine?saved.className:'Choose hero'}</span></span>
      {mine?<Diamond/>:null}
     </button>:null}
     {own?.story?<button type="button" role="radio" aria-checked={inspired} aria-label={`${own.story.name}, your story hero`} className="realm-choice qs-tile" onClick={inspired?own.editStory:()=>pick('story')}>

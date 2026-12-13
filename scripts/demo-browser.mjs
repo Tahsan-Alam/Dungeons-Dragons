@@ -368,8 +368,15 @@ async function party(host, guest, phone, origin) {
   await click(guest,/^Join party/i);
   await checkLayout(guest, 'main[aria-labelledby="jp-hero-title"]',
     ['#jp-hero-title','.jp-joining','.realm-tools'],'.qs-footer button:last-child');
-  for (const name of [/^Join as /i, /^Ready$/i]) await click(guest,name);
+  await guest.getByRole('radio',{name:'Create your own hero'}).click();
+  await guest.locator('input[name="own-hero-name"]').fill('Rook');
+  await click(guest,/^Done$/);
+  await click(guest,/^Join as Rook$/);
+  await host.locator('.camp-list').getByText('Rook',{exact:true}).waitFor();
+  await click(guest,/^Ready$/i);
   await guest.getByRole('button',{name:/Not ready yet/}).waitFor();
+  // Wait for the host to receive the guest's ready command before changing the roster.
+  await host.getByText('Everyone is ready',{exact:true}).waitFor();
   const seats = host.locator('.camp-list li');
   await seats.nth(3).waitFor();
   for (let i=await seats.count(); i<10; i++) {

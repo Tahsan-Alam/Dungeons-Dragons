@@ -71,7 +71,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
 
 function SavedFace({member}:{member:SavedHero}){
  const painting=usePaintedFigure(member.portrait);
- const preset=member.heroId?HEROES.find(h=>h.id===member.heroId):rosterHero(member);
+ const preset=member.custom?undefined:member.heroId?HEROES.find(h=>h.id===member.heroId):rosterHero(member);
  const figure=painting??preset;
  return <span className="recent-face" title={member.name+(member.bot?' · Bot':' · Player')}>
   <Portrait art={figure?.art??customHeroArt(member)} face={figure?.face??CUSTOM_FACE} ratio={HERO_ART_RATIO} width={34} height={34} scale={1.6}/>

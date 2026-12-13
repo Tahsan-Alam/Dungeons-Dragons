@@ -13,7 +13,7 @@ import {RealmButton,Portrait,Check} from './RealmKit';
 import {GameMasterPortrait,gameMasterArt,gameMasterLabel} from './GameMasterArt';
 import {gameMasterName,gameMasterPolicy} from '../../game/game-master';
 import {CUSTOM_FACE,customHeroArt} from './hero-figure';
-import {usePaintedFigure} from './painted-portrait';
+import {paintedFigure,usePaintedTick} from './painted-portrait';
 import './party-camp.css';
 
 /* Party camp: the party stands in a shallow arc around one fire. Positions are in the 1280 × 720 scene's coordinates.
@@ -53,10 +53,10 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
  const ready=room.players.filter(p=>p.ready),waiting=room.players.filter(p=>!p.ready).map(p=>p.name),canStart=waiting.length===0;
  const waitingText=waiting.length?`Waiting for ${waiting.length>2?`${waiting.slice(0,2).join(', ')} and ${waiting.length-2} more`:waiting.join(' and ')}`:'Everyone is ready';
  // The creator's painting belongs to the first player, as in createGame.
- const painted=usePaintedFigure(room.options.creation?.hero.portrait);
+ usePaintedTick();
  const party=room.players.map((p,i)=>{
   const hero=p.heroId?HEROES.find(h=>h.id===p.heroId):undefined;
-  const figure=(i===0?painted:undefined)??hero;
+  const figure=paintedFigure(p.customHero?.portrait??(i===0?room.options.creation?.hero.portrait:undefined))??hero;
   return {p,art:figure?.art??customHeroArt(p),face:figure?.face??CUSTOM_FACE,wide:hero?.id==='mira'&&figure===hero};
  });
  const status=(p:RoomPlayer)=>p.ready?<span className="camp-ready"><Check size={11}/>Ready</span>:<span className="camp-not-ready"><span aria-hidden="true"/>Not ready</span>;

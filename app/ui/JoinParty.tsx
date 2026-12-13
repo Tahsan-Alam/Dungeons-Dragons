@@ -1,4 +1,5 @@
 'use client';
+import type {HeroProfile} from '../../game/creation';
 import {useEffect,useRef,useState} from 'react';
 import {DEFAULT_OPTIONS} from '../../game/types';
 import type {GameOptions,HeroClass,RoomPreview} from '../../game/types';
@@ -6,6 +7,10 @@ import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME} from '../../game/presets';
 import type {Role} from '../../game/presets';
 import {normalizePartyCode,partyCodeComplete} from './party';
 import {RealmButton,RealmTools,Portrait,Check} from './RealmKit';
+import OwnHeroBench,{ownHeroPreset} from './OwnHeroBuilder';
+import {OWN_HERO_DEFAULT,ownHero,type OwnHeroInput} from '../../game/own-hero';
+import {ownPortrait} from '../../game/own-paintings';
+import {usePaintedFigure} from './painted-portrait';
 import {HeroStep} from './QuestSetup';
 import {ReceiveHero,type ReceiveSeat} from './PartyDevices';
 import type {SavedAdventure} from '../../game/library';
@@ -18,7 +23,7 @@ export type JoinOptions={
  onResume:(id:string)=>void;
  onReceive:ReceiveSeat;
 };
-type Props=JoinOptions & {onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string)=>unknown;busy:boolean;initialCode?:string};
+type Props=JoinOptions & {onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string,customHero?:HeroProfile)=>unknown;busy:boolean;initialCode?:string};
 type Lookup={state:'idle'}|{state:'checking'}|{state:'found';preview:RoomPreview}|{state:'missing'}|{state:'error'};
 type Answer={code:string;result:Lookup};
 const Arrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 1l6 6-6 6"/></svg>;
@@ -28,6 +33,16 @@ const BackArrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" st
 export default function JoinParty({onBack,onStart,busy,initialCode='',library,onResume,onReceive}:Props){
  const [code,setCode]=useState(()=>normalizePartyCode(initialCode)),[answer,setAnswer]=useState<Answer|null>(null);
  const [step,setStep]=useState<'code'|'hero'>('code'),[heroId,setHeroId]=useState(''),[role,setRole]=useState<'All'|Role>('All');
+ const [custom,setCustom]=useState<OwnHeroInput|null>(null),[draft,setDraft]=useState<OwnHeroInput|null>(null);
+ const [sheet,setSheet]=useState(false);
+ const heading=useRef<HTMLHeadingElement>(null);
+ const editing=!!draft;
+ useEffect(()=>{
+  if(step==='hero'){
+   heading.current?.closest('.qs-scroll')?.scrollTo(0,0);
+   heading.current?.focus({preventScroll:true});
+  }
+ },[step,editing,sheet]);
  const boxes=useRef<(HTMLInputElement|null)[]>([]);
  const [moving,setMoving]=useState(false);
  const [retry,setRetry]=useState(0);
@@ -49,7 +64,11 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
  const taken:Record<string,string>=Object.fromEntries((preview?.players??[]).filter(p=>p.heroId).map(p=>[p.heroId!,p.name]));
  const seatsLeft=preview?preview.capacity-preview.players.length:0;
  const joinable=!!preview&&!preview.started&&seatsLeft>0;
- const hero=HEROES.find(h=>h.id===heroId&&!taken[h.id])??HEROES.find(h=>!taken[h.id])??HEROES[0];
+ const input=draft??custom??OWN_HERO_DEFAULT;
+ const profile=ownHero(input),painting=usePaintedFigure(ownPortrait(input));
+ const complete=!!profile&&(input.mode!=='paint'||!!painting);
+ const handmade=ownHeroPreset(input,profile,painting);
+ const hero=heroId==='own'&&custom?handmade:HEROES.find(h=>h.id===heroId&&!taken[h.id])??HEROES.find(h=>!taken[h.id])??HEROES[0];
 
  function setLetter(i:number,value:string){
   const letters=code.padEnd(6,' ').split('');
@@ -68,12 +87,15 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
 
  if(step==='hero'&&preview)return <main className="realm qs" aria-labelledby="jp-hero-title">
   <div className="qs-scroll">
-   <header className="qs-top"><h1 id="jp-hero-title" tabIndex={-1}>Who will you be?</h1><p className="jp-joining">Joining <strong>{preview.title}</strong> · {preview.code}</p><div className="qs-top-end"><RealmTools/></div></header>
-   <HeroStep hero={hero} role={role} setRole={setRole} pick={setHeroId} sheet={false} openSheet={()=>{}} taken={taken}/>
+   <header className="qs-top"><h1 ref={heading} id="jp-hero-title" tabIndex={-1}>{editing?'Make your hero':sheet?hero.name:'Who will you be?'}</h1><p className="jp-joining">Joining <strong>{preview.title}</strong> · {preview.code}</p><div className="qs-top-end"><RealmTools/></div></header>
+   {draft?<><p className="qs-note">Your party can see your hero and backstory.</p><OwnHeroBench hero={handmade} own={draft} setOwn={setDraft}/></>:
+    <HeroStep hero={hero} role={role} setRole={setRole} pick={setHeroId} sheet={sheet} openSheet={()=>setSheet(true)} taken={taken} sealed={false}
+     own={{saved:custom?handmade:null,open:()=>setDraft(custom??OWN_HERO_DEFAULT),story:null}}/>}
   </div>
   <footer className="qs-footer">
-   <RealmButton onClick={()=>setStep('code')}><BackArrow/>Back</RealmButton>
-   <RealmButton variant="primary" minWidth={220} disabled={busy} onClick={async()=>{if(await onStart(hero.profile.name,hero.profile.heroClass,DEFAULT_OPTIONS,code,hero.id)===false){setStep('code');setAnswer(null);setRetry(n=>n+1);}}}>{busy?'Joining…':`Join as ${hero.short}`}<Arrow/></RealmButton>
+   <RealmButton onClick={()=>draft?setDraft(null):sheet?setSheet(false):setStep('code')}><BackArrow/>Back</RealmButton>
+   {draft?<RealmButton variant="primary" minWidth={190} disabled={busy||!complete} onClick={()=>{setCustom(draft);setHeroId('own');setDraft(null)}}>{complete?'Done':profile?'Pick a painting':'Name your hero'}<Arrow/></RealmButton>
+   :<RealmButton variant="primary" minWidth={220} disabled={busy||(hero.id==='own'&&!complete)} onClick={async()=>{if(await onStart(hero.profile.name,hero.profile.heroClass,DEFAULT_OPTIONS,code,hero.id==='own'?undefined:hero.id,hero.id==='own'?hero.profile:undefined)===false){setSheet(false);setStep('code');setAnswer(null);setRetry(n=>n+1);}}}>{busy?'Joining…':`Join as ${hero.short}`}<Arrow/></RealmButton>}
   </footer>
  </main>;
 
@@ -103,7 +125,7 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
        <Portrait art={h?.art??customHeroArt({name:p.name,heroClass:p.heroClass,color:'#a3bbf0'})} face={h?.face??CUSTOM_FACE} ratio={HERO_ART_RATIO} width={64} height={64} scale={1.6}/>
        <span>{p.name}</span></li>;})}</ul>
       <p className="jp-seats"><strong>{preview.players.length} of {preview.capacity} seats taken</strong> · {seatsLeft} open {seatsLeft===1?'seat':'seats'}</p>
-      {joinable&&!saved?<p className="qs-note">Choose a hero on the next screen. Heroes already at the fire are marked taken.</p>:null}
+      {joinable&&!saved?<p className="qs-note">Create your own hero or choose an available hero on the next screen.</p>:null}
      </>:<div className="jp-waiting"><img src="/art/scenes/join-lantern.svg" alt=""/><p>The host, tale and party appear here once the code matches an open party.</p></div>}
     </div>
    </section>

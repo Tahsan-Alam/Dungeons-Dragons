@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RoomService, RoomError, ROOM_LIFETIME } from './rooms.ts';
 import { MemoryRoomStore, D1RoomStore } from './room-store.ts';
-import { DEFAULT_OPTIONS } from '../game/types.ts';
+import {OWN_HERO_DEFAULT,ownHero} from '../game/own-hero.ts';
+import {DEFAULT_OPTIONS} from '../game/types.ts';
 import type { Session, RoomView } from '../game/types.ts';
 
 const options={...DEFAULT_OPTIONS,companions:0};
@@ -222,4 +223,25 @@ test('D1 SQL adapter persists across service restart and rejects stale compare-a
     assert.equal(await store.compareAndSwap(host.session.code,record.revision,record),false);
     assert.equal((await roomOf(resumed,host.session)).version,newer.room.version);
   }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('a guest profile is validated, bound to its seat and kept when the party starts and reconnects',async()=>{
+ const service=new RoomService(new MemoryRoomStore()),host=await make(service);
+ const customHero=ownHero({...OWN_HERO_DEFAULT,name:'Rook',heroClass:'mage',who:'A keeper of tides.'})!;
+ customHero.portrait='a'.repeat(32);
+ const input={code:host.session.code,name:'Rook',heroClass:'mage',customHero,requestId:crypto.randomUUID()};
+ for(const bad of [{heroId:'corin'},{name:'Someone else'},{heroClass:'bard'},{customHero:{...customHero,hp:500}},{customHero:{...customHero,portrait:'bad'}}]){
+  await assert.rejects(()=>service.join({...input,...bad}),e=>e instanceof RoomError&&e.status===400);
+ }
+ const guest=await service.join(input);
+ assert.deepEqual((await service.join(input)).session,guest.session);
+ assert.equal(guest.room.players[1].color,customHero.color);
+ assert.doesNotMatch(JSON.stringify(await service.preview(input.code)),/keeper of tides|portrait|customHero/);
+ const ready=await command(service,guest.session,guest.room,{type:'ready',ready:true});assert.ok('room'in ready);
+ await command(service,host.session,ready.room,{type:'start'});
+ const room=await roomOf(service,guest.session);
+ const actor=room.game!.actors.find(a=>a.playerId===guest.session.playerId)!;
+ assert.deepEqual(actor.customHero,customHero);
+ assert.equal(actor.portrait,customHero.portrait);
+ assert.equal(room.game!.actors.find(a=>a.playerId===host.session.playerId)!.customHero,undefined);
 });
