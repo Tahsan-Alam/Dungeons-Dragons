@@ -13,6 +13,7 @@ import {RealmButton,Portrait,Check} from './RealmKit';
 import {GameMasterPortrait,gameMasterArt,gameMasterLabel} from './GameMasterArt';
 import {gameMasterName,gameMasterPolicy} from '../../game/game-master';
 import {CUSTOM_FACE,customHeroArt} from './hero-figure';
+import {usePaintedFigure} from './painted-portrait';
 import './party-camp.css';
 
 /* Party camp: the party stands in a shallow arc around one fire. Positions are in the 1280 × 720 scene's coordinates.
@@ -21,14 +22,14 @@ const SLOTS:[x:number,feet:number,depth:0|1|2][]=[[450,516,1],[670,516,1],[340,5
 const HEIGHT=[260,244,228];
 const pct=(v:number,of:number)=>`${(v/of*100).toFixed(3)}%`;
 
-/** A player's figure: their roster hero's painting, or the drawing made for them (companions, players without a roster hero). */
-export function CampFigure({player,slot}:{player:RoomPlayer;slot:[number,number,0|1|2]}){
- const [x,feet,depth]=slot,h=HEIGHT[depth],hero=player.heroId?HEROES.find(p=>p.id===player.heroId):undefined;
- const wide=hero?.id==='mira',w=h*HERO_ART_RATIO,left=x-(wide?0.58:0.5)*w,top=feet-0.955*h;
+/** Place the same figure used by the seat portrait on the camp stage. */
+function CampFigure({art,wide,slot}:{art:string;wide:boolean;slot:[number,number,0|1|2]}){
+ const [x,feet,depth]=slot,h=HEIGHT[depth];
+ const w=h*HERO_ART_RATIO,left=x-(wide?0.58:0.5)*w,top=feet-0.955*h;
  const box={left:pct(left,1280),top:pct(top,720),width:pct(w,1280),height:pct(h,720),zIndex:10+depth*-3+Math.round(feet/40)} as CSSProperties;
  return <>
   <span className="camp-contact" style={{left:pct(x-(wide?50:32),1280),top:pct(feet-6,720),width:pct(wide?100:64,1280)}} aria-hidden="true"/>
-  <span className="camp-figure" style={box} aria-hidden="true"><img src={hero?.art??customHeroArt(player)} alt=""/></span>
+  <span className="camp-figure" style={box} aria-hidden="true"><img src={art} alt=""/></span>
  </>;
 }
 
@@ -51,7 +52,13 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
  useChangeCue(room.players.length,'ui-join');useChangeCue(room.players.filter(p=>p.ready).length,'ui-latch');
  const ready=room.players.filter(p=>p.ready),waiting=room.players.filter(p=>!p.ready).map(p=>p.name),canStart=waiting.length===0;
  const waitingText=waiting.length?`Waiting for ${waiting.length>2?`${waiting.slice(0,2).join(', ')} and ${waiting.length-2} more`:waiting.join(' and ')}`:'Everyone is ready';
- const placed=room.players.slice(0,SLOTS.length).map((p,i)=>({p,slot:SLOTS[i]}));
+ // The creator's painting belongs to the first player, as in createGame.
+ const painted=usePaintedFigure(room.options.creation?.hero.portrait);
+ const party=room.players.map((p,i)=>{
+  const hero=p.heroId?HEROES.find(h=>h.id===p.heroId):undefined;
+  const figure=(i===0?painted:undefined)??hero;
+  return {p,art:figure?.art??customHeroArt(p),face:figure?.face??CUSTOM_FACE,wide:hero?.id==='mira'&&figure===hero};
+ });
  const status=(p:RoomPlayer)=>p.ready?<span className="camp-ready"><Check size={11}/>Ready</span>:<span className="camp-not-ready"><span aria-hidden="true"/>Not ready</span>;
  const remove=(p:RoomPlayer)=>host&&p.id!==session.playerId?<button type="button" className="camp-remove" aria-haspopup={p.bot?undefined:'dialog'} aria-label={`Remove ${p.name}`} data-tooltip={`Remove ${p.name}`} disabled={busy} onClick={()=>p.bot?command({type:'remove',playerId:p.id}):setRemoveId(p.id)}><Icon name="close" size={16}/></button>:null;
 
@@ -74,7 +81,7 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
       <div className="camp-stage">
        <img className="camp-scene" src="/art/scenes/camp.svg" alt=""/>
        <img className="camp-fire" src="/art/scenes/campfire.svg" alt="" style={{left:pct(560-70,1280),top:pct(536-112,720),width:pct(140,1280)}}/>
-       {placed.map(({p,slot})=><CampFigure key={p.id} player={p} slot={slot}/>)}
+       {party.slice(0,SLOTS.length).map(({p,art,wide},i)=><CampFigure key={p.id} art={art} wide={wide} slot={SLOTS[i]}/>)}
       </div>
      </div>
      <section className="camp-gm realm-panel" aria-label="Game Master">
@@ -101,10 +108,10 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
        {host?<RealmButton small disabled={busy||!seats} onClick={()=>command({type:'addBot'})}>+ Add Companion</RealmButton>:null}
       </div>
       <ul className="camp-list" aria-label="Party" tabIndex={host?undefined:0}>
-       {room.players.map(p=>{const hero=p.heroId?HEROES.find(h=>h.id===p.heroId):undefined;return <li key={p.id}>
-        <Portrait art={hero?.art??customHeroArt(p)} face={hero?.face??CUSTOM_FACE} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/>
+       {party.map(({p,art,face})=><li key={p.id}>
+        <Portrait art={art} face={face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/>
         <span><strong>{p.name}{p.id===session.playerId?' (you)':''}</strong><span>{CLASS_INFO[p.heroClass].name}{p.bot?' · Companion':p.id===room.hostId?' · Host':''}</span></span>{status(p)}{remove(p)}
-       </li>})}
+       </li>)}
       </ul>
      </section>
     </div>
