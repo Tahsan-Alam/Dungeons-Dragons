@@ -1,6 +1,7 @@
 'use client';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {QRCodeSVG} from 'qrcode.react';
+import {ScanQrCode} from 'lucide-react';
 import type {Session} from '../../game/types';
 import Modal from './Modal';
 import {RealmButton} from './RealmKit';
@@ -46,11 +47,59 @@ class TransferError extends Error {
  constructor(message:string,status:number){super(message);this.status=status;}
 }
 
+// This QR contains only what is visible on the new device. A scan never
+// submits the form. The original player still has to approve the switch.
+const pairingPrefix=(code:string)=>`painted-realms:switch:${code}:`;
+function PairingScanner({code,onResult}:{code:string;onResult:(digits:string,error?:string)=>void}){
+ const video=useRef<HTMLVideoElement>(null);
+ const result=useEffectEvent(onResult);
+ useEffect(()=>{
+  const view=video.current!;
+  let closed=false,stream:MediaStream|undefined,timer:ReturnType<typeof setTimeout>;
+  const release=()=>stream?.getTracks().forEach(track=>track.stop());
+  const fail=()=>{if(!closed)result('','Camera unavailable. Enter the eight digits instead.');};
+  async function start(){
+   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+   if(closed){release();return;}
+   view.srcObject=stream;
+   await view.play();
+   const {default:decode}=await import('jsqr');
+   const canvas=document.createElement('canvas');
+   const ctx=canvas.getContext('2d',{willReadFrequently:true});
+   if(!ctx){fail();return;}
+   function scan(){
+    if(closed)return;
+    try{
+     const size=Math.min(view.videoWidth,view.videoHeight);
+     if(size){
+      const side=Math.min(480,size);
+      canvas.width=canvas.height=side;
+      ctx!.drawImage(view,(view.videoWidth-size)/2,(view.videoHeight-size)/2,size,size,0,0,side,side);
+      const qr=decode(ctx!.getImageData(0,0,side,side).data,side,side,{inversionAttempts:'dontInvert'});
+      if(qr){
+       const prefix=pairingPrefix(code),digits=qr.data.slice(prefix.length);
+       if(qr.data.startsWith(prefix)&&/^\d{8}$/.test(digits))result(digits);
+       else result('','Scan the switch code for this party on your new device.');
+       return;
+      }
+     }
+     timer=setTimeout(scan,180);
+    }catch{fail();}
+   }
+   scan();
+  }
+  void start().catch(fail);
+  return()=>{closed=true;clearTimeout(timer);release();view.srcObject=null;};
+ },[code]);
+ return <video className="device-scanner" ref={video} playsInline muted aria-label="Point the camera at your new device’s QR code"/>;
+}
+
 export function MoveHero({session,name,onClose}:Close & {session:Session;name?:string}){
  const [digits,setDigits]=useState('');
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [approved,setApproved]=useState(false);
+ const [scanning,setScanning]=useState(false);
  async function approve(){
   if(busy||digits.length!==8)return;
   setBusy(true);
@@ -62,24 +111,47 @@ export function MoveHero({session,name,onClose}:Close & {session:Session;name?:s
    setError(e instanceof TransferError?e.message:'Check the new device before trying again.');
   }finally{setBusy(false);}
  }
- return <Modal title="Move my hero" onClose={onClose} className="realm party-devices" dismissible={!busy}>
+ return <Modal title="Switch devices" onClose={onClose} className="realm party-devices" dismissible={!busy}>
   {approved?<div className="party-device-body" role="status">
-   <p>Approved. Keep the other device open until your hero arrives.</p>
+   <p>Approved. Keep the new device open until your adventure appears there.</p>
    <RealmButton onClick={onClose}>Done</RealmButton>
   </div>:<form className="party-device-body" onSubmit={e=>{e.preventDefault();void approve()}}>
-   <PartyQR code={session.code}/>
-   <p>On your new device, scan this invitation or enter the party code. Choose <b>Move my hero here</b>.</p>
-   <label htmlFor="device-code">Eight digits from your new device</label>
-   <input id="device-code" inputMode="numeric" autoComplete="off" placeholder="0000 0000"
-    value={digits} onChange={e=>setDigits(e.target.value.replace(/\D/g,'').slice(0,8))}/>
+   <p>On your <b>new device</b>, open <b>Join party</b>, enter <b>{session.code}</b> and choose <b>Already playing on another device?</b></p>
+   <details className="device-invite"><summary>Show party invite QR</summary><PartyQR code={session.code}/></details>
+   {scanning?<><PairingScanner code={session.code} onResult={(value,reason)=>{setScanning(false);setError(reason??'');setDigits(value);}}/>
+    <RealmButton onClick={()=>setScanning(false)}>Enter digits instead</RealmButton></>:<>
+    <label htmlFor="device-code">Eight digits from your new device</label>
+    <div className="device-entry">
+     <input id="device-code" inputMode="numeric" autoComplete="off" placeholder="0000 0000" disabled={busy}
+      value={digits} onChange={e=>{setDigits(e.target.value.replace(/\D/g,'').slice(0,8));setError('');}}/>
+     {typeof navigator.mediaDevices?.getUserMedia==='function'?<RealmButton disabled={busy} onClick={()=>{setError('');setDigits('');setScanning(true);}}><ScanQrCode size={18}/>Scan QR</RealmButton>:null}
+    </div>
+   </>}
    {error?<p role="alert">{error}</p>:null}
-   <p className="device-hint">This device will give up control of <b>{name||'your hero'}</b>.</p>
-   <RealmButton type="submit" variant="primary" disabled={busy||digits.length!==8}>{busy?'Checking…':'Approve move'}</RealmButton>
+   <p className="device-hint">Only approve your own device. You’ll control <b>{name||'your hero'}</b> there and disconnect here.</p>
+   <RealmButton type="submit" variant="primary" disabled={busy||digits.length!==8}>{busy?'Checking…':'Approve switch'}</RealmButton>
   </form>}
  </Modal>;
 }
 
 export type ReceiveSeat = (data:unknown)=>Promise<void>;
+
+function PairingCode({code,digits,expiresAt}:{code:string;digits:string;expiresAt:number}){
+ const [now,setNow]=useState(Date.now);
+ useEffect(()=>{
+  const timer=setInterval(()=>setNow(Date.now()),1000);
+  return()=>clearInterval(timer);
+ },[]);
+ const left=Math.ceil((expiresAt-now)/1000);
+ if(left<=0)return <p>Time’s up. Checking the switch…</p>;
+ return <>
+  <div className="party-qr device-pairing">
+   <QRCodeSVG value={pairingPrefix(code)+digits} level="M" marginSize={4} size={200} title="Device switch code" role="img"/>
+   <strong className="device-digits">{digits.slice(0,4)+' '+digits.slice(4)}</strong>
+  </div>
+  <p className="device-wait">Waiting for approval · <span role="timer">{Math.floor(left/60)}:{String(left%60).padStart(2,'0')} left</span></p>
+ </>;
+}
 
 /** The private request stays in this tab, including through an interrupted response. */
 export function ReceiveHero({code,onReceive,onClose}:Close & {code:string;onReceive:ReceiveSeat}){
@@ -87,8 +159,8 @@ export function ReceiveHero({code,onReceive,onClose}:Close & {code:string;onRece
  const [requestId]=useState(()=>{
   try{return sessionStorage.getItem(key)||crypto.randomUUID();}catch{return null;}
  });
- const [digits,setDigits]=useState('');
- const [message,setMessage]=useState(requestId?'':'Allow browser storage to move a hero here.');
+ const [pairing,setPairing]=useState<{digits:string;expiresAt:number}|null>(null);
+ const [message,setMessage]=useState(requestId?'':'Allow browser storage to switch devices.');
  const [finished,setFinished]=useState(!requestId);
  const [closing,setClosing]=useState(false);
  const stopping=useRef(false);
@@ -101,7 +173,7 @@ export function ReceiveHero({code,onReceive,onClose}:Close & {code:string;onRece
   }catch{
    // The move already committed. Keep the request ID so another attempt
    // in this tab can recover the same seat without a second approval.
-   setMessage('Your hero moved, but this browser could not save the seat. Free up storage, then reopen the move in this tab.');
+   setMessage('The switch went through, but this browser could not save the seat. Free up storage, then reopen this window in the same tab.');
    setFinished(true);
    setClosing(false);
    stopping.current=false;
@@ -119,14 +191,14 @@ export function ReceiveHero({code,onReceive,onClose}:Close & {code:string;onRece
     const data=await transfer(code,{action,requestId});
     if(stopped||stopping.current)return;
     if(data.session){await receiveFromPoll(data);return;}
-    if(typeof data.pairingCode==='string'&&/^\d{8}$/.test(data.pairingCode)){
+    if(typeof data.pairingCode==='string'&&/^\d{8}$/.test(data.pairingCode)&&typeof data.expiresAt==='number'){
      try{sessionStorage.setItem(key,requestId);}
      catch{
-      setMessage('Allow browser storage to move a hero here.');
+      setMessage('Allow browser storage to switch devices.');
       setFinished(true);
       return;
      }
-     setDigits(data.pairingCode);
+     setPairing({digits:data.pairingCode,expiresAt:data.expiresAt});
     }
     setMessage('');
    }catch(e){
@@ -161,12 +233,12 @@ export function ReceiveHero({code,onReceive,onClose}:Close & {code:string;onRece
   }
   onClose();
  }
- return <Modal title="Move my hero here" onClose={()=>void close()} dismissible={!closing} className="realm party-devices">
+ return <Modal title="Continue on this device" onClose={()=>void close()} dismissible={!closing} className="realm party-devices">
   <div className="party-device-body">
-   {!finished?<><p>On the device with your hero, open <b>Move my hero</b> in Party camp or the game menu. Enter this code there.</p>
-    <strong className="device-digits">{digits?digits.slice(0,4)+' '+digits.slice(4):'…'}</strong>
-    <p className="device-hint">The code lasts three minutes. Keep this window open.</p></>:null}
-   <p role="status">{message||(digits?'Waiting for approval…':'Connecting…')}</p>
+   {!finished?<><p>On your <b>original device</b>, open <b>Switch devices</b> in the game menu or Party camp. Scan this QR or enter the eight digits, then approve.</p>
+    {pairing?<PairingCode code={code} {...pairing}/>:null}
+    <p className="device-hint">Keep this window open. Your original device will disconnect when you continue here.</p></>:null}
+   {message||!pairing?<p role="status">{message||'Connecting…'}</p>:null}
    <RealmButton onClick={()=>void close()} disabled={closing}>{finished?'Close':'Cancel'}</RealmButton>
   </div>
  </Modal>;

@@ -79,7 +79,7 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
   if(typed&&i<5)boxes.current[i+1]?.focus();
  }
  const status=saved?<p className="jp-status ok" role="status">You have a saved seat as {saved.heroName}.</p>
-  :lookup.state==='found'?(preview!.started?<p className="jp-status" role="status">The adventure is underway. Returning players can move their hero here.</p>:seatsLeft<1?<p className="jp-status bad" role="status">That party is full.</p>:<p className="jp-status ok" role="status"><Check size={13}/>Code verified</p>)
+  :lookup.state==='found'?(preview!.started?<p className="jp-status" role="status">The adventure has started. New players can’t join.</p>:seatsLeft<1?<p className="jp-status bad" role="status">That party is full.</p>:<p className="jp-status ok" role="status"><Check size={13}/>Code verified</p>)
   :lookup.state==='checking'?<p className="jp-status" role="status">Looking for the party…</p>
   :lookup.state==='missing'?<p className="jp-status bad" role="status">No open party uses that code. Check the letters with your host.</p>
   :lookup.state==='error'?<p className="jp-status bad" role="status">Could not reach the party. Try again in a moment.</p>
@@ -113,7 +113,7 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
     </div>
     {status}
     {lookup.state==='error'?<RealmButton small onClick={()=>{setAnswer(null);setRetry(n=>n+1);}}>Retry connection</RealmButton>:null}
-    {joinable&&!saved?<RealmButton small disabled={busy} onClick={()=>setMoving(true)}>Move my hero here</RealmButton>:null}
+    {preview&&!saved?<button type="button" className="switch-link" aria-haspopup="dialog" disabled={busy} onClick={()=>setMoving(true)}>Already playing on another device?</button>:null}
    </section>
    <section className="jp-invite realm-panel" aria-label={preview?'Invitation':'Party preview'} aria-live="polite">
     <div className="jp-invite-frame">
@@ -132,8 +132,8 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
   </div>
   <footer className="qs-footer">
    <RealmButton onClick={onBack}><BackArrow/>Back</RealmButton>
-   {saved?<RealmButton variant="primary" disabled={busy} onClick={()=>onResume(saved.id)}>Resume as {saved.heroName}<Arrow/></RealmButton>
-    :preview&&!joinable?<RealmButton variant="primary" disabled={busy} onClick={()=>setMoving(true)}>Move my hero here<Arrow/></RealmButton>
+   {saved?<RealmButton variant="primary" disabled={busy} onClick={()=>onResume(saved.id)}>Resume adventure<Arrow/></RealmButton>
+    :preview&&!joinable?null
     :<RealmButton variant="primary" minWidth={200} disabled={busy||!joinable} onClick={()=>setStep('hero')}>Join Party<Arrow/></RealmButton>}
   </footer>
   {moving?<ReceiveHero code={code} onClose={()=>setMoving(false)} onReceive={onReceive}/>:null}

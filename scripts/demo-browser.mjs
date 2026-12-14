@@ -934,14 +934,39 @@ async function party(host, guest, phone, origin) {
   const later = host.getByRole('button',{name:/^Later$/i});
   if (await later.isVisible()) await later.click();
   await click(host, /^Menu$/i);
-  await click(host, /Move my hero/i);
+  await click(host, /^Switch devices$/i);
   await phone.setViewportSize({width:390,height:844});
   await phone.goto(invite);
-  await click(phone, /Move my hero here/i);
+  await click(phone, /Already playing on another device/i);
+  await phone.getByRole('dialog',{name:'Continue on this device'}).waitFor();
+  await phone.getByRole('timer').filter({hasText:/[0-3]:\d\d left/}).waitFor();
+  await phone.getByRole('img',{name:'Device switch code'}).waitFor();
   const request = phone.locator('.device-digits').filter({hasText:/\d{4} \d{4}/});
   const digits = (await request.innerText()).replace(/\s/g, '');
-  await host.locator('#device-code').fill(digits);
-  await click(host, /Approve move/i);
+  if(process.env.GAME_SCREENSHOTS){
+    await phone.screenshot({path:'outputs/realms-qa/switch-phone.png'});
+    await host.screenshot({path:'outputs/realms-qa/switch-host.png'});
+  }
+  if(engine==='chromium'){
+    // Present actual rendered QR pixels to the camera reader in memory.
+    const svg=await phone.locator('.device-pairing svg').evaluate(el=>new XMLSerializer().serializeToString(el));
+    await host.evaluate(async svg=>{
+      const img=new Image();
+      img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+      await img.decode();
+      const frame=document.createElement('canvas');frame.width=frame.height=400;
+      frame.getContext('2d').drawImage(img,0,0,400,400);
+      window.scannerStream=frame.captureStream(6);
+      navigator.mediaDevices.getUserMedia=async()=>window.scannerStream;
+    },svg);
+    await click(host,/Scan QR/);
+    await host.waitForFunction(value=>document.querySelector('#device-code')?.value===value,digits);
+    await host.waitForFunction(()=>window.scannerStream.getTracks().every(track=>track.readyState==='ended'));
+    assert.ok(await phone.getByRole('timer').isVisible(),'Scan still requires approval');
+  }
+  await host.locator('#device-code').fill(digits.slice(0,4)+' '+digits.slice(4));
+  assert.equal(await host.locator('#device-code').inputValue(),digits);
+  await click(host, /Approve switch/i);
   await host.getByText(/hero moved|another device/i).first().waitFor();
   assert.equal(await hero(phone), hostName);
   await phone.reload();

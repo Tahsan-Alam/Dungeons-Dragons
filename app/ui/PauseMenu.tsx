@@ -28,10 +28,10 @@ export default function PauseMenu({title,session,heroName,onResume,onSettings,on
     <button type="button" data-tooltip="none" className="pause-item primary" data-autofocus onClick={onResume}>Resume<span>Esc</span></button>
     <button type="button" data-tooltip="none" className="pause-item" onClick={pick(onSettings)}>Settings</button>
     <button type="button" data-tooltip="none" className="pause-item" onClick={pick(onHelp)}>How to play</button>
-    {session?<button type="button" className="pause-item" onClick={()=>setMoving(true)}>Move my hero</button>:null}
     <span className="pause-rule" aria-hidden="true"/>
     <button type="button" data-tooltip="none" className="pause-item" onClick={pick(onAdventures)}>Saved adventures</button>
     <button type="button" data-tooltip="none" className="pause-item" onClick={pick(onTitle)}>Return to the title</button>
+    {session?<button type="button" className="switch-link" aria-haspopup="dialog" onClick={()=>setMoving(true)}>Switch devices</button>:null}
    </nav>
    <p className="pause-note">Your adventure is saved after every move.</p>
   </div>

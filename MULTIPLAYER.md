@@ -19,10 +19,10 @@ All requests use same-origin URLs. POST requests require JSON, at most 8 KiB. Su
 
 ## Invitations and device changes
 
-The locally generated QR and shared link contain only the site root and `?room=ABCDEF`. A saved seat on the same browser can resume from the invitation or by typing the code. On a new device, a player can join an open lobby or request a move, including during play or when all seats are taken.
+The invitation QR and shared link contain only the site root and `?room=ABCDEF`. A saved seat on the same browser can resume from the invitation or by typing the code. On a new device, a player can join an open lobby or request a move, including during play or when all seats are taken.
 
-1. The receiving tab generates a private random UUID and keeps it in session storage. The server supplies eight digits scoped to the room for three minutes. Only enter digits displayed on your own new device.
-2. The device controlling the hero approves the digits. A newer approval for that hero supersedes an earlier pending one. The original device retains control until collection. Cancelling before collection, leaving the room, removal or expiry invalidates the request.
+1. The receiving tab generates a private random UUID and keeps it in session storage. The server supplies eight digits scoped to the room for three minutes. The **Continue on this device** screen shows a countdown and a second QR containing only the room and those digits.
+2. On the original device, **Switch devices** accepts the eight digits or scans the QR locally. Camera access starts on request and stops when scanning ends. Only approve a code from your own device. Scanning fills in the form and always requires **Approve switch**. A newer approval for that hero supersedes an earlier pending one. The original device retains control until collection. Cancelling before collection, leaving the room, removal or expiry invalidates the request.
 3. The receiving tab polls with the private UUID. Collection atomically replaces the seat's token hash and preserves the player ID, host role, turn, game version and replay. The previous device receives `SEAT_MOVED`. If a response is lost, a retry with the same UUID returns the same seat while its new token is valid. Keep that UUID private like an admission request ID.
 
 This moves one online seat at a time. It requires access to the original seat. It does not synchronize solo saves, settings or the rest of the library. An explicit transfer back can restore a locally deleted seat. Ordinary background saves cannot restore it.

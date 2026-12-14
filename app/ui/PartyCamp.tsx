@@ -74,7 +74,7 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
      <p className="camp-meta">{narrator?`Told by ${gameMasterName(narrator)}`:'Your narrator'} · {room.options.rules==='simple'?'Streamlined rules':'Classic rules'}</p>
     </div>
     <div className="camp-leave-row">
-     <RealmButton small disabled={busy} onClick={()=>setDialog('move')}>Move my hero</RealmButton>
+     <button type="button" className="switch-link" disabled={busy} aria-haspopup="dialog" onClick={()=>setDialog('move')}>Switch devices</button>
      <RealmButton small disabled={busy} aria-haspopup="dialog" onClick={()=>setConfirmLeave(true)}>Leave party</RealmButton>
     </div>
    </header>
@@ -127,7 +127,7 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
   </div>
   {confirmLeave?<Modal title="Leave the party?" onClose={()=>setConfirmLeave(false)} className="realm party-devices">
    <div className="party-device-body">
-    <p>Leaving gives up your seat. To keep playing on another device, choose <b>Move my hero</b>.</p>
+    <p>Leaving gives up your seat. To keep playing on another device, choose <b>Switch devices</b>.</p>
     <div className="camp-leave-row">
      <RealmButton small onClick={()=>setConfirmLeave(false)}>Stay</RealmButton>
      <RealmButton small variant="primary" disabled={busy} onClick={async()=>{if(await command({type:'leave'}))onMenu()}}>Leave party</RealmButton>
