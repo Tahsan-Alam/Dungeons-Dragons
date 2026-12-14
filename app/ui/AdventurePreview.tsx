@@ -7,17 +7,19 @@ import {createBoardProjection,figureLayout} from './board-projection';
 import {DepthTerrain,DepthProp,DepthGateway,DepthChest} from './DepthArt';
 import {ActorSprite,spriteTop} from './ActorArt';
 import PassageArt from './PassageArt';
+import {WorldScenery} from './WorldScenery';
+import {themeForStory} from '../../game/world-theme';
 import {useWorldScene} from './world-art-view';
 import {useWorldInk,WorldImage} from './WorldInk';
 
 // Keep the journal read-only. The playable board has its own camera, controls and turn playback.
 const SavedBoard=memo(function SavedBoard({game}:{game:GameState}){
- const ink=useWorldInk(game.options.creation?.story.worldColor);
+ const story=game.options.creation?.story,theme=themeForStory(story),ink=useWorldInk(story?.worldColor);
  const p=createBoardProjection('2.5d',game.width,game.height);
  const actors=localActors(game).filter(a=>!a.defeated);
  const layers:{key:string;y:number;art:ReactNode;actor?:boolean}[]=[];
  for(const tile of game.tiles){
-  if((tile.kind!=='wall'&&!tile.decoration)||isGroundMark(tile.decoration)||tile.decoration==='span')continue;
+  if((tile.kind!=='wall'&&!tile.decoration)||isGroundMark(tile.decoration)||(!theme&&tile.decoration==='span'))continue;
   const faded=actors.some(a=>Math.abs(a.x-tile.x)<=1&&tile.y>=a.y&&tile.y<=a.y+2);
   layers.push({key:`prop-${tile.x}-${tile.y}`,y:tile.y,art:<DepthProp tile={tile} projection={p} faded={faded}/>});
  }
@@ -40,15 +42,17 @@ const SavedBoard=memo(function SavedBoard({game}:{game:GameState}){
  }
  return <svg className="adv-board" viewBox={`0 48 ${p.width} ${p.height-48}`} role="img" aria-label={`Saved board · ${game.sceneName}, round ${game.round}`}>
   {ink.definition}
+  <WorldScenery story={story}>
   <g filter={ink.filter}><DepthTerrain game={game} grid={false} projection={p}/></g>
   {layers.sort((a,b)=>a.y-b.y).map(layer=><g key={layer.key} filter={layer.actor?undefined:ink.filter}>{layer.art}</g>)}
+  </WorldScenery>
  </svg>;
 });
 
 export default function AdventurePreview({game,scene}:{game?:GameState;scene:string}){
  const art=useWorldScene(game?.options.creation?.story,game?.options.biome??'woodland','preview');
  return <div className="adv-preview">
-  <WorldImage worldColor={game?.options.creation?.story.worldColor} src={game?art.src:scene} alt=""/>
+  <WorldImage story={game?.options.creation?.story} painted={art.painted} src={game?art.src:scene} alt=""/>
   {game?<SavedBoard game={game}/>:null}
  </div>;
 }

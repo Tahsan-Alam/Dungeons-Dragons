@@ -26,6 +26,8 @@ import {storyGoal} from '../../game/campaign';
 import {KEEPER_PROFILE,armorOf} from '../../game/keepers';
 import Board,{type Tool,type BoardControls} from './Board';
 import {Icon} from './Art';
+import {CreaturePalette} from './ThemeCreature';
+import {themeForStory} from '../../game/world-theme';
 import {ActorPortrait} from './ActorArt';
 import HeroDetails from './HeroDetails';
 import {approachTarget,guidancePosition,suggestTurn} from '../../game/guidance';
@@ -72,6 +74,7 @@ type Props={previewRef?:Ref<PreviewTurn>;game:GameState;room:RoomView|null;sessi
 export default function PlayTable({game:table,previewRef,room,session,busy,connection,onAction,onMenu,onTitle,onHelp,onAI,onSettings,onTableDialogChange,voice,voiceControls,music,onMusic,onSkip,rollsPending=false,sharedRoll,thread=[],onListen,onNarrate,onSteer,journalRequest,sceneOpen=false,playback}:Props){
  const me=session?.playerId||'you';
  const game=useMemo(()=>playerBoard(table,me),[table,me]);
+ const story=game.options.creation?.story,theme=useMemo(()=>themeForStory(story),[story]);
  const {preferences}=useControls();const board=useRef<BoardControls>(null),journalOpener=useRef<HTMLElement|null>(null),actionPending=useRef(false);
  const[briefing,setBriefing]=useState(false);
  const sideId=useId(),partyToggle=useRef<HTMLButtonElement>(null);
@@ -242,7 +245,7 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
  },[game,pickedId,myTurn,inReach]);
  const range=foe&&mine&&stats?(tiles(mine,foe)>stats.range?'out of range':hasLineOfSight(game,mine,foe)?'in range':'sight blocked'):'';
  const lightPhase=worldLight(game);
- return <main data-light={lightPhase} className={`play-screen ph realm${ownRoll||rollsPending?' rolling':''}${foe?' foe-open':''}`}>
+ return <CreaturePalette.Provider value={theme}><main data-light={lightPhase} className={`play-screen ph realm${ownRoll||rollsPending?' rolling':''}${foe?' foe-open':''}`}>
   <div className="ph-board">
    <Board turnSpeed={preferences.turnSpeed} controlsRef={board} focusId={watching?table.activeActorId:mine?.id} game={game} actor={myTurn?actor:undefined} tool={tool} onTile={(x,y)=>{if(myTurn&&tool==='move')act({type:'move',x,y})}} onActor={clickActor} onPassage={id=>act({type:'passage',passageId:id})} selectedId={selectedId} myTurn={myTurn&&!locked} onMotionChange={setMoving} autoFrame holdFeedback={(!!ownRoll&&!rollShown)||rollsPending}/>
   </div>
@@ -376,5 +379,5 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
        :<button type="button" className="hs-sealed-open" onClick={()=>{setDetailId(null);setNoteShown(true)}}>Break the seal</button>}</div>
      </div>:null}
    </HeroDetails>:null}
- </main>;
+ </main></CreaturePalette.Provider>;
 }

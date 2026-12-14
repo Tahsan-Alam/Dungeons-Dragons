@@ -272,7 +272,7 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
      own={{saved:handmade?ownHeroPreset(s.ownHero,handmade,handmadeArt):null,open:openBench,story:savedIdea,
       editStory:()=>{if(s.storyHero)editIdea(s.storyHero)},ideas:s.world?()=>setShowIdeas(true):undefined}}/>
     :<SetOutStep narrator={narrator} quickGuide={quick?<QuickGuide guise={s.guise} personality={s.personality} disabled={busy}
-     onPick={(guise,personality)=>update({guise,personality})}/>:null} s={s} plan={plan} storyOptions={storyOptions} hero={hero} art={art.scene} thumb={art.thumb} update={update} advanced={advanced} setAdvanced={advanced=>update({advanced})} mode={mode}/>}
+     onPick={(guise,personality)=>update({guise,personality})}/>:null} s={s} plan={plan} storyOptions={storyOptions} hero={hero} art={art.scene} thumb={art.thumb} painted={sceneView.painted} update={update} advanced={advanced} setAdvanced={advanced=>update({advanced})} mode={mode}/>}
   </div>
   <footer className="qs-footer"><RealmButton disabled={summoning||busy} onClick={back}><BackArrow/><span>{bench||sheet?'Heroes':'Back'}</span></RealmButton>{quick||bench||sheet?null:<span className="creator-progress">{complete?'Ready to set out':'Choose in any order'} · {done.filter(Boolean).length} / 3</span>}{forward}</footer>
   {showIdeas?<HeroIdeas scope={creationScope} story={story} narrator={narrator} generated={s.ideas} note={s.ideaNote} setNote={ideaNote=>update({ideaNote})} onGenerate={ideas=>update({ideas})} onEdit={editIdea} onClose={()=>setShowIdeas(false)}/>:null}
@@ -354,8 +354,8 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
  </div>;
 }
 
-type SetOutProps={s:Saved;quickGuide:ReactNode;narrator:ReturnType<typeof masterProfile>;plan:ReturnType<typeof questPlan>;storyOptions:ReactNode;hero:HeroPreset;art:string;thumb:string;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
-function SetOutStep({s,narrator,quickGuide,plan,storyOptions,hero,art,thumb,update,advanced,setAdvanced,mode}:SetOutProps){
+type SetOutProps={s:Saved;quickGuide:ReactNode;narrator:ReturnType<typeof masterProfile>;plan:ReturnType<typeof questPlan>;storyOptions:ReactNode;hero:HeroPreset;art:string;thumb:string;painted:boolean;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
+function SetOutStep({s,narrator,quickGuide,plan,storyOptions,hero,art,thumb,painted,update,advanced,setAdvanced,mode}:SetOutProps){
  const {story,summary}=plan;
  const personality=GAME_MASTER_PERSONALITIES[s.personality];
  const label=gameMasterLabel(narrator);
@@ -366,7 +366,7 @@ function SetOutStep({s,narrator,quickGuide,plan,storyOptions,hero,art,thumb,upda
  return <div className="qs-setout">
   <div className="qs-setout-scene-wrap">
    <section className="qs-setout-scene" aria-label={`${hero.name} at the start of ${story.title}`}>
-    <WorldImage worldColor={story.worldColor} className="qs-setout-bg" src={art} alt=""/>
+    <WorldImage story={story} painted={painted} className="qs-setout-bg" src={art} alt=""/>
     <span className="qs-setout-shadow" style={{left:'68%'}} aria-hidden="true"/>
     <img className="qs-setout-hero" src={hero.art} alt=""/>
    </section>
@@ -375,7 +375,7 @@ function SetOutStep({s,narrator,quickGuide,plan,storyOptions,hero,art,thumb,upda
   </div>
   <section className="qs-summary realm-panel" aria-label="Your quest">
    <div className="qs-summary-rows">
-    <div className="qs-summary-row"><WorldImage worldColor={story.worldColor} src={thumb} alt="" className="qs-summary-thumb"/><div><span className="realm-eyebrow">World</span><strong>{story.title}</strong><span>{settingLine(story)}</span></div></div>
+    <div className="qs-summary-row"><WorldImage story={story} painted={painted} src={thumb} alt="" className="qs-summary-thumb"/><div><span className="realm-eyebrow">World</span><strong>{story.title}</strong><span>{settingLine(story)}</span></div></div>
     <div className="qs-summary-row"><Portrait art={hero.art} face={hero.face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/><div><span className="realm-eyebrow">Hero</span><strong>{hero.name}</strong><span>{hero.className} · {hero.subclass}</span></div></div>
    </div>
    {seg('Length',s.length,LENGTHS,v=>update({length:v}))}

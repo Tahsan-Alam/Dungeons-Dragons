@@ -13,6 +13,9 @@ import {ART_PALETTE,TREE_TONES,worldPigment} from './artPalette.ts';
 import {groundOf,isGroundMark,isSetPieceProp,refugeEdges,SET_PIECE_PROPS,GROUND_MARKS} from '../../game/set-pieces.ts';
 import {GAME_MASTERS,HEROES,TALES} from '../../game/presets.ts';
 import type {Biome,HeroClass,Tile} from '../../game/types';
+import * as themes from '../../game/world-theme.ts';
+import {hash} from '../../game/seed.ts';
+import {useWorldSheet} from './world-art-view.ts';
 import * as nightLight from './night-light.ts';
 
 // Render the actual TSX in Node without a browser or CSS loader. The theme is the
@@ -27,8 +30,13 @@ function load(file:string,overrides:Record<string,unknown>){
 }
 const shared={'./Theme':{useTheme:()=>presentation},'./artPalette':{ART_PALETTE,TREE_TONES,worldPigment},'../../game/structure-board':{boardBiome}};
 const longPlace=load('./LongPlaceArt.tsx',shared),place=load('./PlaceArt.tsx',{...shared,'./LongPlaceArt':longPlace}),pieces=load('./SetPieceArt.tsx',{...shared,'./PlaceArt':place}),setPieces={isGroundMark,isSetPieceProp,groundOf,refugeEdges};
-const art=load('./Art.tsx',shared),veil=load('./NightVeil.tsx',{...shared,'./night-light':nightLight}),depth=load('./DepthArt.tsx',{...shared,'./FieldMarks':load('./FieldMarks.tsx',shared),'./Art':art,'./SetPieceArt':pieces,'./NightVeil':veil,'../../game/set-pieces':setPieces});
-function render(component:React.ElementType,props:Record<string,unknown>){const html=renderToStaticMarkup(React.createElement(component,props));assert.doesNotMatch(html,/NaN|Infinity|<image|<filter/);return html}
+const art=load('./Art.tsx',shared),veil=load('./NightVeil.tsx',{...shared,'./night-light':nightLight});
+const scenery=load('./WorldScenery.tsx',{
+ ...shared,'./ThemeCreature':load('./ThemeCreature.tsx',{'../../game/seed':{hash}}),'./ThemeArt':load('./ThemeArt.tsx',shared),
+ './world-art-view':{useWorldSheet},'../../game/world-theme':themes,'./SetPieceArt':pieces,'./NightVeil':veil,'../../game/set-pieces':setPieces,
+});
+const depth=load('./DepthArt.tsx',{...shared,'./WorldScenery':scenery,'./FieldMarks':load('./FieldMarks.tsx',shared),'./Art':art,'./SetPieceArt':pieces,'./NightVeil':veil,'../../game/set-pieces':setPieces});
+function render(component:React.ElementType,props:Record<string,unknown>){const html=renderToStaticMarkup(React.createElement('svg',null,React.createElement(component,props))).slice(5,-6);assert.doesNotMatch(html,/NaN|Infinity|<image|<filter/);return html}
 const player={id:'you',name:'Hero',heroClass:'knight' as const,color:'#ef997c',bot:false};
 
 test('interface icons keep their outline geometry in either view',()=>{
@@ -52,6 +60,26 @@ test('generated wall decorations retain their identity in the dimensional view',
    if(tile.decoration==='tree'){assert.ok(html.includes(ART_PALETTE.leafDark));assert.ok(!html.includes('depth-prism'),'trees must not turn into stone wall blocks');assert.ok(html.includes(TREE_TONES[(tile.x+tile.y)%3]),'tree color variant stays the same in either view');assert.ok(html.includes(`scale(${.75+(tile.x%3)*.08})`),'tree height keeps its canonical scale')}
   }
   assert.equal(JSON.stringify(game),before,'art must not change game state or its seed');
+ }
+});
+
+test('themed props reuse one local symbol per variation and keep their coordinates and open state',()=>{
+ const projection=createBoardProjection('2.5d',12,10);
+ const tile={x:4,y:4,kind:'wall',decoration:'tree'};
+ for(const direction of ['candy','underwater','cyberpunk','haunted','toys','crystal','overgrown']){
+  const visualTheme=themes.chooseWorldTheme(direction+' world');
+  assert.ok(visualTheme,direction);
+  const props={story:{visualTheme},children:[
+   React.createElement(depth.DepthProp,{tile,projection,key:'tree'}),
+   React.createElement(depth.DepthChest,{...tile,projection,key:'closed',opened:false}),
+   React.createElement(depth.DepthChest,{...tile,projection,key:'open',opened:true}),
+  ]};
+  const markup=render(scenery.WorldScenery,props);
+  const {x,y}=projection.tileCenter(4,4);
+  assert.ok(markup.includes(`translate(${x} ${y})`));
+  const refs=[...markup.matchAll(/href="#([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(new Set(refs).size,3);
+  for(const ref of refs)assert.equal(markup.split('id="'+ref+'"').length,2);
  }
 });
 

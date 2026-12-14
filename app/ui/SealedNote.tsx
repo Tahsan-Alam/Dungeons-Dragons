@@ -34,9 +34,9 @@ export default function SealedNote({game,heroName,gmId,gmName,gmRealName,gmArt,s
  },[]);
  // Opening the seal moves focus to the note itself, so it is read first.
  useLayoutEffect(()=>{if(open&&!opened)(dialog.current?.querySelector('.sn-paper') as HTMLElement|null)?.focus()},[open,opened]);
- const scene=useWorldScene(game.options.creation?.story,game.options.biome,'preview').src,first=heroName.split(' ')[0];
+ const scene=useWorldScene(game.options.creation?.story,game.options.biome,'preview'),first=heroName.split(' ')[0];
  return <dialog ref={dialog} className={`sn-scene realm gm-${gmId} ${open?'is-open':''}`} aria-label={`Sealed note for ${heroName}`}>
-  <WorldImage worldColor={game.options.creation?.story.worldColor} className="sn-backdrop" src={scene} alt="" aria-hidden="true"/>
+  <WorldImage story={game.options.creation?.story} painted={scene.painted} className="sn-backdrop" src={scene.src} alt="" aria-hidden="true"/>
   <div className="sn-wash" aria-hidden="true"/>
   <div className="sn-figure" aria-hidden="true"><img src={gmArt} alt=""/><span className="sn-shadow"/></div>
   <header className="sn-title"><p>Chapter I · The quest begins</p><h1>For your eyes only</h1></header>

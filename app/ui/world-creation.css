@@ -84,6 +84,13 @@ html:root[data-color-mode][data-theme] body .realm .creator-captions button.crea
  .world-actions .realm-primary .realm-btn-face{padding-inline:16px}
 }
 /* World art: where the pictures came from, and what approving will do. */
+.world-materials{margin:14px 0;border-block:1px solid #a9caec36;padding:8px 0}
+.world-materials summary{cursor:pointer;padding:5px 0;font-weight:650;color:#ffdc9e}
+.world-materials dl{margin:6px 0 10px}
+.world-materials dl div{display:grid;grid-template-columns:3.5rem 1fr;gap:8px;padding:3px 0}
+.world-review .world-materials dt{color:#ffdc9e;font-weight:650;text-transform:capitalize}
+.world-materials dd{margin:0}
+.world-materials p{font-size:.91rem;opacity:.84}
 .world-art-source{font-style:italic;opacity:.85}
 .world-art-note{color:#e9a48a}
 .world-art-hint{margin:6px 0 0;font:500 12.5px Inter,system-ui,sans-serif;color:#a9b3be}

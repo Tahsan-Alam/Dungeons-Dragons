@@ -1,5 +1,8 @@
 'use client';
 import {useId,type ImgHTMLAttributes} from 'react';
+import type {StoryBlueprint} from '../../game/creation';
+import {themeForStory} from '../../game/world-theme';
+import {ThemeLandscape} from './ThemeLandscape';
 import {isWorldColor,type WorldColor} from '../../game/world-color';
 
 // Map darks, midtones and highlights separately. A hue rotation would leave
@@ -42,11 +45,14 @@ export function useWorldInk(color?:WorldColor){
 }
 
 /** Only the backdrop, never the guide, hero, controls or text on top. */
-export function WorldImage({worldColor,alt='',...image}:ImgHTMLAttributes<HTMLImageElement>&{worldColor?:WorldColor}){
- const ink=useWorldInk(worldColor);
- if(!ink.filter)return <img alt={alt} {...image}/>;
+export function WorldImage({story,painted,alt='',...image}:ImgHTMLAttributes<HTMLImageElement>&{story?:StoryBlueprint;painted?:boolean}){
+ const worldColor=story?.worldColor,ink=useWorldInk(worldColor);
+ const theme=painted?undefined:themeForStory(story);
+ const art=theme?<ThemeLandscape theme={theme} sheetId={story?.art?.sheet} className={image.className} color={worldColor} filter={ink.filter}/>:
+  <img alt={alt} {...image} data-world-color={worldColor} style={ink.filter?{...image.style,filter:`${ink.filter} var(--scene-light,brightness(1))`}:image.style}/>;
+ if(!ink.filter)return art;
  return <>
   <svg width="0" height="0" style={{position:'absolute'}} aria-hidden="true">{ink.definition}</svg>
-  <img alt={alt} {...image} data-world-color={worldColor} style={{...image.style,filter:`${ink.filter} var(--scene-light,brightness(1))`}}/>
+  {art}
  </>;
 }

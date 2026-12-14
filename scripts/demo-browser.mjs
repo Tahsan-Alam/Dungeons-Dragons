@@ -319,11 +319,90 @@ async function enableMockAI(page,speech=false){
   }}));
 }
 
+async function worldScenery(page,origin,source='local'){
+  const painted=source!=='local',damaged=source==='damaged';
+  const sheet='d'.repeat(32),paints=[],errors=[];
+  let images=0;
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+  page.on('request',r=>{if(r.url().endsWith('/api/ai/world-art'))paints.push(r.postDataJSON())});
+  if(painted){
+    // Simulate a reusable image from the shared library, even with paid painting disabled.
+    const {paintingReferences}=await import('./painting-references.mjs');
+    const references=await paintingReferences();
+    const reference=damaged?references.scene:references.sheet;
+    await page.route('**/api/ai/world-art',route=>{
+      if(route.request().postDataJSON().action!=='prepare')return route.fulfill({json:{rejected:true}});
+      return route.fulfill({json:{art:{sheet,scene:{kind:'curated',key:'reach'},creatures:{}},painted:0,reused:1}});
+    });
+    await page.route('**/api/ai/image/'+sheet,route=>{
+      images++;
+      return route.fulfill({contentType:'image/webp',body:Buffer.from(reference,'base64')});
+    });
+  }
+  await page.goto(origin);
+  assert.match(await page.title(),/Painted Realms/);
+  for(const step of [/New quest/i,/Create your own/i,/Next portrait/i,/Continue to world/i])await click(page,step);
+  await page.locator('#world-message').fill(painted?'A futuristic city with neon assets':'Make the world candy-themed with candy assets');
+  await click(page,/^Create world$/i);
+  const motif=painted?'tech':'candy';
+  const preview=page.locator('.world-preview-art[data-world-theme="'+motif+'"]');
+  await preview.waitFor();
+  await page.locator('.world-materials summary').click();
+  assert.equal(await page.locator('.world-materials dd').count(),4);
+  if(!painted)assert.match(await page.locator('.world-materials').innerText(),/lollipop/i);
+  if(process.env.GAME_SCREENSHOTS&&!painted)await page.screenshot({path:'outputs/candy-preview.png'});
+  for(const step of [/Approve world/i,/Continue to hero/i,/Play as /i,/Begin adventure/i])await click(page,step);
+  await page.locator('.gm-opening .gm-backdrop[data-world-theme="'+motif+'"]').waitFor();
+  await click(page,/^Enter /i);
+  const viewport=page.locator('.board-viewport[data-world-theme="'+motif+'"]');
+  await viewport.waitFor();
+  const later=page.getByRole('button',{name:/^Later$/i});
+  if(await later.isVisible())await later.click();
+  const verify=async()=>{
+    await viewport.locator('[data-theme-ground="'+motif+'"]').waitFor();
+    const pieces=await viewport.locator('use[data-theme-prop]').evaluateAll(els=>els.map(el=>{
+      const ref=el.getAttribute('href');
+      return document.getElementById(ref.slice(1))&&el.getBBox().width>0?el.dataset.themeProp:'missing';
+    }));
+    assert.ok(!pieces.includes('missing'));
+    for(const piece of ['chest','gateway'])assert.ok(pieces.includes(piece));
+    assert.ok(pieces.length>15);
+    if(damaged){
+      assert.equal(await viewport.locator('[data-painted-prop]').count(),0);
+      assert.ok(await viewport.locator('defs g[id$="-tree-0"] path').count()>0);
+    }else if(painted){
+      await viewport.locator('[data-painted-prop="tree"] image').waitFor({state:'attached'});
+      assert.equal(await viewport.locator('[data-painted-prop]').count(),4);
+    }
+    await viewport.locator('.board-actor [data-foe-theme="'+motif+'"]').first().waitFor();
+    assert.equal(await page.locator('vite-error-overlay, nextjs-portal [data-nextjs-dialog-overlay]').count(),0);
+  };
+  await verify();
+  if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/'+motif+(damaged?'-fallback':'')+'-board.png'});
+  await click(page,/Show the tactical map/);
+  await page.getByRole('button',{name:'Show the scene'}).waitFor();
+  await verify();
+  if(process.env.GAME_SCREENSHOTS&&!painted)await page.screenshot({path:'outputs/candy-map.png'});
+  await click(page,/Show the scene/);
+  await page.setViewportSize({width:390,height:844});
+  await verify();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.GAME_SCREENSHOTS&&!painted)await page.screenshot({path:'outputs/candy-mobile.png'});
+  assert.equal(paints.length,damaged?2:1);
+  if(damaged)assert.deepEqual(paints[1],{action:'reject',id:sheet});
+  assert.equal(paints[0].generate,false);
+  assert.equal(paints[0].story.visualTheme.motif,motif);
+  assert.equal(images,painted?1:0);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('World materials reached both board views and mobile with '+(damaged?'local fallback for an invalid sheet':painted?'one cached prop sheet':'built-in candy art'));
+}
+
 async function worldAndVoice(page,origin){
   await enableMockAI(page,true);
-  const brief='Make the world entirely pink. Make all the sounds effects farts.';
+  const brief='Make a candy-themed world. Make the world entirely pink. Make all the sounds effects farts.';
   const requests=[];
-  // The proposal deliberately omits both directions. The approved brief
+  // The proposal deliberately omits all three directions. The approved brief
   // should still reach the actual fixture Worker, room save and board.
   await page.route('**/api/quest/create',route=>route.fulfill({json:{
     source:'openai',reply:'Meet me at the bridge.',
@@ -394,6 +473,8 @@ async function worldAndVoice(page,origin){
   await page.goto(origin+'/?room='+room.code);
   const saved=(await (await restored).json()).room.game.options.creation.story;
   assert.equal(saved.soundTheme,'fart');assert.equal(saved.worldColor,'pink');
+  assert.equal(saved.visualTheme.motif,'candy');
+  await page.locator('.board-viewport[data-world-theme="candy"] use[data-theme-prop="chest"]').waitFor();
   await terrain.waitFor();
   await page.setViewportSize({width:390,height:844});
   await click(page,/^Music and voice$/);
@@ -1333,7 +1414,12 @@ try {
   await guideCollection(await player(),origin);
   await freeformQuest(await player(),origin);
   await assistedQuest(await player(),origin);
-  if(engine==='chromium')await worldAndVoice(await player(),origin);
+  if(engine==='chromium'){
+    await worldAndVoice(await player(),origin);
+    await worldScenery(await player(),origin);
+    await worldScenery(await player(),origin,'cached');
+    await worldScenery(await player(),origin,'damaged');
+  }
   await quickStart(await player(), origin);
   await journal(await player(),origin);
   await solo(await player(), origin);

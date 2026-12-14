@@ -8,6 +8,7 @@ import {CrackMark} from './FieldMarks';
 import {DepthSetPiece,GroundLight,GroundMarkArt,RefugeEdges} from './SetPieceArt';
 import {boardBiome} from '../../game/structure-board';
 import {groundOf,isGroundMark,isSetPieceProp,refugeEdges} from '../../game/set-pieces';
+import {useScenery,ThemedTerrain,ThemeHorizon,themedTile,themedObject} from './WorldScenery';
 import {NightVeil} from './NightVeil';
 import './depth-art.css';
 
@@ -29,6 +30,14 @@ function Prism({projection,width,depth,height,top=P.stoneLight,left=P.stone,righ
 
 /** Only ground is transformed. Props and people remain upright and depth-sort separately. */
 export const DepthTerrain=memo(function DepthTerrain({game,grid,projection}:{game:GameState;grid:boolean;projection:BoardProjection}){
+ const scene=useScenery();
+ if(scene){
+  const {x,y}=projection.point(0,0);
+  return <g className="depth-terrain">
+   <g transform={`translate(${x} ${y})`}><ThemeHorizon scene={scene} width={game.width*50}/></g>
+   <ThemedTerrain scene={scene} game={game} grid={grid} transform={projection.groundTransform}/>
+  </g>;
+ }
  const w=game.width*50,h=game.height*50;
  const corners=[projection.point(0,0),projection.point(w,0),projection.point(w,h),projection.point(0,h)];
  const base=boardBiome(game)==='ruins'?P.ruinGrass:P.grass;
@@ -56,8 +65,10 @@ export const DepthTerrain=memo(function DepthTerrain({game,grid,projection}:{gam
 
 export const DepthProp=memo(function DepthProp({tile,projection,faded=false,lit=false}:{tile:Tile;projection:BoardProjection;faded?:boolean;lit?:boolean}){
  const at=projection.tileCenter(tile.x,tile.y),seed=tile.x*7+tile.y*13,treeSize=.75+(tile.x%3)*.08;
- if((tile.kind!=='wall'&&!tile.decoration)||isGroundMark(tile.decoration)||tile.decoration==='span')return null;
+ const scene=useScenery();
+ if((tile.kind!=='wall'&&!tile.decoration)||isGroundMark(tile.decoration)||(!scene&&tile.decoration==='span'))return null;
  const crack=tile.terrain==='cracked'?<g transform="translate(0 -6)" role="img" aria-label="Cracked obstacle"><CrackMark/></g>:null;
+ if(scene)return <g transform={`translate(${at.x} ${at.y})`} className={`depth-prop${lit?' night-lit':''}`} pointerEvents="none" opacity={faded?.46:1}>{themedTile(scene,tile)}{crack}</g>;
  if(isSetPieceProp(tile.decoration))return <g transform={`translate(${at.x} ${at.y})`} className={`depth-prop depth-set-piece${lit?' night-lit':''}`} pointerEvents="none" opacity={faded?.46:1}><DepthSetPiece prop={tile.decoration}/>{crack}</g>;
  return <g transform={`translate(${at.x} ${at.y})`} className={`depth-prop${lit?' night-lit':''}`} pointerEvents="none" opacity={faded?.46:1}>
   {tile.kind==='wall'&&!tile.decoration?<><ellipse cy="5" rx="27" ry="12" fill={P.ink} opacity=".12"/><Prism projection={projection} width={38} depth={35} height={25+(seed%3)*3}/><path d="M-19 0h38M-6 10v-12m13 6v-10" fill="none" stroke={P.stoneDeep} strokeOpacity=".45" strokeWidth={1.2}/></>:tile.decoration==='tree'?<Tree x={0} y={-24*treeSize} size={treeSize} tone={tile.x+tile.y}/>:tile.decoration==='rock'?<><ellipse cy="3" rx="19" ry="8" fill={P.ink} opacity=".13"/><Prism projection={projection} width={25} depth={24} height={10+(seed%3)*3} top={P.stone} left={P.stoneDark} right={P.stoneDeep}/><path d="m-9-13 10-5 7 4-10 5Z" fill={P.stoneLight} opacity=".5"/></>:tile.decoration==='ruin'?<><ellipse cy="5" rx="22" ry="9" fill={P.ink} opacity=".12"/><Prism projection={projection} width={29} depth={25} height={8}/><g transform="translate(-7 -5)"><Prism projection={projection} width={12} depth={15} height={34}/></g><g transform="translate(9 -2)"><Prism projection={projection} width={11} depth={15} height={25}/></g><path d="m-16-15 10 5m8-5 11-5" fill="none" stroke={P.stoneDark} strokeWidth={1.3}/></>:tile.decoration==='flower'?<><ellipse cy="3" rx="11" ry="4" fill={P.ink} opacity=".08"/><path d="M-5 1V-10m11 11V-5" stroke={P.leafDark} strokeWidth="2"/>{<><circle cx="-5" cy="-12" r="4" fill={P.flower}/><circle cx="6" cy="-7" r="3.5" fill={P.flower}/><circle cx="-6" cy="-13" r="1.5" fill={P.flowerLight}/></>}</>:tile.decoration==='mushroom'?<><ellipse cy="3" rx="12" ry="5" fill={P.ink} opacity=".1"/><path d={'M-2 1v-12h5V1Z'} fill={P.barkLight}/><path d={'M-10-10q10-20 20 0Z'} fill={P.mushroom} stroke={P.ink} strokeWidth="1"/><path d={'m-5-13 2-2m6 1 1 1'} fill={P.accentLight} stroke={P.accentLight} strokeWidth="2"/></>:null}
@@ -66,7 +77,8 @@ export const DepthProp=memo(function DepthProp({tile,projection,faded=false,lit=
 });
 
 export function DepthChest({x,y,opened,projection}:{x:number;y:number;opened:boolean;projection:BoardProjection}){
- const at=projection.tileCenter(x,y);
+ const scene=useScenery(),at=projection.tileCenter(x,y);
+ if(scene)return <g transform={`translate(${at.x} ${at.y})`} className="depth-chest" pointerEvents="none" role="img" aria-label="Chest">{themedObject(scene,'chest',opened)}</g>;
  return <g transform={`translate(${at.x} ${at.y})`} className={`depth-chest`} pointerEvents="none" role="img" aria-label="Chest">
   <ellipse cy="9" rx="23" ry="10" fill={P.ink} opacity=".15"/>
   {opened?<><path d="m-18-12 8-23 28 10-8 23Z" fill={P.chest} stroke={P.ink} strokeWidth={1.4}/><path d="m-14-14 6-15 22 8-6 15Z" fill={P.chestTrim}/></>:null}
@@ -77,7 +89,8 @@ export function DepthChest({x,y,opened,projection}:{x:number;y:number;opened:boo
 }
 
 export function DepthGateway({x,y,active,projection}:{x:number;y:number;active:boolean;projection:BoardProjection}){
- const at=projection.tileCenter(x,y),base=active?P.gatewayActive:P.gateway;
+ const scene=useScenery(),at=projection.tileCenter(x,y),base=active?P.gatewayActive:P.gateway;
+ if(scene)return <g transform={`translate(${at.x} ${at.y})`} className="depth-gateway" pointerEvents="none" role="img" aria-label="Gateway">{themedObject(scene,'gateway',active)}</g>;
  return <g transform={`translate(${at.x} ${at.y})`} className={`depth-gateway`} pointerEvents="none" role="img" aria-label="Gateway">
   <ellipse cy="5" rx="29" ry="12" fill={P.ink} opacity=".12"/>
   <Prism projection={projection} width={36} depth={36} height={4} top={base} left={P.stoneDark} right={P.stoneDeep}/>

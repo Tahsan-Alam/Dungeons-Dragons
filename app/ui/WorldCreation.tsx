@@ -1,4 +1,5 @@
 'use client';
+import {themeForStory} from '../../game/world-theme';
 import {WorldImage} from './WorldInk';
 import {useEffect,useRef,useState} from 'react';
 import {Mic,MicOff,PhoneOff,Volume2,VolumeX} from 'lucide-react';
@@ -70,6 +71,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
  const aiBlocked=savedAI&&(!access?.unlocked||!access.configured?.adventures);
  const voiceAvailable=savedAI&&!aiBlocked&&!!access?.audioAvailable;
  const shown=proposal??approved,paintArt=savedAI&&!aiBlocked&&!!access?.worldArtAvailable;
+ const theme=themeForStory(shown??undefined);
  const preview=useWorldScene(shown??undefined,shown?.biome??'woodland','preview');
  const context=JSON.stringify({focus:'story',personality,world:shown?.world,synopsis:shown?.synopsis.slice(0,400)});
  const live=useLiveNarrator({enabled:voiceAvailable,scope,narrator:profile,context,onRequest:text=>requestRef.current(text)});
@@ -151,11 +153,16 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
     {lines.length>1?<details className="world-history"><summary>Conversation</summary><ol>{lines.map((entry,index)=><li key={index}><strong>{entry.role==='player'?'You':speaker}</strong><p>{entry.text}</p></li>)}</ol></details>:null}
    </section>
    <section ref={review} tabIndex={-1} className="realm-panel world-review" aria-label={shown?`World preview, ${shown.title}`:'World preview'}>
-    {shown?<><WorldImage worldColor={shown.worldColor} className={`world-preview-art${preview.painted?' painted':''}`} src={preview.src} alt=""/>
+    {shown?<><WorldImage story={shown} painted={preview.painted} className={`world-preview-art${preview.painted?' painted':''}`} src={preview.src} alt=""/>
      <div className="world-preview-body">
-      <p className="realm-eyebrow">{proposal?proposalKind:'Approved world'} · {shown.biome}</p>
+      <p className="realm-eyebrow">{proposal?proposalKind:'Approved world'} · {theme?.name??shown.biome}</p>
       <h2>{shown.title}</h2><p>{shown.world} · {shown.timeline}</p><p>{shown.synopsis}</p>
       {shown.landscape?<p>{shown.landscape}</p>:null}
+      {theme?<details className="world-materials">
+       <summary>Board art · {theme.name}</summary>
+       <dl>{(['tree','wall','rock','chest'] as const).map(kind=><div key={kind}><dt>{kind}</dt><dd>{theme[kind]}</dd></div>)}</dl>
+       <p>These are the planned materials. The board uses illustrated pieces when a custom painting is unavailable.</p>
+      </details>:null}
       {shown.worldColor||shown.soundTheme?<p className="world-art-source">{[shown.worldColor&&`Palette · ${shown.worldColor}`,shown.soundTheme&&`Sounds · ${shown.soundTheme}`].filter(Boolean).join('  /  ')}</p>:null}
       <h3>Places</h3><ol>{shown.locations.map((place,index)=><li key={index}>{place}</li>)}</ol>
       <RequestedStructures structures={shown.structures}/>
@@ -168,7 +175,9 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
       {proposal?<><div className="world-actions"><RealmButton variant="primary" disabled={creation.pending||artWork!=='idle'} onClick={()=>void approve()}>{artWork==='painting'?'Painting your world…':artWork==='choosing'?'Choosing art…':'Approve world'}</RealmButton>
        <RealmButton disabled={creation.pending||artWork!=='idle'} onClick={revise}>Revise</RealmButton>
        <button type="button" className="qs-link" disabled={creation.pending||artWork!=='idle'} onClick={()=>{version.current++;update({brief:undefined,proposal:undefined});setArtNote('');revise();}}>Discard proposal</button></div>
-       <p className="world-art-hint">{paintArt?'Approving can use the shared allowance to paint new scenes and creatures.':'On approval, the server matches your brief and world to existing art for free.'}</p></>:null}
+       <p className="world-art-hint">{paintArt?'Approval can use your allowance for up to four new paintings.':theme?'Themed board included. No painting costs.':'Matching existing artwork is free.'}
+        {savedAI&&access?.configured?.worldArt&&controls.onAISettings?<>{' '}<button type="button" className="qs-link" onClick={controls.onAISettings} disabled={artWork!=='idle'}>World art · {paintArt?'On':'Off'}</button></>:null}
+       </p></>:null}
       {!aiBlocked?<button type="button" className="qs-link world-reroll" disabled={creation.pending||artWork!=='idle'} onClick={()=>void converse(brief,false,true)}>Reroll world</button>:null}
      </div></>:<><img className="world-preview-art" src={SCENE_FOR_BIOME[tale.biome].scene} alt=""/><div className="world-preview-body">
       <h2>Start with a tale</h2><p>Prefer a ready-made world? Pick one to explore or revise.</p>

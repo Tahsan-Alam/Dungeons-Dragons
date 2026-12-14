@@ -30,7 +30,7 @@ export default function AdventureEnd({game,caption,reading,onReplay,onAdventures
  const recap=adventureRecap(game),won=game.status==='victory',story=game.options.creation?.story;
  const highlight=recap.highlight;
  const coda=epilogue(game);
- const scene=useWorldScene(story,game.options.biome,'preview').src;
+ const scene=useWorldScene(story,game.options.biome,'preview');
  const narrator=game.options.creation?.narrator, narratorLabel=gameMasterLabel(narrator);
  const view=won?routeView(game):null,figure=gameMasterArt(narrator);
  const headline=view&&story?routeHeadline(view,story.locations):won?'The lantern is restored':'The lantern dims';
@@ -39,7 +39,7 @@ export default function AdventureEnd({game,caption,reading,onReplay,onAdventures
   <div className="ae-layout">
    <div className={`ae-visual${view&&story?' ae-road':''}`}>
     {view&&story?<RouteMap view={view} places={story.locations} animate={!reducedMotion} motion={!reducedMotion}/>
-     :<><WorldImage worldColor={story?.worldColor} className="ae-scene" src={scene} alt="" aria-hidden="true"/><div className="ae-wash" aria-hidden="true"/>
+     :<><WorldImage story={story} painted={scene.painted} className="ae-scene" src={scene.src} alt="" aria-hidden="true"/><div className="ae-wash" aria-hidden="true"/>
       <div className={`ae-figure${figure.legacy?'':' ae-tower'}`} aria-hidden="true"><GuideImage profile={narrator} alt=""/></div></>}
    </div>
    <section className="ae-panel" aria-label="Adventure recap">
