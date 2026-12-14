@@ -42,8 +42,6 @@ export function useAudio(){
  useEffect(()=>{applyEngine(preferences)},[preferences,applyEngine]);
  // Voice turned all the way down in another tab: stop reading (the line's own end handler clears Speaking).
  useEffect(()=>{if(preferences.voiceVolume===0&&currentLine.current&&'speechSynthesis'in window)window.speechSynthesis.cancel()},[preferences.voiceVolume]);
- // The music steps back while a voice reads the story.
- useEffect(()=>{sound.duck(speaking)},[speaking]);
  const readCaption=useCallback((text:string,personality:string|null=lastPersonality.current)=>{
   stopSpeech();
   if(!text||levelsSnapshot().voiceVolume===0||!('speechSynthesis'in window)||typeof window.SpeechSynthesisUtterance!=='function')return;
@@ -79,5 +77,5 @@ export function useAudio(){
  const setMusicVolume=useCallback((value:number)=>updatePreferences({musicVolume:value}),[updatePreferences]);
  const setInterfaceVolume=useCallback((value:number)=>updatePreferences({interfaceVolume:value}),[updatePreferences]);
  const setHoverSounds=useCallback((value:boolean)=>updatePreferences({hoverSounds:value}),[updatePreferences]);
- return{voice,speaking,muted:gameMuted(preferences),toggleMute,music:preferences.musicOn,effects:preferences.effectsOn,interfaceSounds:preferences.interfaceOn,available,speak,toggleVoice,toggleMusic,toggleEffects,setGeneratedSfx,toggleInterfaceSounds,preferences,setVoiceVolume,setSpeechRate,setNarratorVoice,voices,setMusicVolume,setAmbienceVolume,setEffectsVolume,previewVoice,...interfaceAudio,setInterfaceVolume,setHoverSounds};
+ return{voice,speaking,muted:gameMuted(preferences),toggleMute,music:preferences.musicOn,effects:preferences.effectsOn,interfaceSounds:preferences.interfaceOn,available,speak,readCaption,stopSpeech,toggleVoice,toggleMusic,toggleEffects,setGeneratedSfx,toggleInterfaceSounds,preferences,setVoiceVolume,setSpeechRate,setNarratorVoice,voices,setMusicVolume,setAmbienceVolume,setEffectsVolume,previewVoice,...interfaceAudio,setInterfaceVolume,setHoverSounds};
 }

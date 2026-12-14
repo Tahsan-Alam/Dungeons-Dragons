@@ -55,7 +55,7 @@ export default function AskScene({game,room,session,thread,reading,talking=false
      :last?<><p className="gm-asked">You asked: <span>{last.question}</span></p><p className="gm-line">“{last.answer}”</p><small className="gm-note">{last.local?'Built-in guidance':'AI guidance'}{earlier?' · Board has changed':''}</small>
       <div className="gm-answer-tools">
        {!earlier&&onPreview&&isTurnQuestion(last.question)?<TurnAdvice game={game} playerId={session?.playerId??'you'} onPreview={onPreview} compact/>:null}
-       {onListen?<button type="button" className="gm-link" onClick={()=>onListen(last.answer)}><Icon name="sound" size={14}/>Listen</button>:null}
+       {onListen?<button type="button" className="gm-link" onClick={()=>onListen(last.answer)}><Icon name="sound" size={14}/>Device voice</button>:null}
       </div></>
      :<><p className="gm-line">“{currentNarration(game)}”</p>{reading}</>}
     </div>

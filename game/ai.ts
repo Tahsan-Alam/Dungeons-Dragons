@@ -84,9 +84,17 @@ const COLOR = /^#[\da-f]{6}$/i;
 const fixture = <T>(data: T): FixtureResult<T> => ({ data, provider: 'scripted', model: null, costUsd: 0, externalRequest: false });
 const boundedText = (text: string, limit: number) => text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
 
+/** A move doesn't erase the chapter's reading. Never reuse one once a
+ * newer story event has arrived, including when revisiting another board. */
+export function savedReading(game:GameState){
+  const record=game.story?.narrations.at(-1);
+  const latest=game.events.findLast(event=>event.kind==='story');
+  return record&&(record.eventId===game.eventSequence||
+    (game.options.aiEnabled&&latest&&record.eventId>=latest.id&&record.eventId<game.eventSequence))?record:undefined;
+}
 /** Shared caption for the story panel and optional speech; uses committed story events. */
 export function currentNarration(game: GameState): string {
-  const accepted=game.story?.narrations.find(n=>n.eventId===game.eventSequence);
+  const accepted=savedReading(game);
   if(accepted)return accepted.caption;
   const story = [...game.events].reverse().find(event => event.kind === 'story');
   return boundedText(story?.text ?? `${boardName(game)}. ${game.objective}`, NARRATION_LIMITS.caption);

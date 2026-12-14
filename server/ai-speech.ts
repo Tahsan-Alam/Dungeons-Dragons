@@ -3,8 +3,7 @@ import {reportedUsage,tokenEstimate} from './ai-pricing.ts';
 // Protocol/rates verified 2026-11-05; see AI-OPTIONS.md for official sources.
 export const SPEECH_MODEL = 'gpt-realtime-2.1-mini';
 export const SPEECH_VOICE = 'marin';
-/** Optional voice per Game Master personality (AI_SPEECH_VOICES=personality). Off by default: every line uses marin.
-    Before switching it on, confirm these Realtime voices on the current model and run the listening test (AI-OPTIONS.md). */
+/** Per-personality Realtime voices. A deployment can opt back into marin. */
 export const SPEECH_VOICES = ['marin', 'cedar', 'ash', 'verse'] as const;
 export type SpeechVoice = typeof SPEECH_VOICES[number];
 const PERSONALITY_VOICE: Record<string, SpeechVoice> = {steady: 'cedar', compassionate: 'marin', severe: 'ash', mischievous: 'verse'};
@@ -12,7 +11,8 @@ export const speechVoiceFor = (personality: string | undefined, enabled: boolean
 export const SPEECH_VERSION = 'realtime-v1';
 export const SPEECH_TOKENS = 7200;
 export const SPEECH_INPUT_BYTES = 4096;
-export const SPEECH_AUDIO_BYTES = 8000 * 120; // G.711 mu-law, 8 kHz, <=120 seconds.
+const OUTPUT_FORMAT={type:'audio/pcm',rate:24000} as const;
+export const SPEECH_AUDIO_BYTES = 24000 * 2 * 120; // 16-bit mono, at most two minutes.
 export const SPEECH_CACHE_BYTES = 321_000;
 // Upper bound text input (bytes + framing), ALL output charged at audio rate.
 // 2x margin also covers cached input/write accounting; no audio/image input,
@@ -25,12 +25,12 @@ export const speechRequest = (caption:string,style='',maxOutputTokens=SPEECH_TOK
  // Quote the approved caption as data; the transcript gate remains authoritative.
  conversation:'none',output_modalities:['audio'],instructions:deliveryInstructions(style)+'\nSay exactly the following quoted caption (without the quotation marks):\n'+JSON.stringify(caption),tools:[],tool_choice:'none',
  max_output_tokens:maxOutputTokens,reasoning:{effort:'minimal'},
- audio:{output:{format:{type:'audio/pcmu'},voice}},
+ audio:{output:{format:OUTPUT_FORMAT,voice}},
  input:[],
 }});
 export const validSpeechInput = (caption:string) => !!caption.trim() && caption.length<=600 &&
  !/[\u0000-\u001f<>]/.test(caption) && new TextEncoder().encode(JSON.stringify(speechRequest(caption))).length<=SPEECH_INPUT_BYTES;
-export interface SpeechClip {version:typeof SPEECH_VERSION;mulaw:string;}
+export interface SpeechClip {version:typeof SPEECH_VERSION;mulaw:string;rate?:8000|12000|24000;}
 export interface SpeechResult {clip:SpeechClip;usage:{input:number;output:number};}
 export class SpeechFailure extends Error {
  readonly outcome:string;readonly httpStatus?:number;
@@ -48,7 +48,46 @@ const normalized = (text:string) => {
  const value=text.trim().replace(/\s+/g,' ');
  return ((value.startsWith('"')&&value.endsWith('"'))||(value.startsWith('“')&&value.endsWith('”')))&&value.length>=2?value.slice(1,-1).trim():value;
 };
-const base64 = (bytes:Uint8Array) => btoa(Array.from(bytes,b=>String.fromCharCode(b)).join(''));
+function base64(bytes:Uint8Array){
+ let value='';
+ // Multiples of three keep padding confined to the last piece.
+ for(let i=0;i<bytes.length;i+=24576)value+=btoa(String.fromCharCode(...bytes.subarray(i,i+24576)));
+ return value;
+}
+
+// Encode the 24 kHz output as one byte per sample for compact playback.
+function encodeSpeech(pcm:Uint8Array):SpeechClip {
+ const samples=pcm.byteLength/2,view=new DataView(pcm.buffer,pcm.byteOffset,pcm.byteLength);
+ const encoded=new Uint8Array(samples);
+ for(let i=0;i<samples;i++){
+  const v=view.getInt16(i*2,true),magnitude=Math.min(32635,Math.abs(v))+132;
+  const exponent=24-Math.clz32(magnitude);
+  encoded[i]=~((v<0?128:0)|(exponent<<4)|((magnitude>>(exponent+3))&15))&255;
+ }
+ return {version:SPEECH_VERSION,mulaw:base64(encoded),rate:24000};
+}
+
+// Only the shared cache reduces long clips to fit the existing budget.
+export function cacheSpeech(clip:SpeechClip):SpeechClip {
+ if(clip.rate!==24000||clip.mulaw.length<=320000)return clip;
+ const bytes=atob(clip.mulaw);
+ const stride=bytes.length<=480000?2:3;
+ if(bytes.length>720000)return clip; // one-shot delivery
+ const samples=Math.floor(bytes.length/stride);
+ // Each group represents one sample at the lower rate. Average in linear
+ // PCM, never the companded values.
+ const pcm=new Uint8Array(samples*2),view=new DataView(pcm.buffer);
+ for(let i=0;i<samples;i++){
+  let total=0;
+  for(let j=0;j<stride;j++)total+=decodeSample(bytes.charCodeAt(i*stride+j));
+  view.setInt16(i*2,Math.round(total/stride),true);
+ }
+ return {...encodeSpeech(pcm),rate:stride===2?12000:8000};
+}
+function decodeSample(byte:number){
+ const u=(~byte)&255,sample=(((u&15)<<3)+132)<<((u>>4)&7);
+ return u&128?132-sample:sample-132;
+}
 
 export function realtimeSpeech(key:string,caption:string,transport:typeof fetch,signal?:AbortSignal,timeoutMs=60_000,style='',maxAudioBytes=SPEECH_AUDIO_BYTES,maxOutputTokens=SPEECH_TOKENS,voice:SpeechVoice=SPEECH_VOICE):Promise<SpeechResult> {
  const output=JSON.stringify(speechRequest(caption,style,maxOutputTokens,voice));
@@ -71,15 +110,15 @@ export function realtimeSpeech(key:string,caption:string,transport:typeof fetch,
    try{
     if(typeof event.data!=='string'||event.data.length>350_000)throw new Error();
     wireBytes+=new TextEncoder().encode(event.data).length;
-    if(++events>8000||wireBytes>4_000_000)throw new Error();
+    if(++events>8000||wireBytes>10_000_000)throw new Error();
     const e=JSON.parse(event.data);if(!e||typeof e.type!=='string')throw new Error();
     if(e.type==='error'){failure='provider_error';throw new Error();}
     if(e.type==='session.created'){
      if(phase!=='connecting')throw new Error();phase='configuring';failure='session_configuration';
-     socket!.send(JSON.stringify({type:'session.update',session:{type:'realtime',instructions:deliveryInstructions(style),output_modalities:['audio'],tools:[],tool_choice:'none',max_output_tokens:maxOutputTokens,reasoning:{effort:'minimal'},audio:{input:{turn_detection:null,transcription:null},output:{format:{type:'audio/pcmu'},voice}}}}));
+     socket!.send(JSON.stringify({type:'session.update',session:{type:'realtime',instructions:deliveryInstructions(style),output_modalities:['audio'],tools:[],tool_choice:'none',max_output_tokens:maxOutputTokens,reasoning:{effort:'minimal'},audio:{input:{turn_detection:null,transcription:null},output:{format:OUTPUT_FORMAT,voice}}}}));
     }else if(e.type==='session.updated'){
      const s=e.session;
-     if(phase!=='configuring'||s?.max_output_tokens!==maxOutputTokens||s.audio?.input?.turn_detection!==null||s.audio?.input?.transcription!==null||s.audio?.output?.format?.type!=='audio/pcmu'||s.audio?.output?.voice!==voice||s.tool_choice!=='none'||s.tools?.length!==0)throw new Error();
+     if(phase!=='configuring'||s?.max_output_tokens!==maxOutputTokens||s.audio?.input?.turn_detection!==null||s.audio?.input?.transcription!==null||s.audio?.output?.format?.type!==OUTPUT_FORMAT.type||s.audio.output.format.rate!==OUTPUT_FORMAT.rate||s.audio?.output?.voice!==voice||s.tool_choice!=='none'||s.tools?.length!==0)throw new Error();
      phase='responding';failure='invalid_response';requested=true;socket!.send(output);
     }else if(e.type==='response.created'){
      if(phase!=='responding'||responseId||typeof e.response?.id!=='string')throw new Error();responseId=e.response.id;
@@ -105,8 +144,9 @@ export function realtimeSpeech(key:string,caption:string,transport:typeof fetch,
      const r=e.response,usage=reportedUsage(r?.usage),item=r?.output?.[0],content=item?.content?.[0];
      if(typeof content?.transcript==='string'&&normalized(content.transcript)!==normalized(caption)){failure='final_transcript_mismatch';throw new Error();}
      if(!responseId||r.id!==responseId||r.status!=='completed'||!audioDone||!transcriptDone||!bytes||r.output?.length!==1||item.type!=='message'||item.role!=='assistant'||item.id!==itemId||item.content?.length!==1||content.type!=='output_audio'||typeof content.transcript!=='string'||normalized(content.transcript)!==normalized(caption)||!usage||usage.input>SPEECH_INPUT_BYTES+2048||usage.output>maxOutputTokens)throw new Error();
+     if(bytes%2)throw new Error();
      const all=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length;}
-     requested=false;finish({clip:{version:SPEECH_VERSION,mulaw:base64(all)},usage});
+     requested=false;finish({clip:encodeSpeech(all),usage});
     }
    }catch{finish();}
   };
@@ -127,11 +167,13 @@ export function speechDataUrl(value:unknown):string|null {
  const clip=value as SpeechClip|null;
  if(clip?.version!==SPEECH_VERSION||typeof clip.mulaw!=='string'||clip.mulaw.length>Math.ceil(SPEECH_AUDIO_BYTES/3)*4)return null;
  try{
-  const raw=atob(clip.mulaw);if(!raw.length||raw.length>SPEECH_AUDIO_BYTES)return null;
+  const rate=clip.rate??8000;
+  if(![8000,12000,24000].includes(rate))return null;
+  const raw=atob(clip.mulaw);if(!raw.length||raw.length>rate*120)return null;
   const bytes=new Uint8Array(44+raw.length*2),view=new DataView(bytes.buffer);
   const label=(offset:number,text:string)=>{for(let i=0;i<text.length;i++)bytes[offset+i]=text.charCodeAt(i);};
-  label(0,'RIFF');view.setUint32(4,bytes.length-8,true);label(8,'WAVEfmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,8000,true);view.setUint32(28,16000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);label(36,'data');view.setUint32(40,raw.length*2,true);
-  for(let i=0;i<raw.length;i++){const u=(~raw.charCodeAt(i))&255;const sample=(((u&15)<<3)+132)<<((u>>4)&7);view.setInt16(44+i*2,u&128?132-sample:sample-132,true);}
+  label(0,'RIFF');view.setUint32(4,bytes.length-8,true);label(8,'WAVEfmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);label(36,'data');view.setUint32(40,raw.length*2,true);
+  for(let i=0;i<raw.length;i++)view.setInt16(44+i*2,decodeSample(raw.charCodeAt(i)),true);
   return 'data:audio/wav;base64,'+base64(bytes);
  }catch{return null;}
 }

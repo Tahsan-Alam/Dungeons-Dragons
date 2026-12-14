@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {realtimeSpeech,speechDataUrl,speechRequest,SPEECH_TOKENS,SPEECH_MODEL,speechReservation,SPEECH_CACHE_BYTES,SPEECH_AUDIO_BYTES} from './ai-speech.ts';
+import {cacheSpeech,realtimeSpeech,speechDataUrl,speechRequest,SPEECH_TOKENS,SPEECH_MODEL,speechReservation,SPEECH_CACHE_BYTES,SPEECH_AUDIO_BYTES} from './ai-speech.ts';
 import {GameAI} from './ai-service.ts';
 import {aiOutputTokens} from './ai-config.ts';
 import {BudgetLedger,MemoryLedger,DEFAULT_CAPS,LEDGER_BYTES} from './ai-ledger.ts';
@@ -45,8 +45,28 @@ test('bounded Realtime protocol produces verified PCM WAV and closes, without to
  assert.ok(m.socket.closed);assert.equal(m.socket.sent.filter(e=>e.type==='response.create').length,1);
  const request=m.socket.sent[1];assert.deepEqual(request,speechRequest(caption));assert.equal(request.response.max_output_tokens,SPEECH_TOKENS);assert.deepEqual(request.response.tools,[]);assert.equal(request.response.conversation,'none');
  assert.ok(!m.socket.sent.some(e=>e.type.includes('input_audio_buffer')));
- const wav=Buffer.from(speechDataUrl(result.clip)!.split(',')[1],'base64');assert.equal(wav.toString('ascii',0,4),'RIFF');assert.equal(wav.readUInt32LE(24),8000);assert.equal(wav.length,1644);assert.equal(wav.readInt16LE(44),0);
+ const wav=Buffer.from(speechDataUrl(result.clip)!.split(',')[1],'base64');assert.equal(wav.toString('ascii',0,4),'RIFF');assert.equal(wav.readUInt32LE(24),24000);assert.equal(wav.length,844);assert.equal(wav.readInt16LE(44),0);
  assert.deepEqual(result.usage,{input:100,output:80});
+});
+test('chapter readings use the chosen personality in both session and response unless explicitly disabled',async()=>{
+ for(const [mood,voice,override] of [['steady','cedar'],['compassionate','marin'],['severe','ash'],['mischievous','verse'],['severe','marin','marin']]){
+  const m=mock(),ai=new GameAI({...config,speechVoices:override},new BudgetLedger(new MemoryLedger()),m.transport);
+  assert.ok(await ai.speak('room',record,true,undefined,'','',false,mood));
+  for(const item of m.socket.sent.slice(0,2)){
+   const audio=(item.session??item.response) as {audio:{output:{voice:string}}};
+   assert.equal(audio.audio.output.voice,voice);
+  }
+ }
+});
+test('legacy clips keep their rate and longer wideband readings fit the old cache budget',()=>{
+ const legacy={version:'realtime-v1' as const,mulaw:btoa('\xff'.repeat(8000))};
+ const wav=Buffer.from(speechDataUrl(legacy)!.split(',')[1],'base64');
+ assert.equal(wav.readUInt32LE(24),8000);
+ for(const seconds of [10,15,28]){
+  const compact=cacheSpeech({...legacy,rate:24000,mulaw:btoa('\xff'.repeat(24000*seconds))});
+  assert.ok(JSON.stringify(compact).length<SPEECH_CACHE_BYTES);
+  assert.equal(atob(compact.mulaw).length/compact.rate!,seconds);
+ }
 });
 test('audio reserves before connecting, deduplicates rooms/players/events and survives restart or disable',async()=>{
  const store=new MemoryLedger(),ledger=new BudgetLedger(store),m=mock();
@@ -133,7 +153,7 @@ test('a series of ten-second clips evicts only old audio and preserves charges a
  await ledger.reserve('story','first',1);await ledger.finish('story',{caption:'A fixed fact'});
  let calls=0;
  const ai=()=>new GameAI(config,new BudgetLedger(store,caps),async(url,init)=>{
-  calls++;const sequence=events();sequence[1].delta=btoa('a'.repeat(80_000));return mock(sequence).transport(url,init);
+  calls++;const sequence=events();sequence.splice(1,1,...Array.from({length:3},()=>({type:'response.output_audio.delta',...fields,delta:btoa('a'.repeat(160_000))})));return mock(sequence).transport(url,init);
  });
  for(let i=0;i<12;i++){
   assert.ok((await ai().speak('room-'+i,record))?.startsWith('data:audio/wav;base64,'));
@@ -226,10 +246,10 @@ test('observed live enclosing quotes preserve exact words; interior and unbalanc
 
 test('longer speech is delivered once without exceeding reusable ledger storage or charging a replay',async()=>{
  const sequence=events();
- sequence.splice(1,1,...Array.from({length:50},()=>({type:'response.output_audio.delta',...fields,delta:btoa('\xff'.repeat(8000))})) );
+ sequence.splice(1,1,...Array.from({length:50},()=>({type:'response.output_audio.delta',...fields,delta:btoa('\xff'.repeat(48000))})) );
  const m=mock(sequence),store=new MemoryLedger(),ledger=new BudgetLedger(store),ai=new GameAI(config,ledger,m.transport);
  const audio=await ai.speak('room',record);assert.ok(audio);assert.equal(m.calls,1);
- const wav=Buffer.from(audio!.split(',')[1],'base64');assert.equal(wav.length,800044);
+ const wav=Buffer.from(audio!.split(',')[1],'base64');assert.equal(wav.length,2400044);
  const receipt=Object.values((await store.read()).entries)[0];assert.equal(receipt.status,'done');assert.deepEqual(receipt.result,{speechDelivered:true});
  assert.ok(Buffer.byteLength(JSON.stringify(await store.read()))<LEDGER_BYTES);
  assert.equal(await ai.speak('room',record),null);assert.equal(m.calls,1);

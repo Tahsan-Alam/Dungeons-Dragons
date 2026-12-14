@@ -69,7 +69,7 @@ export default function AISettings({generatedEffects,onGeneratedEffects}:{genera
   <MenuRow name="AI adventures" id={`${id}-adventures`} why={configured?.adventures?'OpenAI uses your brief, characters and game events to shape the story and answer questions.':'Use the built-in storyteller and play without an AI service.'}>
    {configured?.adventures||aiAdventures?<OnOff label="AI adventures" describedBy={`${id}-adventures`} disabled={busy||(!aiAdventures&&(!on||!configured?.adventures))} on={aiAdventures} onChange={setAIAdventures}/>:<FeatureStatus access={access}/>}
   </MenuRow>
-  <MenuRow name="AI voice" id={`${id}-voice`} why={configured?.voice?'Talk to the Game Master in the world creator. Calls send microphone audio to OpenAI.'+(configured.speech?' AI readings are optional during play.':''):'Your device can read captions when it supports speech.'}>
+  <MenuRow name="AI voice" id={`${id}-voice`} why={configured?.voice?'Talk to the Game Master in the world creator. Calls send microphone audio to OpenAI.'+(configured.speech?' In play, turn on OpenAI narration in Music and voice.':''):'Your device can read captions when it supports speech.'}>
    {configured?.voice?<OnOff label="AI voice" describedBy={`${id}-voice`} disabled={!on||busy} on={access?.voiceEnabled??false} onChange={enabled=>void change({action:'feature',feature:'voice',enabled})}/>:<FeatureStatus access={access}/>}
   </MenuRow>
   <MenuRow name="Character painting" id={`${id}-painting`} why={configured?.portraits?`${painter} paints a portrait when you generate a hero or Game Master. ${access?.imagesPerDay?`Up to ${access.imagesPerDay} pictures a day.`:'Each new image uses your daily allowance.'}`:'Use the game’s portraits or draw your own hero.'}>

@@ -308,15 +308,105 @@ async function freeformQuest(page, origin) {
   console.log('Any-order setup, repeated prompts, draft recovery and portrait continuity passed');
 }
 
-async function enableMockAI(page){
+async function enableMockAI(page,speech=false){
   await page.addInitScript(()=>{
     localStorage.setItem('painted-realms.ai-enabled.v1','true');
     localStorage.setItem('painted-realms.ai-preference-revision','2');
   });
   await page.route('**/api/ai/access',route=>route.fulfill({json:{
     available:true,enabled:true,unlocked:true,remembered:true,imagesAvailable:true,imagesPerDay:null,
-    configured:{adventures:true},limits:{campaign:1,day:2,month:3},
+    configured:{adventures:true,speech},audioAvailable:speech,limits:{campaign:1,day:2,month:3},
   }}));
+}
+
+async function worldAndVoice(page,origin){
+  await enableMockAI(page,true);
+  const brief='Make the world entirely pink. Make all the sounds effects farts.';
+  const requests=[];
+  // The proposal deliberately omits both directions. The approved brief
+  // should still reach the actual fixture Worker, room save and board.
+  await page.route('**/api/quest/create',route=>route.fulfill({json:{
+    source:'openai',reply:'Meet me at the bridge.',
+    story:{world:'Vale',title:'Festival of Lanterns',biome:'woodland',encounters:[],structures:[],allowOptionalStructures:false,locations:['The bridge'],timeline:'Spring',synopsis:'Follow a lantern across the river.'},
+  }}));
+  // Use the real browser decoder and a tiny local WAV. Keep device speech
+  // deterministic on headless machines with no installed system voices.
+  const clip='data:audio/wav;base64,'+readFileSync('public/audio/hover-thock.wav').toString('base64');
+  await page.addInitScript(()=>{
+    window.deviceLines=[];
+    window.recordings=0;
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(){
+      if(this.src.startsWith('data:audio/wav;base64,'))window.recordings++;
+      return play.call(this);
+    };
+    Object.defineProperty(window,'speechSynthesis',{value:Object.assign(new EventTarget(),{
+      getVoices:()=>[],cancel(){},speak:line=>window.deviceLines.push(line.text),
+    })});
+    window.SpeechSynthesisUtterance??=class {constructor(text){this.text=text;}};
+  });
+  await page.route('**/api/rooms/*/assist',route=>{
+    const body=route.request().postDataJSON();
+    if(!body.audio)return route.continue();
+    requests.push(body);
+    return route.fulfill({json:{version:body.version,audio:requests.length===1?clip:null}});
+  });
+  await page.goto(origin);
+  for(const step of [/New quest/i,/Create your own/i,/Next portrait/i,/Continue to world/i])await click(page,step);
+  await page.locator('#world-message').fill(brief);
+  await click(page,/^Create world$/i);
+  const preview=page.locator('.world-preview-art[data-world-color="pink"]');
+  await preview.waitFor();
+  assert.match(await preview.evaluate(el=>getComputedStyle(el).filter),/world-ink-/);
+  await page.locator('.world-art-source').filter({hasText:/Sounds · fart/}).waitFor();
+  if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/world-pink-preview.png'});
+  for(const step of [/Approve world/i,/Continue to hero/i,/Play as /i])await click(page,step);
+  const started=page.waitForResponse(r=>r.request().method()==='POST'&&/\/api\/rooms\/[A-Z]{6}$/.test(r.url()));
+  await click(page,/Begin adventure/i);
+  const {room}=await (await started).json();
+  assert.equal(room.game.options.creation.story.soundTheme,'fart');
+  assert.equal(room.game.options.creation.story.worldColor,'pink');
+  await page.locator('.gm-opening .gm-backdrop[data-world-color="pink"]').waitFor();
+  await click(page,/^Enter /i);
+  const terrain=page.locator('.board-viewport g[data-world-color="pink"][filter]').first();
+  assert.match(await terrain.getAttribute('filter'),/world-ink-/);
+  const later=page.getByRole('button',{name:/^Later$/i});
+  if(await later.isVisible())await later.click();
+  await click(page,/^Music and voice$/);
+  const menu=page.getByRole('group',{name:'Sound',exact:true});
+  const openAI=menu.getByRole('checkbox',{name:/OpenAI/});
+  const device=menu.getByRole('checkbox',{name:'Device voice'});
+  await openAI.waitFor();
+  assert.ok(!await openAI.isChecked());
+  await device.check();
+  await page.waitForFunction(()=>window.deviceLines.length>0);
+  assert.deepEqual(requests,[]);
+  await openAI.check();
+  assert.ok(!await device.isChecked());
+  const replay=menu.getByRole('button',{name:'Play voice'});
+  await replay.click();
+  await page.waitForFunction(()=>window.recordings===2);
+  assert.deepEqual(requests,[{version:room.version,audio:true}]);
+  if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/world-pink-board.png'});
+
+  // A fresh visit restores the approved world and seat, never paid autoplay.
+  const restored=page.waitForResponse(origin+'/api/rooms/'+room.code);
+  await page.goto(origin+'/?room='+room.code);
+  const saved=(await (await restored).json()).room.game.options.creation.story;
+  assert.equal(saved.soundTheme,'fart');assert.equal(saved.worldColor,'pink');
+  await terrain.waitFor();
+  await page.setViewportSize({width:390,height:844});
+  await click(page,/^Music and voice$/);
+  assert.ok(!await openAI.isChecked());
+  assert.equal(requests.length,1);
+  await openAI.check();
+  await menu.getByRole('status').filter({hasText:/Using the device voice/i}).waitFor();
+  assert.ok(await page.evaluate(()=>window.deviceLines.length>0&&window.recordings===0));
+  assert.equal(requests.length,2);
+  assert.ok(await menu.evaluate(el=>el.getBoundingClientRect().left>=0&&el.getBoundingClientRect().right<=innerWidth));
+  if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/world-pink-voice-mobile.png'});
+  await page.close();
+  console.log('World directions survive room restore, narration is opt-in, cached and falls back to device speech');
 }
 
 async function assistedQuest(page,origin){
@@ -1243,6 +1333,7 @@ try {
   await guideCollection(await player(),origin);
   await freeformQuest(await player(),origin);
   await assistedQuest(await player(),origin);
+  if(engine==='chromium')await worldAndVoice(await player(),origin);
   await quickStart(await player(), origin);
   await journal(await player(),origin);
   await solo(await player(), origin);

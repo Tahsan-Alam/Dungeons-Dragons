@@ -77,6 +77,10 @@ Budget: the whole set is about 18 MB (music 15 MB). Music is 96 kb/s stereo, amb
 
 ## Optional generated effects
 
+When creating a world, ask for **fart sound effects**, **bell sounds** or **bubble noises** to give it a matching instrument. For example, “make all the sounds effects farts” gives footsteps, powers, creature calls and other play cues their own variations of a sputtering sound. A plucked melody answers a bass line played on that instrument. The dance changes pace at dusk and in danger. Interface sounds, spoken narration, ambient beds and the short road and ending pieces retain their usual roles.
+
+The approved story stores a small theme identifier. `app/ui/sound/world-score.ts` synthesizes the tune and cues locally, including while generation is off, pending or unavailable. Music and effects keep their independent mute and volume controls. The optional FAL path adds the theme to the existing effects prompts, keeps the same number and duration of jobs, and caches themed clips separately. The local instrument stays in the mix when a generated effect arrives so the player’s chosen sound remains recognizable. Raw world descriptions stay out of the sound requests.
+
 Generated effects under Game settings → AI Features opts into chapter preparation through `POST /api/audio/prepare`. The server uses bounded template prompts, durable queue jobs, shared spending reservations and R2 clips; the existing cue timing selects ready generated audio or the local recording. Room preparation is host-only and all seats share a manifest. Fixture mode uses the catalogue recordings without provider calls. See [FAL-SETUP.md](FAL-SETUP.md).
 
 ## Next
@@ -87,13 +91,10 @@ Generated effects under Game settings → AI Features opts into chapter preparat
 - **Our own recordings** for the signature sounds (the lantern shard, the Waylantern relight) once there is a recording setup; they are the sounds most worth making unique.
 - **Reduced sound** option: surroundings off and fewer cues per action, for players who find the table busy.
 
-## Narrator voice and future improvements
+## Narrator voice
 
-The game already has three pieces to build on: device speech (free, the default), a server route that turns one caption into speech with a paid model (`server/ai-speech.ts`, behind `AI_ENABLE_AUDIO` and the usage limits), and the live, conversational narrator (`server/live-voice.md`). A voice API should slot in like this:
+Use **Music and voice** at the table to choose an OpenAI voice in supported adventures or the free device voice. Both use the narration level and lower the music while speaking. A single reader coordinates automatic narration and manual replays. See [AI options](AI-OPTIONS.md) for audio quality, cached recordings and the separate live conversation feature.
 
-1. **One voice interface in the client.** A `VoiceProvider` with `speak(line, voice)` and `stop()`, with device speech as the first implementation. The paid provider is a second implementation that fetches a clip from our server. Audio plays through the sound engine on its own **voice** level, so music ducks under it and Settings keeps one narrator volume.
-2. **The key stays on the server.** The browser calls our `/api/…` route; the Worker calls the provider with the key from secrets. The existing access check, rate limits, cost reservations and `AI_MODE=fixture` apply unchanged, and the scripted fixtures keep tests free.
-3. **Cache every clip.** Key clips by a hash of the text, voice and model version, and store them (R2 or the existing cache) so replays and other players hear the same clip without paying twice. Ship a short silence as the fixture.
-4. **Built-in tales can be voiced ahead of time.** Their narration is fixed text (`game/lore.ts`), so its lines can be generated once at dev time, reviewed and shipped as static files like the music. They then cost nothing at play time and sound identical for every player. Live generation is then only for custom tales and Ask the Game Master.
-5. **The Game Master’s voice.** Personality selects a preset voice for live creation and sets cadence preferences for narration. Speech availability follows the server’s configured access and allowance.
-6. **Choosing a provider** is the owner's call, and connecting it or raising its spending limits needs explicit authorization (AGENTS.md). The current paid path is OpenAI's Realtime mini (AI-OPTIONS.md lists the retirement of the older text-to-speech models). Compare price per minute, voice quality and licence terms for commercial use before switching.
+- **Built-in tales can be voiced ahead of time.** Their narration is fixed text (`game/lore.ts`), so its lines can be generated once at dev time, reviewed and shipped as static files like the music. They then cost nothing at play time and sound identical for every player. Live generation is then only for custom tales and Ask the Game Master.
+- **The Game Master’s voice.** Personality selects a preset voice for live creation and sets cadence preferences for narration. Speech availability follows the server’s configured access and allowance.
+- **Choosing a provider** is the owner's call, and connecting it or raising its spending limits needs explicit authorization (AGENTS.md). The current paid path is OpenAI's Realtime mini (AI-OPTIONS.md lists the retirement of the older text-to-speech models). Compare price per minute, voice quality and licence terms for commercial use before switching.

@@ -1,7 +1,7 @@
 import {realmChapter} from '../game/realm-encounters.ts';
 import {INSPIRATIONS} from '../game/creator-rolls.ts';
 import {asksGameMasterOrigin,GAME_MASTER_IDENTITY,gameMasterPolicy,gameMasterStoryProfile,revealsGameMasterOrigin} from '../game/game-master.ts';
-import {realtimeSpeech,speechDataUrl,validSpeechInput,SpeechFailure,SPEECH_MODEL,SPEECH_VERSION,speechVoiceFor,speechReservation,SPEECH_CACHE_BYTES,SPEECH_AUDIO_BYTES} from './ai-speech.ts';
+import {cacheSpeech,realtimeSpeech,speechDataUrl,validSpeechInput,SpeechFailure,SPEECH_MODEL,SPEECH_VERSION,speechVoiceFor,speechReservation,SPEECH_CACHE_BYTES,SPEECH_AUDIO_BYTES} from './ai-speech.ts';
 import {DEFAULT_OUTPUT_TOKENS,type AIOutputTokens} from './ai-config.ts';
 import {BudgetLedger} from './ai-ledger.ts';
 import {reportedUsage,tokenEstimate} from './ai-pricing.ts';
@@ -18,7 +18,7 @@ import {boardName} from '../game/structure-board.ts';
 import {playerBoard} from '../game/travel.ts';
 import {structureFixture} from '../game/structure-fixtures.ts';
 import {MAX_STRUCTURE_ROOMS,parseStructurePlan,structureRecipeSchema,type StructurePlan} from '../game/structure-recipe.ts';
-export interface AIConfig {mode?:string;enabled?:string;key?:string;audio?:string;planner?:string;outputTokens?:AIOutputTokens;/** 'personality' gives each Game Master personality its own speech voice; anything else keeps marin. */speechVoices?:string;}
+export interface AIConfig {mode?:string;enabled?:string;key?:string;audio?:string;planner?:string;outputTokens?:AIOutputTokens;/** Set 'marin' to opt out of personality voices. */speechVoices?:string;}
 export type DraftIssue='unavailable'|'too_large'|'incomplete'|'allowance'|'invalid_draft'|'in_progress';
 type TextRole=Exclude<keyof AIOutputTokens,'speech'>;
 const objectSchema=(properties:Record<string,unknown>)=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
@@ -200,7 +200,7 @@ export class GameAI {
   },creationSchema(request.action,request.category,request.draftVersion,realm),fallback,value=>parseCreationResult(value,request),realm?GAME_MASTER_IDENTITY+personality.direction+' ':'',onIssue);
  }
  async speak(scope:string,record:StoryRecord,allowGenerate=true,signal?:AbortSignal,style='',nonce='',audition=false,personality?:string):Promise<string|null>{
-  const voice=speechVoiceFor(personality,this.config.speechVoices==='personality');
+  const voice=speechVoiceFor(personality,!this.config.speechVoices||this.config.speechVoices==='personality');
   if(!validSpeechInput(record.caption)||signal?.aborted)return null;
   const maxOutputTokens=(this.config.outputTokens??DEFAULT_OUTPUT_TOKENS).speech;
   const cacheVersion=maxOutputTokens===DEFAULT_OUTPUT_TOKENS.speech?SPEECH_VERSION:`${SPEECH_VERSION}-tokens-${maxOutputTokens}`;
@@ -215,11 +215,12 @@ export class GameAI {
   if(receipt==='blocked')return null;
   if(receipt!=='reserved')return receipt.status==='done'?speechDataUrl(receipt.result):null;
   let result=null,usage,diagnostic:{outcome:string;httpStatus?:number}={outcome:'transport_error'};
-  try{const generated=await realtimeSpeech(this.config.key!,record.caption,this.transport,signal,60_000,style,audition?384_000:SPEECH_AUDIO_BYTES,maxOutputTokens,voice);result=generated.clip;usage=generated.usage;diagnostic={outcome:'accepted'};}catch(error){if(error instanceof SpeechFailure)diagnostic={outcome:error.outcome,httpStatus:error.httpStatus};/* Retain full reservation; no retry. */}
+  try{const generated=await realtimeSpeech(this.config.key!,record.caption,this.transport,signal,60_000,style,audition?2_304_000:SPEECH_AUDIO_BYTES,maxOutputTokens,voice);result=generated.clip;usage=generated.usage;diagnostic={outcome:'accepted'};}catch(error){if(error instanceof SpeechFailure)diagnostic={outcome:error.outcome,httpStatus:error.httpStatus};/* Retain full reservation; no retry. */}
   // Auditions and clips exceeding the reusable cache are delivered once. The
   // browser keeps the audio; the durable receipt prevents another paid attempt.
   // Keep the storage guard so longer clips cannot exceed the ledger row size.
   const audio=speechDataUrl(result);
+  if(result&&!audition)result=cacheSpeech(result);
   try{await this.ledger.finish(key,audio&&(audition||new TextEncoder().encode(JSON.stringify(result)).length>SPEECH_CACHE_BYTES)?{speechDelivered:true}:result,usage,diagnostic,audio?SPEECH_MODEL:undefined);}catch{return null;}return audio;
  }
 
