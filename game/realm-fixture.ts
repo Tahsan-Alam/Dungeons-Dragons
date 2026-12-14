@@ -3,6 +3,7 @@ import {chapterStructureRequests} from './chapter-requests.ts';
 import {GAME_MASTER_PERSONALITIES,revealsGameMasterOrigin,type GameMasterPersonality} from './game-master.ts';
 import {REALM_ENEMY_ART,type RealmChapter,type RealmEnemy} from './realm-encounters.ts';
 import type {CreationRequest,StoryBlueprint} from './creation.ts';
+import {chooseWorldTheme,type WorldTheme} from './world-theme.ts';
 import type {ChapterStructure,StructureRoom} from './structure-recipe.ts';
 import type {Biome} from './types.ts';
 
@@ -23,6 +24,37 @@ const REGIONS = {
   ruins: {world: 'The Broken March', foes: 'clay-sentinel', places: ['The Fallen Approach', 'The Stone Crossing', 'The Archive Gateway']},
   coast: {world: 'The Tidal Reach', foes: 'shell-bandit', places: ['The Saltwind Approach', 'The Tideglass Crossing', 'The Harbour Gateway']},
 } as const;
+
+// A short offline cast also gives the optional painter named subjects. Keep
+// the default melee / ranged / melee ordering and leave chapter count alone.
+type Cast={places:[string,string,string];foes:[string,RealmEnemy['art']][]};
+const THEMED:Record<WorldTheme['motif'],Cast>={
+ candy:{places:['Peppermint Fen','Caramel Bridge','The Sugar Glass Gate'],foes:[['Gummy Slime','sealwax-ooze'],['Peppermint Imp','bramble-imp'],['Licorice Goblin','moss-goblin']]},
+ reef:{places:['Anemone Grove','The Sunken Shrine','Coral Crown'],foes:[['Pearl Crab','crab-knight'],['Bubble Wisp','salt-wisp'],['Reef Eel','mist-eel']]},
+ tech:{places:['Relay Observatory','Hologram Market','Neon Vault'],foes:[['Circuit Sentinel','clay-sentinel'],['Prism Drone','glass-eye'],['Alloy Hound','wolf']]},
+ haunted:{places:['Widow’s Chapel','The Moonless Grove','Whispering Crypt'],foes:[['Hollow Guard','oathbound-guard'],['Ghost Light','mirewisp'],['Banshee Hound','wolf']]},
+ toys:{places:['Wind-up Workshop','Dollhouse Market','The Music Box'],foes:[['Tin Soldier','oathbound-guard'],['Paper Kite','star-moth'],['Clockwork Pup','wolf']]},
+ crystal:{places:['Quartz Ridge','The Sapphire Well','Prism Vault'],foes:[['Gem Giant','ridge-giant'],['Prism Eye','glass-eye'],['Geode Golem','clay-sentinel']]},
+ wild:{places:['Living Grove','Root Bridge','The Winding Gate'],foes:[['Sprig Guardian','root-guardian'],['Petal Moth','star-moth'],['Vine Imp','bramble-imp']]},
+};
+// A short art direction is not a line of dialogue. Give it an opening scene
+// while retaining the full text of premises with any extra story details.
+function opening(brief:string,theme?:WorldTheme){
+  if(theme){
+    const rest=brief.toLowerCase().replaceAll(theme.name.toLowerCase(),'').replace(/\b(?:please|make|create|give|me|the|a|an|it|all|entirely|with|of|out|in|themed|theme|world|realm|assets|scenery)\b/g,'');
+    if(!/[\p{L}\p{N}]/u.test(rest))return ({
+      candy:'A trail of sugar crystals winds between peppermint trees. Someone has taken a bite out of the moon.',
+      reef:'A strand of pearls slips through the coral and disappears into a crack of blue light.',
+      tech:'The city lights blink out one by one. A single neon arrow still points ahead.',
+      haunted:'A crooked iron gate swings open. Your name is freshly carved into the stone beside it.',
+      toys:'A wooden bird winds its own key and taps a warning on the window of a dollhouse.',
+      crystal:'A voice under the road calls for help. Every crystal on the ridge answers at once.',
+      wild:theme.name==='Overgrown'?'A wall of vines parts at your touch, revealing a trail of footprints full of light.':`A tree made of ${theme.name.toLowerCase()} bends down to whisper in your ear.`,
+    })[theme.motif];
+  }
+  return brief&&!/[.?!]$/.test(brief)?brief+'.':brief;
+}
+
 export const excludesStructures = (text: string) => /\b(?:no|without|remove|omit|skip)\s+(?:(?:any|all)\s+)?structures\b/i.test(text);
 export const excludesOptionalStructures = (text: string) => /\b(?:no|without|remove|omit|skip)\s+(?:(?:any|all)\s+)?optional structures\b/i.test(text);
 export const allowsOptionalStructures = (text: string) => /\b(?:allow|include|enable|add|bring back)\s+(?:(?:some|the)\s+)?optional structures\b/i.test(text);
@@ -85,13 +117,15 @@ export function realmFixture(r: CreationRequest, personality: GameMasterPersonal
   const variant = !previous && r.roll!==undefined ? INSPIRATIONS[r.roll] : undefined;
   const biome = biomeFrom(brief) ?? previous?.biome ?? (variant ? (['woodland','coast','ruins'] as const)[r.roll!%3] : 'ruins');
   const region = REGIONS[biome];
+  const theme=!previous?chooseWorldTheme(brief):undefined;
+  const themed=theme?THEMED[theme.motif]:undefined;
   const opener=variant?OPENINGS[r.roll!]:undefined;
   const specific=brief.match(/\b(?:observatory|archives?|library|bazaar|market|shipwreck|cove|harbou?r|shrine|fortress|castle|bridge|cliffs?|vault|pier|waterfall|workshop|forest|glade|moonwell)\b/i)?.[0];
   const first=specific?'The '+specific[0].toUpperCase()+specific.slice(1).toLowerCase():biomeFrom(brief)?region.places[0]:opener?.[0]??region.places[0];
   const world = /\b(?:world|realm|city|island)\s+(?:named|called)\s+["“]?([^".,;”]+)/i.exec(brief)?.[1]?.trim().slice(0, 80)
-    || previous?.world || region.world;
+    || previous?.world || (theme?'The '+theme.name+' Reach':region.world);
   const objective = 'Defeat the guardians, recover the lantern shards, and reach the final gateway.';
-  const synopsis = previous ? (previous.synopsis.slice(0, 300)+' '+brief.slice(0, 300)).trim() : [brief.slice(0, variant?460:530),variant?.[1],objective].filter(Boolean).join(' ');
+  const synopsis = previous ? (previous.synopsis.slice(0, 300)+' '+brief.slice(0, 300)).trim() : [opening(brief,theme).slice(0, variant?460:530),variant?.[1],objective].filter(Boolean).join(' ');
   const excludes = excludesStructures(brief);
   const encounters = new Map<number,RealmChapter>(previous?.encounters?.map(chapter => [chapter.chapter, chapter]));
   const chapter = Number(/\bchapter\s+([1-5])\b/i.exec(brief)?.[1] ?? 1);
@@ -105,9 +139,14 @@ export function realmFixture(r: CreationRequest, personality: GameMasterPersonal
     chapter, enemies: enemies.length ? enemies : encounters.get(chapter)?.enemies ?? [],
     event: eventName ? {name: eventName, description: eventName+' reaches the party on the road.', kind: /\b(storm|quake|hazard|flood)\b/i.test(eventName) ? 'hazard' : 'omen'} : encounters.get(chapter)?.event ?? null,
   });
+  if(theme&&themed&&!enemies.length&&!/\b(?:no|without|avoid|exclude|skip)\b[^.!?]*\b(?:enemies|monsters?|creatures?|foes?|guardians?)\b/i.test(brief)){
+    const cast=themed.foes.map(([name,art],i):RealmEnemy=>({name,art,role:i===1?'ranged':'melee',appearance:name+' in the style of '+theme.name}));
+    encounters.set(1,{chapter:1,enemies:cast,event:encounters.get(1)?.event??null});
+  }
   return {
     story: {title: (previous?.title || (variant ? variant[0]+' of '+world : 'The Road Through '+world)).slice(0, 80), world, biome,
-      timeline: previous?.timeline || 'As the lantern light is fading', synopsis, locations: previous?.locations ?? [first,variant?.[2]??region.places[1],region.places[2]],
+      timeline: previous?.timeline || 'As the lantern light is fading', synopsis, locations: previous?.locations ??
+        (themed?[specific?first:themed.places[0],...themed.places.slice(1)]:[first,variant?.[2]??region.places[1],region.places[2]]),
       structures: excludes ? [] : requestedStructures(r.message || r.prompt, previous?.structures ?? [], biome),
       encounters: [...encounters.values()].sort((a, b) => a.chapter - b.chapter),
       allowOptionalStructures: excludes || excludesOptionalStructures(brief) ? false : allowsOptionalStructures(brief) || (previous?.allowOptionalStructures ?? true)},
