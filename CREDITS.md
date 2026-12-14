@@ -6,6 +6,8 @@ Rules are adapted and simplified for this project's playable prototype. The rule
 
 Source: [SRD 5.2.1, legal information on page 1](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
 
+The “Roll for Persuasion” trailer features the team's gameplay footage, promotional paintings generated with OpenAI, and AI narration using OpenAI’s Ash voice. The score combines “Epic Boss Battle” by Juhani Junkala (SubspaceAudio) and “Fantasy Choir 1” by cesisco. Additional sound effects are credited in `public/audio/CREDITS.md`.
+
 Music, ambience and sound effects in `public/audio/music`, `public/audio/ambience` and `public/audio/sfx` come from CC0 (public domain) packs on OpenGameArt by Kenney, rubberduck, RandomMind, Cleyton Kauffman, cynicmusic, Juhani Junkala and others. Every file, its pack, author and page are listed in `public/audio/CREDITS.md`; SOUND.md explains the policy for adding more.
 
 Interface hover and click samples are reused from Richie's local Hex Settlers project at his request: `ui-hover-thockyyy.wav` and `ui-hover-thock-instant.wav`, respectively. They are stored here as `public/audio/hover-thock.wav` and `public/audio/click-thock.wav`. No music tracks were copied.

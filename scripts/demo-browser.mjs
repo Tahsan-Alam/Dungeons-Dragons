@@ -438,6 +438,49 @@ async function titleAudio(page,origin){
   console.log('First press mute, mix restoration and direct sound settings passed');
 }
 
+async function campTrailer(page, origin) {
+  const movie='**/trailer/roll-for-persuasion.mp4';
+  const requests=[];
+  page.on('request',r=>{if(r.url().endsWith('.mp4'))requests.push(r.url())});
+  await page.goto(origin);
+  await page.locator('.title-screen[aria-busy="false"]').waitFor();
+  const launch=page.getByRole('button',{name:'Watch trailer'});
+  const dialog=page.getByRole('dialog',{name:'Roll for Persuasion'});
+  await launch.focus();
+  assert.deepEqual(requests,[]);
+  await page.keyboard.press('Enter');
+  await dialog.waitFor();
+  const supported=await page.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.640029, mp4a.40.2"'));
+  if(supported){
+    await page.waitForFunction(()=>{
+      const v=document.querySelector('video');
+      return v?.currentTime>0&&v.buffered.length&&v.buffered.end(0)>33;
+    });
+    const video=dialog.locator('video');
+    assert.ok(await video.evaluate(v=>v.muted&&v.controls&&v.playsInline&&v.videoWidth===1920));
+    await video.evaluate(v=>{v.currentTime=33});
+    await page.waitForFunction(()=>{
+      const v=document.querySelector('video');
+      return v&&!v.seeking&&v.currentTime>=33&&v.textTracks[0]?.cues?.length>0;
+    });
+  }
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  assert.ok(await launch.evaluate(el=>el===document.activeElement));
+  await page.setViewportSize({width:390,height:844});
+  await page.route(movie,r=>r.fulfill({status:503}));
+  await launch.click();
+  await dialog.getByRole('link',{name:'Watch on Google Drive'}).waitFor();
+  await page.unroute(movie);
+  await dialog.getByRole('button',{name:'Try again'}).click();
+  if(supported)await page.waitForFunction(()=>document.querySelector('video')?.currentTime>0);
+  await dialog.getByRole('button',{name:'Close dialog'}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(await page.locator('video').count(),0);
+  await page.close();
+  console.log('Camp trailer, keyboard return and mobile recovery passed',supported?'with playback':'(no H.264 decoder)');
+}
+
 async function quickStart(page, origin) {
   const ai=await mockMasterAI(page);
   await page.setViewportSize({width:320,height:568});
@@ -1089,6 +1132,7 @@ try {
     return page;
   }
   await titleAudio(await browser.newPage({reducedMotion:'reduce'}),origin);
+  await campTrailer(await player(),origin);
   await recoverAI(await player(), origin);
   await gameMasterReveal(await player('no-preference'), await player('reduce'), origin);
   await draftControls(await player(),origin);

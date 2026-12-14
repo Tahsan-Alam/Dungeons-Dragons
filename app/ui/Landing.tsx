@@ -2,7 +2,8 @@
 import {PresenceMark} from './Presence';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useMenuKeys} from './useMenuKeys';
-import {SlidersHorizontal,ChevronRight} from 'lucide-react';
+import {SlidersHorizontal,ChevronRight,CirclePlay,Play} from 'lucide-react';
+import Trailer from './Trailer';
 import type {SavedAdventure,SavedHero} from '../../game/library';
 import {rosterHero} from '../../game/party';
 import {HEROES,HERO_ART_RATIO} from '../../game/presets';
@@ -21,6 +22,7 @@ const HEADINGS:Record<View,string>={main:'Main menu',quest:'New quest',friends:'
 /** Camp is the game's title menu. Every entry calls an existing action; nothing here writes a save. */
 export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,onResume,games,muted,onMute,onSound,disabled}:Props){
  const [menu,setMenu]=useState<{view:View;focus?:string}>({view:'main'});
+ const [trailer,setTrailer]=useState(false);
  const {view}=menu;
  const nav=useRef<HTMLElement>(null);
  const hoverTimer=useRef<number|undefined>(undefined);
@@ -52,6 +54,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
    {id:'quest',label:'New quest',tip:'Start a solo adventure with scripted companions.',icon:'dice',run:()=>open('quest'),opens:'quest'},
    {id:'friends',label:'Play with friends',tip:'Host a party or join one with a code. Up to ten heroes.',icon:'people',run:()=>open('friends'),opens:'friends'},
    {id:'adventures',label:'Saved adventures',tip:'Saved quests and replays.',icon:'flag',run:onGames},
+   {id:'trailer',label:'Watch trailer',icon:'play',run:()=>setTrailer(true)},
    {id:'guide',label:'Adventurer’s guide',tip:'Rules, controls and quest objectives.',icon:'book',run:onHelp},
    {id:'settings',label:'Game settings',tip:'Appearance, sound, key bindings and play preferences.',icon:'gear',run:onSettings},
   ],
@@ -116,12 +119,19 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
    }} onFocus={e=>{if(!e.target.closest('.title-branch')&&e.target.dataset.opens!==view)setMenu({view:'main'})}}>
     <ul className="title-menu">{menus.main.map(item=>{
   const expanded=item.opens===view;
-  return <li key={item.id} className={item.id==='guide'?'title-secondary':undefined}
+  const isTrailer=item.id==='trailer';
+  return <li key={item.id} className={isTrailer?'title-secondary':undefined}
    onPointerEnter={e=>{if(e.pointerType==='mouse')hover(e.currentTarget,item.opens??'main')}}>
    <button type="button" className={`title-item ${item.back?'title-back':''}`} disabled={item.locked}
     data-opens={item.opens} aria-expanded={item.opens?expanded:undefined} aria-controls={expanded?'camp-options':undefined}
-    data-tooltip={item.opens?undefined:item.tip} onClick={item.run}>
-    <Icon name={item.icon} size={19}/><span className="title-item-label">{item.label}</span>{item.opens?<ChevronRight aria-hidden="true" size={16}/>:null}
+    data-tooltip={item.opens?undefined:item.tip} onClick={item.run}
+    data-quiet-start={isTrailer?'':undefined} aria-haspopup={isTrailer?'dialog':undefined}>
+    {isTrailer?<CirclePlay aria-hidden="true" size={19}/>:<Icon name={item.icon} size={19}/>}
+    <span className="title-item-label">{item.label}</span>{item.opens?<ChevronRight aria-hidden="true" size={16}/>:null}
+    {isTrailer?<span className="trailer-duration" aria-hidden="true">0:44</span>:null}
+    {isTrailer&&!recent.length&&view==='main'?<span className="trailer-preview" aria-hidden="true">
+     <Play size={40} fill="currentColor"/>Roll for Persuasion
+    </span>:null}
    </button>
    {expanded?<div id="camp-options" className="title-branch">
     <p className="title-crumb" aria-hidden="true">{HEADINGS[view]}</p>
@@ -140,6 +150,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
    <header><h2 id="recent-heading">Recent quests</h2><button type="button" onClick={onGames}>View all <ChevronRight size={14} aria-hidden="true"/></button></header>
    {recent.map(g=><RecentQuest key={g.id} game={g} disabled={disabled} onResume={onResume}/>)}
   </aside>:null}
+  {trailer?<Trailer muted={muted} onClose={()=>setTrailer(false)}/>:null}
  </main>;
 }
 
