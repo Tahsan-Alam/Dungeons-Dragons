@@ -120,7 +120,7 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
    traits:s.chosenMood?{personality:[s.personality]}:{},history:[],narrator:masterProfile(s)});
   if(!result?.master)return null;
   const {master}=result, personality=s.chosenMood?s.personality:master.disposition;
-  const guise=s.masterReady&&master.guise===s.guise?pickGuise(personality,roll,s.guise):master.guise;
+  const guise=!s.masterPrompt.trim()&&s.masterReady&&master.guise===s.guise?pickGuise(personality,roll,s.guise):master.guise;
   return {personality,guise,masterPortrait:undefined,masterRoll:roll,suggestedName:name?undefined:master.name,sample:result.reply.slice(0,180)};
  }
  function cancel(){

@@ -20,7 +20,8 @@ test('the paint route keeps to the switch, the daily allowance and serves stored
   for(const file of readdirSync(new URL('../drizzle/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())
    for(const sql of readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8').split(';').map(x=>x.replace(/--> statement-breakpoint/g,'').trim()).filter(Boolean))await db.prepare(sql).run();
   const post=(body:unknown,cookie?:string)=>mf.dispatchFetch('http://localhost/api/ai/paint',{method:'POST',headers:{Origin:'http://localhost','Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body)});
-  assert.equal((await post({...paint,description:'x'.repeat(201)})).status,400);
+  assert.equal((await post({...paint,description:'x'.repeat(241)})).status,400);
+  assert.equal((await post({...paint,kind:'master',description:'x'.repeat(201)})).status,400);
   assert.equal((await post({...paint,description:''})).status,400);
   const off=await post(paint,'painted-realms-ai-preference=off');assert.equal(off.status,403);
   const paintPreference=(enabled:boolean,cookie?:string)=>mf.dispatchFetch('http://localhost/api/ai/access',{method:'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify({action:'feature',feature:'paint',enabled})});

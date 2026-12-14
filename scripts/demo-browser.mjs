@@ -350,8 +350,17 @@ async function assistedQuest(page,origin){
   assert.equal(paints.length,1);
   assert.equal(paints[0].kind,'master');assert.equal(paints[0].description,'A jester with brass bells');
   await click(page,/^Hero$/);
+  const heroBrief='A bard named Rose, a floating fire spirit with three sapphire eyes and a silver crown.';
+  await page.locator('#hero-brief').fill(heroBrief);
   await click(page,/^Generate hero$/i);
   await page.getByRole('button',{name:/Play as Rose/i}).waitFor();
+  assert.equal(calls[1].prompt,heroBrief);
+  await click(page,/Change them/i);
+  await page.getByRole('radio',{name:/Paint a portrait/i}).click();
+  assert.equal(await page.locator('[name="paint-description"]').inputValue(),heroBrief);
+  assert.equal(paints.length,1,'entering paint mode never spends a painting');
+  await page.getByRole('radio',{name:/Draw them/i}).click();
+  await click(page,/Save story hero/i);
   await click(page,/^World$/);
   await click(page,/^Surprise me$/i);
   await page.locator('.world-preview-body h2').waitFor();
@@ -362,7 +371,7 @@ async function assistedQuest(page,origin){
   assert.equal(new Set(calls.map(c=>c.scope)).size,1);
   assert.ok(calls.every(c=>c.enabled&&Number.isInteger(c.roll)));
   await page.close();
-  console.log('Simulated AI can create all three parts from blank prompts under one spending scope');
+  console.log('Simulated creation preserves the hero brief for painting and shares one spending scope');
 }
 
 async function recoverAI(page, origin) {

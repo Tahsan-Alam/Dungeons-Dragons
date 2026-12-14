@@ -47,7 +47,7 @@ export default function PaintPanel({description,setDescription,heroClass,paintin
  }
  return <div className="qs-paint">
   <label className="qs-own-who qs-paint-describe"><span className="realm-eyebrow">Describe them</span>
-   <textarea name="paint-description" value={description} maxLength={200} rows={3} placeholder={placeholder} onChange={e=>setDescription(e.target.value)}
+   <textarea name="paint-description" value={description} maxLength={240} rows={3} placeholder={placeholder} onChange={e=>setDescription(e.target.value)}
     onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void paint();}}}/></label>
   <div className="qs-paint-row">
    <button type="button" className="qs-own-chip qs-paint-go" onClick={()=>void paint()} disabled={!available||pending||words.length<3||!!borrowed}>{pending?'Painting…':paintings.length?'Paint another':'Paint them'}</button>

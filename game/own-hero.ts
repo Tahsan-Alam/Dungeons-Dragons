@@ -38,8 +38,8 @@ export function heroIdeasRequest(story:StoryBlueprint,narrator:NarratorProfile,e
 }
 
 /** A suggestion goes through the same editor as a handmade hero. Only a player can attach a painting. */
-export function editHeroIdea(profile:HeroProfile):OwnHeroInput{
- return {name:profile.name,who:profile.background,heroClass:profile.heroClass,color:profile.color,personality:[...profile.personality],mode:'draw',paintings:[]};
+export function editHeroIdea(profile:HeroProfile,brief=''):OwnHeroInput{
+ return {...(brief.trim()?{paintDescription:brief.trim().slice(0,240)}:{}),name:profile.name,who:profile.background,heroClass:profile.heroClass,color:profile.color,personality:[...profile.personality],mode:'draw',paintings:[]};
 }
 
 /** Restores saved choices, falling back to the defaults for anything that is no longer valid. */
@@ -51,7 +51,7 @@ export function parseOwnHeroInput(raw:unknown):OwnHeroInput{
   color:HERO_COLORS.includes(String(v.color))?v.color!:OWN_HERO_DEFAULT.color,
   // Creations saved before the two modes kept a chosen painting: they open painted, with it in their list.
   mode:v.mode==='paint'||(v.mode===undefined&&isPortraitId(v.portrait))?'paint':'draw',paintings:parsePaintings([...(Array.isArray(v.paintings)?v.paintings:[]),v.portrait]),
-  ...(typeof v.paintDescription==='string'?{paintDescription:v.paintDescription.slice(0,200)}:{}),
+  ...(typeof v.paintDescription==='string'?{paintDescription:v.paintDescription.slice(0,240)}:{}),
   ...(isPortraitId(v.portrait)?{portrait:v.portrait}:{}),
  };
  if(Array.isArray(v.personality)){

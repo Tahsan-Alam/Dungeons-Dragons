@@ -7,7 +7,7 @@ export const REALM_ENEMY_ART = [
 ] as const;
 export const REALM_EVENT_KINDS = ['omen', 'hazard', 'relief'] as const;
 export type RealmEnemyArt = typeof REALM_ENEMY_ART[number];
-export interface RealmEnemy { name: string; art: RealmEnemyArt; role: 'melee' | 'ranged' }
+export interface RealmEnemy { name: string; appearance?: string; art: RealmEnemyArt; role: 'melee' | 'ranged' }
 export interface RealmEvent { name: string; description: string; kind: typeof REALM_EVENT_KINDS[number] }
 export interface RealmChapter { chapter: number; enemies: RealmEnemy[]; event: RealmEvent | null }
 
@@ -17,9 +17,10 @@ const record = (value: unknown): value is Record<string, unknown> => !!value && 
 const line = (value: unknown, max: number): value is string => typeof value === 'string' && !!value.trim() && value.length <= max && !/[<>\u0000-\u001f\u007f]/.test(value);
 
 function parseEnemy(value: unknown): RealmEnemy | null {
-  if (!record(value) || Object.keys(value).length !== 3 || !line(value.name, 40)
+  if (!record(value) || Object.keys(value).length !== ('appearance' in value ? 4 : 3) || !line(value.name, 40)
+    || (value.appearance != null && !line(value.appearance, 160))
     || !REALM_ENEMY_ART.includes(value.art as RealmEnemyArt) || (value.role !== 'melee' && value.role !== 'ranged')) return null;
-  return {name: value.name.trim(), art: value.art as RealmEnemyArt, role: value.role};
+  return {name: value.name.trim(), ...(value.appearance ? {appearance: value.appearance.trim()} : {}), art: value.art as RealmEnemyArt, role: value.role};
 }
 
 function parseEvent(value: unknown): RealmEvent | null {
@@ -56,7 +57,7 @@ export const realmChaptersSchema = {
   type: 'array', maxItems: 5, items: objectSchema({
     chapter: {type: 'integer', enum: [1, 2, 3, 4, 5]},
     enemies: {type: 'array', maxItems: 3, items: objectSchema({
-      name: text(40), art: {type: 'string', enum: REALM_ENEMY_ART}, role: {type: 'string', enum: ['melee', 'ranged']},
+      name: text(40), appearance: {anyOf: [text(160), {type:'null'}]}, art: {type: 'string', enum: REALM_ENEMY_ART}, role: {type: 'string', enum: ['melee', 'ranged']},
     })},
     event: {anyOf: [objectSchema({name: text(48), description: text(180), kind: {type: 'string', enum: REALM_EVENT_KINDS}}), {type: 'null'}]},
   }),

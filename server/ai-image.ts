@@ -35,13 +35,13 @@ export function imagesPerPlayerDay(env:ImageEnv){
 }
 
 /** The longest description a player may give the painter. */
-export const PAINT_DESCRIPTION_MAX=200;
+export const PAINT_DESCRIPTION_MAX=240;
 export interface HeroPaintRequest {kind:'hero';heroClass:HeroClass;description:string;requestId:string}
 export interface MasterPaintRequest {kind:'master';description:string;requestId:string}
 type PaintRequest=HeroPaintRequest|MasterPaintRequest;
 export function parsePaintRequest(v:Record<string,unknown>):PaintRequest|null{
  const description=typeof v.description==='string'?v.description.replace(/\s+/g,' ').trim():'';
- if(description.length<3||!creationText(description,PAINT_DESCRIPTION_MAX)||typeof v.requestId!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(v.requestId))return null;
+ if(description.length<3||!creationText(description,v.kind==='master'?200:PAINT_DESCRIPTION_MAX)||typeof v.requestId!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(v.requestId))return null;
  if(v.kind==='master')return {kind:'master',description,requestId:v.requestId};
  return v.kind==='hero'&&HERO_CLASSES.includes(v.heroClass as HeroClass)?{kind:'hero',heroClass:v.heroClass as HeroClass,description,requestId:v.requestId}:null;
 }
@@ -56,9 +56,13 @@ const CLASS_WORDS:Record<HeroClass,string>={
 };
 /** A hero's prompt: the class sets the gear (it sets every rule too); the player's words describe the rest. */
 export function heroPaintPrompt(r:HeroPaintRequest){
- // The player's description first: it decides how their hero looks. The class adds the gear that sets the rules, and the
- // game's colour and light rule comes last (and is applied again in the browser, app/ui/art-grade.ts).
- return `PRSTYLE, ${styleSafeSubject(r.description,PAINT_DESCRIPTION_MAX)}, a fantasy hero, ${CLASS_WORDS[r.heroClass]}, full body from head to feet, ${FRAME}, ${COLOUR_RULE}`;
+ // Class props are defaults. Don't force robes or even feet onto a floating spirit.
+ const subject=styleSafeSubject(r.description,PAINT_DESCRIPTION_MAX);
+ const unusual=/\b(?:spirit|wisp|ghost|elemental|slime|blob|serpent|orb|floating|limbless|legless|non[- ]?humanoid)\b/i.test(subject);
+ const specific=unusual||/\b(?:no|without|instead|only|wears?|wearing|dressed|outfit|costume|armou?r|cloak|robe|tunic|gown|suit|jacket|coat|dress|uniform)\b/i.test(subject);
+ const role=specific?`fantasy ${r.heroClass}, keep the specified form and outfit`:CLASS_WORDS[r.heroClass];
+ const framing=unusual?'whole figure inside the frame, centered, plain white background, no border, no text, no signature':`full body from head to feet, ${FRAME}`;
+ return `PRSTYLE, ${subject}, a fantasy hero, ${role}, ${framing}, ${COLOUR_RULE}`;
 }
 /** LoRA strength for hero paintings: enough for the team's colour and light, not so much that it overrides the description. */
 export const HERO_LORA_SCALE=.8;
@@ -135,7 +139,7 @@ export async function paintPicture(request:PaintRequest,deps:{env:ImageEnv;ledge
  if(await descriptionFlagged(request.description,env,fetcher,deps.signal))throw new RoomError('That description can’t be painted. Try different words.',400,'PAINT_REJECTED');
  try{
   const prompt=request.kind==='hero'?heroPaintPrompt(request):
-   `PRSTYLE, ${styleSafeSubject(request.description,PAINT_DESCRIPTION_MAX)}, one fantasy storyteller, expressive face, head and shoulders portrait, face centered in a square, painted storybook illustration, dark navy night sky with golden flecks, no text, no frame, ${COLOUR_RULE}`;
+   `PRSTYLE, ${styleSafeSubject(request.description,PAINT_DESCRIPTION_MAX)}, one fantasy storyteller in the requested form, centered square portrait, painted storybook illustration, dark navy night sky with golden flecks, no text, no frame, ${COLOUR_RULE}`;
   const id=await falPaint({prompt,width:request.kind==='hero'?768:896,height:request.kind==='hero'?1024:896,key,scope:`paint:${new Date(now).toISOString().slice(0,10)}`,loraScale:HERO_LORA_SCALE},deps);
   return {images:[id]};
  }catch(error){

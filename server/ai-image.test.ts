@@ -19,12 +19,14 @@ function fakeFal(options:{nsfw?:boolean[];urls?:string[];status?:number;flagged?
  return {fetcher,calls};
 }
 
-test('a paint request is the player description (required, up to 200 characters); other fields are ignored',()=>{
+test('a paint request is the player description (required, up to 240 characters for heroes); other fields are ignored',()=>{
  const raw={...request} as Record<string,unknown>;
  assert.deepEqual(parsePaintRequest(raw),request);
  assert.deepEqual(parsePaintRequest({...raw,name:'Mother Ash',form:'owl',color:'#000000'}),request);
  assert.equal(parsePaintRequest({...raw,description:'x'.repeat(200)})?.description.length,200);
- assert.equal(parsePaintRequest({...raw,description:'x'.repeat(201)}),null);
+ assert.equal(parsePaintRequest({...raw,description:'x'.repeat(240)})?.description.length,240);
+ assert.equal(parsePaintRequest({...raw,description:'x'.repeat(241)}),null);
+ assert.equal(parsePaintRequest({...raw,kind:'master',description:'x'.repeat(201)}),null);
  assert.equal(parsePaintRequest({...raw,description:''}),null);
  assert.equal(parsePaintRequest({...raw,description:'ab'}),null);
  assert.equal(parsePaintRequest({...raw,description:'<script>'}),null);
@@ -133,4 +135,11 @@ test('a hero is painted through the same checks and ledger',async()=>{
  const result=await paintPicture({kind:'hero',heroClass:'mage',description:'a tall mage with a grey beard',requestId:'hero-0002'},{env,ledger:new BudgetLedger(new MemoryLedger()),store:new MemoryImageStore(),fetcher});
  assert.equal(result.images.length,1);
  assert.match(JSON.parse(String(calls.find(c=>c.url.includes('fal.run'))!.init!.body)).prompt,/fantasy hero, a mage in a long robe/);
+});
+﻿
+test('a nonhuman hero keeps the requested body, colours and exclusions without contradictory class defaults',()=>{
+ const prompt=heroPaintPrompt({...request,heroClass:'mage',description:'A black and white fire spirit named Sol, three gold eyes, no robes, floating.'});
+ assert.match(prompt,/black and white fire spirit named Sol, three gold eyes, no robes, floating/);
+ assert.doesNotMatch(prompt,/standing|feet|staff|long robe/);
+ assert.match(prompt,/plain white background/);
 });

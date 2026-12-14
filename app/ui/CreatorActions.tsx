@@ -20,7 +20,7 @@ export function CreatorActions({creation,onGenerate,access,disabled,label,onPain
    {pending?<button className="qs-link" onClick={onCancel??creation.cancel}>Cancel</button>
     :canPaint?<button className="qs-link" disabled={disabled} onClick={onPaint}>Paint portrait</button>:null}
   </div>
-  {canPaint?<p className="qs-note">Painting sends your description to fal and uses one of {access.imagesPerDay} daily portraits.</p>:null}
+  {onPaint?<p className="qs-note">Generate picks a built-in illustration.{canPaint?<> Painting sends your description to fal and uses one of {access.imagesPerDay} daily portraits.</>:null}</p>:null}
   {creation.pending?<p role="status">Creating…</p>:creation.error?<p role="alert">{creation.error}</p>
    :enabled&&!available&&access!==undefined?<p className="qs-note">Using the built-in generator until the storyteller reconnects.</p>:null}
  </div>;

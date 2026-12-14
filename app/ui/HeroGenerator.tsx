@@ -17,8 +17,8 @@ export default function HeroGenerator({scope,access,story,narrator,draft,update,
   const result=await creation.run({action:'hero',enabled,prompt:draft.heroPrompt,roll,message:'',traits:{},history:[],narrator,
    ...(story?{story:{...story,art:undefined}}:{})});
   if(!result?.hero)return;
-  const hero=editHeroIdea(result.hero);
-  if(previous?.name===hero.name&&previous.heroClass===hero.heroClass&&previous.color===hero.color)
+  const hero=editHeroIdea(result.hero,draft.heroPrompt);
+  if(!draft.heroPrompt.trim()&&previous?.name===hero.name&&previous.heroClass===hero.heroClass&&previous.color===hero.color)
    hero.color=HERO_COLORS[(HERO_COLORS.indexOf(hero.color)+1)%HERO_COLORS.length];
   onHero(hero,roll);
  }
@@ -27,5 +27,6 @@ export default function HeroGenerator({scope,access,story,narrator,draft,update,
   <input id="hero-brief" value={draft.heroPrompt} maxLength={240} placeholder="A runaway mage named Rook…" disabled={creation.pending}
    onChange={e=>update({heroPrompt:e.target.value})}/>
   <CreatorActions creation={creation} label="Generate hero" onGenerate={generate} access={access}/>
+  {previous?.paintDescription&&!previous.portrait&&access?.imagesAvailable?<p className="qs-note">For a custom look, choose Change them → Paint a portrait. Your description is ready to edit.</p>:null}
  </div>;
 }

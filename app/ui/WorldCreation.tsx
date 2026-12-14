@@ -154,10 +154,11 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
      <div className="world-preview-body">
       <p className="realm-eyebrow">{proposal?proposalKind:'Approved world'} · {shown.biome}</p>
       <h2>{shown.title}</h2><p>{shown.world} · {shown.timeline}</p><p>{shown.synopsis}</p>
+      {shown.landscape?<p>{shown.landscape}</p>:null}
       <h3>Places</h3><ol>{shown.locations.map((place,index)=><li key={index}>{place}</li>)}</ol>
       <RequestedStructures structures={shown.structures}/>
       {shown.encounters?.length?<><h3>Encounters</h3><ul>{shown.encounters.map(entry=><li key={entry.chapter}>
-       <strong>Chapter {entry.chapter}</strong>{entry.enemies.length?<p>{entry.enemies.map(enemy=>enemy.name).join(' · ')}</p>:null}
+       <strong>Chapter {entry.chapter}</strong>{entry.enemies.length?<p>{entry.enemies.map(enemy=>enemy.appearance?`${enemy.name} — ${enemy.appearance}`:enemy.name).join(' · ')}</p>:null}
        {entry.event?<p>{entry.event.name} · {entry.event.kind}. {entry.event.description}</p>:null}</li>)}</ul></>:null}
       {shown.allowOptionalStructures===false?<p>Only the structures listed here will appear.</p>:null}
       {!proposal&&shown.art?<p className="world-art-source">{worldArtSummary(shown.art)}</p>:null}
