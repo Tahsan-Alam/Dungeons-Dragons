@@ -19,7 +19,7 @@ function status(request:Request,state:{remembered:boolean;enabled:boolean},chang
  const configured={
   adventures:text&&tokens.create>0,voice,speech:voice&&tokens.speech>0,
   portraits:images&&imagesPerDay>0,worldArt:images&&worldImagesPerDay>0,
-  effects:accessConfigured(env)&&falAudioAvailable(env),
+  effects:accessConfigured(env)&&!!env.SFX_BUCKET&&falAudioAvailable(env),
  };
  const unlocked=text&&state.enabled;
  return {available:teamAIAvailable(env),passwordRequired:passwordRequired(env),...state,unlocked,voiceEnabled,paintEnabled,worldArtEnabled,

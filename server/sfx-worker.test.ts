@@ -5,6 +5,38 @@ import {Miniflare,createFetchMock} from 'miniflare';
 import {readFileSync,readdirSync} from 'node:fs';
 import {sfxDigest} from './sfx-service.ts';
 
+async function prepareAudioDatabase(mf:Miniflare){
+ const db=await mf.getD1Database('DB');
+ for(const name of readdirSync('drizzle').filter(n=>n.endsWith('.sql')).sort()){
+  const statements=readFileSync('drizzle/'+name,'utf8').split(';').map(s=>s.replace('--> statement-breakpoint','').trim()).filter(Boolean);
+  for(const sql of statements)await db.prepare(sql).run();
+ }
+ return db;
+}
+
+test('the sound settings and chapter endpoint require the hosted audio bucket for live effects',async()=>{
+ const hosting=JSON.parse(readFileSync('.openai/hosting.json','utf8'));
+ assert.equal(hosting.r2,'SFX_BUCKET');
+ const bundle=await build({stdin:{contents:`
+ import {GET as status} from './app/api/ai/access/route.ts';
+ import {GET as capabilities} from './app/api/audio/prepare/route.ts';
+ export default {fetch(request){return new URL(request.url).pathname==='/api/ai/access'?status(request):capabilities()}};
+ `,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
+ for(const hasBucket of [false,true]){
+  const mock=createFetchMock();mock.disableNetConnect();
+  const mf=new Miniflare({modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-05-15',fetchMock:mock,d1Databases:[hosting.d1],r2Buckets:hasBucket?[hosting.r2]:[],
+   bindings:{FAL_KEY:'worker-sfx-test',FAL_MODE:'mmaudio',FAL_ENABLE_PAID:'I_ACCEPT_FAL_CHARGES'}});
+  try{
+   await prepareAudioDatabase(mf);
+   const access=await mf.dispatchFetch('http://localhost/api/ai/access');
+   assert.equal(access.status,200);
+   assert.equal((await access.json() as {configured:{effects:boolean}}).configured.effects,hasBucket);
+   const prepare=await mf.dispatchFetch('http://localhost/api/audio/prepare');
+   assert.deepEqual(await prepare.json(),{available:hasBucket,fixture:false});
+  }finally{await mf.dispose();}
+ }
+});
+
 test('chapter API validates room seats, restricts creation to host, persists jobs/assets and serves immutable audio without keys',async()=>{
  const bundle=await build({stdin:{contents:`
  import {POST as prepare,GET as capabilities} from './app/api/audio/prepare/route.ts';
@@ -28,8 +60,7 @@ test('chapter API validates room seats, restricts creation to host, persists job
  const mf=new Miniflare({modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-05-15',fetchMock:mock,d1Databases:['DB'],r2Buckets:['SFX_BUCKET'],bindings:{FAL_KEY:'worker-sfx-test',FAL_MODE:'mmaudio',FAL_ENABLE_PAID:'I_ACCEPT_FAL_CHARGES',AI_MODE:'fixture'}});
  type RoomReply={room:{code:string;version:number};session:{token:string}};
  try{
-  const db=await mf.getD1Database('DB');
-  for(const name of readdirSync('drizzle').filter(n=>n.endsWith('.sql')).sort())for(const sql of readFileSync('drizzle/'+name,'utf8').split(';').map(s=>s.replace('--> statement-breakpoint','').trim()).filter(Boolean))await db.prepare(sql).run();
+  const db=await prepareAudioDatabase(mf);
   const post=(path:string,body:unknown,token?:string,origin='http://localhost',cookie='')=>mf.dispatchFetch('http://localhost'+path,{method:'POST',headers:{'Content-Type':'application/json',Origin:origin,Cookie:cookie,...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
   const host=await(await post('/api/rooms',{name:'Host',heroClass:'knight',options:{rules:'simple',biome:'woodland',seed:'sfx-worker',narrator:'warm',companions:0}})).json() as RoomReply;
   const member=await(await post('/api/rooms/join',{code:host.room.code,name:'Friend',heroClass:'mage'})).json() as RoomReply;

@@ -31,7 +31,7 @@ const localBindingConfig = {
     ? [
         {
           binding: r2,
-          bucket_name: "site-creator-r2",
+          bucket_name: "painted-realms-sfx-local",
         },
       ]
     : [],
@@ -63,7 +63,6 @@ export default defineConfig(async ({ command }) => {
           ...localBindingConfig,
           ...(command === "serve"
             ? {
-                r2_buckets: [...localBindingConfig.r2_buckets, {binding: "SFX_BUCKET", bucket_name: "painted-realms-sfx-local"}],
                 services: [
                   {
                     binding: "CONNECTORS",
