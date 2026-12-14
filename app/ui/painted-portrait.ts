@@ -62,7 +62,9 @@ let version=0;
 const subscribe=(l:()=>void)=>{listeners.add(l);return()=>{listeners.delete(l)}};
 /** React hook form of paintedFigure: re-renders when the cut-out is ready. */
 export function usePaintedFigure(id:string|undefined){
- return useSyncExternalStore(subscribe,()=>paintedFigure(id),()=>undefined);
+ // Distinguish failure from loading so a rejected cut-out also updates the UI.
+ const snapshot=useSyncExternalStore(subscribe,()=>id&&paintedFailed(id)?'failed':paintedFigure(id),()=>undefined);
+ return snapshot==='failed'?undefined:snapshot;
 }
 /** Re-renders a screen whenever any painted picture finishes cutting out, for code that reads paintedFigure directly. */
 export function usePaintedTick(){

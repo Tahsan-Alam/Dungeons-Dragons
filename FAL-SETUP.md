@@ -4,9 +4,9 @@ The game prepares optional SFX packs when a chapter opens. Generation happens on
 
 ## Safe defaults
 
-No credentials are needed for development. Leave `FAL_MODE=fixture` and `FAL_ENABLE_PAID=DISABLED`. Game settings → AI Features → Generated effects defaults to Off. Turning it on in fixture mode prepares a manifest of the existing credited recordings, without calling any provider, reserving money or requiring object storage. Tests use mocked transport with network access disabled.
+No credentials are needed for development. Leave `FAL_MODE=fixture` and `FAL_ENABLE_PAID=DISABLED`. The game plays the existing credited recordings. Fixture requests prepare a manifest of those recordings without calling a provider, reserving money or requiring object storage. Automated tests use mocked transport with network access disabled.
 
-No live generation or paid requests were used to implement or verify this infrastructure. Do not paste keys into source code, browser fields, commands, chat or Git. Local secrets belong in ignored `.dev.vars`; hosted credentials belong in secret bindings.
+Keep keys out of source code, browser fields, commands, chat and Git. Local secrets belong in ignored `.dev.vars`. Hosted credentials belong in secret bindings.
 
 ## Preparation and playback
 
@@ -32,16 +32,16 @@ npm run local:setup
 npm run dev -- --port 5347 --hostname 127.0.0.1
 ```
 
-Local dev provides an emulated `SFX_BUCKET` R2 binding. Fixtures also work without this binding. No real bucket is provisioned, and the existing hosted Site identity, audience and bucket configuration are unchanged.
+The `r2` entry in `.openai/hosting.json` declares the `SFX_BUCKET` binding. Local development uses the emulated `painted-realms-sfx-local` bucket. Sites provisions the hosted bucket when this configuration is published. Local clips and credentials stay on the development machine.
 
-For future hosted live use, configure a dedicated durable R2 bucket binding named `SFX_BUCKET`, apply the D1 migration, provide the server secret `FAL_KEY`, and explicitly enable:
+For live generation, the server needs the D1 migration, the R2 binding and a funded fal account. Set `FAL_KEY` as a server secret. Enable paid requests only when authorized by setting both switches.
 
 ```dotenv
 FAL_MODE=mmaudio
 FAL_ENABLE_PAID=I_ACCEPT_FAL_CHARGES
 ```
 
-The funded fal account, existing device AI access policy and host/player opt-in are also required. Missing credentials, consent, durable storage or allowance keep the local fallback sounds available. No OpenAI key is needed for SFX. Publishing is a separate human request.
+Game settings → AI Features → Generated effects becomes available when the server has storage and the required settings. It defaults to off. With AI access enabled, a solo player or party host can opt in. No OpenAI key is needed for sound effects. Missing credentials, consent, storage or allowance leave the recorded sounds available. Publishing requires a separate request.
 
 ## Queue, spending and failures
 

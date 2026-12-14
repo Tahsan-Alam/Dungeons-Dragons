@@ -1,6 +1,6 @@
 import {RoomError} from './rooms.ts';
 import type {BudgetLedger} from './ai-ledger.ts';
-import {descriptionFlagged,falPaint,imagesConfigured,type ImageEnv,type ImageStore} from './ai-image.ts';
+import {descriptionFlagged,paintAsset,imagesConfigured,type ImageEnv,type ImageStore} from './ai-image.ts';
 import {borrowedName} from '../game/paint-words.ts';
 import {WORLD_PROMPT_LIMIT,creationText,parseStory,type StoryBlueprint} from '../game/creation.ts';
 import {artWords,creatureRequest,creatureShape,libraryTags,isPersonality,plannedCreatures,sceneSubject,selectWorldArt,worldCreaturePrompt,worldScenePrompt,
@@ -10,7 +10,7 @@ import type {GameMasterPersonality} from '../game/game-master.ts';
 /* The world-art pipeline (game/world-art.ts explains the art model). For an approved world it:
    1. selects from the asset library (earlier paintings) and the curated catalogue — free, always;
    2. only when the player asked for paid World art and the owner configured painting, paints what nothing fits:
-      the scene, then up to MAX_NEW_CREATURES creatures, each with the style LoRA and the fixed style frame;
+      the scene, then up to MAX_NEW_CREATURES creatures, each with a style reference or LoRA and the fixed framing;
    3. files every new painting in the library under its own subject, so later worlds can reuse it at no cost.
    Each painting has its own ledger reservation and counts against the player's daily world-art allowance; anything
    refused, flagged or failed keeps its curated fallback. The browser checks each painting's style before showing it
@@ -106,7 +106,7 @@ export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise
  const allowed:Job[]=[];for(const job of jobs){if(!await deps.allow())break;allowed.push(job);}
  const day=new Date(now).toISOString().slice(0,10);
  const results=await Promise.allSettled(allowed.map(async job=>{
-  const id=await falPaint({prompt:job.prompt,...job.size,key:`world-art:${request.requestId}:${job.slot}`,scope:`world-art:${day}`,loraScale:job.kind==='scene'?WORLD_LORA_SCALE.scene:WORLD_LORA_SCALE.creature},deps);
+  const id=await paintAsset({kind:job.kind,prompt:job.prompt,...job.size,key:`world-art:${request.requestId}:${job.slot}`,scope:`world-art:${day}`,loraScale:job.kind==='scene'?WORLD_LORA_SCALE.scene:WORLD_LORA_SCALE.creature},deps);
   // The painting is used even if filing it for later worlds fails.
   await deps.library.add({id,kind:job.kind,tags:libraryTags(job.kind,artWords(job.said??''),job.name,job.shape),personality:request.personality,subject:job.kind==='scene'?scene:`${job.name}: ${job.said}`},now).catch(()=>{});
   return {job,id};

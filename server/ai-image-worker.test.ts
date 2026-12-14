@@ -3,6 +3,46 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {Miniflare,createFetchMock} from 'miniflare';
 import {readFileSync,readdirSync} from 'node:fs';
+import {paintingReferences} from '../scripts/painting-references.mjs';
+
+async function migrate(mf:Miniflare){
+ const db=await mf.getD1Database('DB');
+ for(const file of readdirSync(new URL('../drizzle/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())
+  for(const sql of readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8').split(';').map(x=>x.replace(/--> statement-breakpoint/g,'').trim()).filter(Boolean))await db.prepare(sql).run();
+}
+
+test('the Worker submits the OpenAI style sample and serves a saved portrait after painting is disabled',async()=>{
+ const bundle=await build({stdin:{contents:`
+  import {POST} from './app/api/ai/paint/route.ts';
+  import {GET} from './app/api/ai/image/[id]/route.ts';
+  import {GET as status} from './app/api/ai/access/route.ts';
+  export default {fetch(r){
+   const path=new URL(r.url).pathname;
+   if(path==='/api/ai/access')return status(r);
+   return r.method==='POST'?POST(r):GET(r,{params:Promise.resolve({id:path.split('/').pop()})});
+  }};`,resolveDir:process.cwd()},define:{__PAINT_STYLES__:JSON.stringify(await paintingReferences())},
+  bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
+ const mock=createFetchMock();mock.disableNetConnect();
+ const openai=mock.get('https://api.openai.com');
+ openai.intercept({path:'/v1/moderations',method:'POST'}).reply(200,JSON.stringify({results:[{flagged:false}]}));
+ openai.intercept({path:'/v1/images/edits',method:'POST',headers:{authorization:'Bearer only-for-tests','content-type':/^multipart\/form-data; boundary=/}})
+  .reply(200,JSON.stringify({data:[{b64_json:'/9j/AAH/2Q=='}]}));
+ const bindings={AI_MODE:'openai',AI_ENABLE_PAID:'I_ACCEPT_SMALL_API_CHARGES',OPENAI_API_KEY:'only-for-tests',AI_ENABLE_IMAGES:'I_ACCEPT_PAID_IMAGES'};
+ const mf=new Miniflare({modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-05-15',fetchMock:mock,d1Databases:['DB'],bindings});
+ try{
+  await migrate(mf);
+  const access=await (await mf.dispatchFetch('http://localhost/api/ai/access')).json() as {imageProvider:string;imagesAvailable:boolean};
+  assert.equal(access.imageProvider,'openai');assert.equal(access.imagesAvailable,true);
+  const post=()=>mf.dispatchFetch('http://localhost/api/ai/paint',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({kind:'master',requestId:'master-test',description:'A turquoise spirit with three eyes'})});
+  const first=await post();
+  assert.equal(first.status,200);
+  const result=await first.json() as {images:string[]};
+  assert.deepEqual(await (await post()).json(),result);
+  const stored=await mf.dispatchFetch('http://localhost/api/ai/image/'+result.images[0],{headers:{Cookie:'painted-realms-ai-paint=off'}});
+  assert.equal(stored.status,200);assert.equal(stored.headers.get('content-type'),'image/jpeg');
+ }finally{await mf.dispose()}
+});
 
 const paint={kind:'hero',heroClass:'ranger',description:'an old sea captain with a parrot',requestId:'paint-worker-1'};
 test('the paint route keeps to the switch, the daily allowance and serves stored pictures',async()=>{
@@ -16,9 +56,7 @@ test('the paint route keeps to the switch, the daily allowance and serves stored
  const bindings={FAL_KEY:'fal-worker-only',FAL_LORA_URL:'https://v3b.fal.media/files/b/x/pytorch_lora_weights.safetensors',AI_ENABLE_IMAGES:'I_ACCEPT_PAID_IMAGES'};
  const mf=new Miniflare({modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-05-15',fetchMock:mock,d1Databases:['DB'],bindings});
  try{
-  const db=await mf.getD1Database('DB');
-  for(const file of readdirSync(new URL('../drizzle/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())
-   for(const sql of readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8').split(';').map(x=>x.replace(/--> statement-breakpoint/g,'').trim()).filter(Boolean))await db.prepare(sql).run();
+  await migrate(mf);
   const post=(body:unknown,cookie?:string)=>mf.dispatchFetch('http://localhost/api/ai/paint',{method:'POST',headers:{Origin:'http://localhost','Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body)});
   assert.equal((await post({...paint,description:'x'.repeat(241)})).status,400);
   assert.equal((await post({...paint,kind:'master',description:'x'.repeat(201)})).status,400);
@@ -41,7 +79,7 @@ test('the paint route keeps to the switch, the daily allowance and serves stored
   assert.deepEqual([...new Uint8Array(await picture.arrayBuffer())],[255,216,255,1]);
   assert.equal((await mf.dispatchFetch(`http://localhost/api/ai/image/${'0'.repeat(32)}`)).status,404);
   assert.equal((await mf.dispatchFetch('http://localhost/api/ai/image/not-an-id')).status,404);
-  // Existing hero allowance is four, and the retired Game Master path never reaches fal.
+  // Heroes and Game Masters share four paintings per day.
   for(const id of ['paint-worker-2','paint-worker-3','paint-worker-4'])assert.equal((await post({...paint,requestId:id})).status,200);
   const fifth=await post({...paint,requestId:'paint-worker-5'});assert.equal(fifth.status,429);assert.equal((await fifth.json() as {code?:string}).code,'PAINT_DAILY_LIMIT');
   assert.equal((await post({...paint,kind:'gm',requestId:'paint-worker-6'})).status,400);
@@ -54,9 +92,7 @@ test('an unconfigured server refuses to paint',async()=>{
  const mock=createFetchMock();mock.disableNetConnect();
  const mf=new Miniflare({modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-05-15',fetchMock:mock,d1Databases:['DB']});
  try{
-  const db=await mf.getD1Database('DB');
-  for(const file of readdirSync(new URL('../drizzle/',import.meta.url)).filter(f=>f.endsWith('.sql')).sort())
-   for(const sql of readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8').split(';').map(x=>x.replace(/--> statement-breakpoint/g,'').trim()).filter(Boolean))await db.prepare(sql).run();
+  await migrate(mf);
   const response=await mf.dispatchFetch('http://localhost/api/ai/paint',{method:'POST',headers:{Origin:'http://localhost','Content-Type':'application/json'},body:JSON.stringify(paint)});
   assert.equal(response.status,503);assert.equal((await response.json() as {code?:string}).code,'PAINT_UNAVAILABLE');
  }finally{await mf.dispose();}

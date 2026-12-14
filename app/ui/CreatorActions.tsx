@@ -5,23 +5,24 @@ import {RealmButton} from './RealmKit';
 import type {useCreation} from './useCreation';
 
 export type GeneratorProps={scope:string;access:AIAccess|null|undefined};
-export function CreatorActions({creation,onGenerate,access,disabled,label,onPaint,onCancel}:{
- creation:ReturnType<typeof useCreation>;onGenerate:(ai:boolean)=>void;access:GeneratorProps['access'];disabled?:boolean;label:string;onPaint?:()=>void;onCancel?:()=>void;
+export function CreatorActions({creation,onGenerate,access,disabled,kind,onPaint,onCancel,retry=false}:{
+ creation:ReturnType<typeof useCreation>;onGenerate:(ai:boolean)=>void;access:GeneratorProps['access'];disabled?:boolean;kind:'master'|'hero';onPaint?:()=>void;onCancel?:()=>void;retry?:boolean;
 }){
  const [enabled]=useAIPreference();
- const canPaint=onPaint&&access?.imagesAvailable;
+ const canPaint=access?.imagesAvailable;
  const available=enabled&&!!access?.unlocked&&!!access.configured?.adventures;
- const pending=onCancel||creation.pending;
+ const pending=!!onCancel||creation.pending;
  return <div className="creator-actions">
   <div>
-   <RealmButton variant="primary" disabled={disabled||creation.pending||enabled&&access===undefined} onClick={()=>onGenerate(available)}>
-    <Icon name={available?'spark':'dice'} size={18}/>{label}
+   <RealmButton variant="primary" disabled={disabled||pending||enabled&&access===undefined} onClick={()=>onGenerate(available)}>
+    <Icon name={available?'spark':'dice'} size={18}/>{kind==='master'?'Generate':'Generate hero'}
    </RealmButton>
    {pending?<button className="qs-link" onClick={onCancel??creation.cancel}>Cancel</button>
-    :canPaint?<button className="qs-link" disabled={disabled} onClick={onPaint}>Paint portrait</button>:null}
+    :canPaint&&onPaint?<button className="qs-link" disabled={disabled} onClick={onPaint}>{retry?'Retry portrait':'Paint portrait'}</button>:null}
   </div>
-  {onPaint?<p className="qs-note">Generate picks a built-in illustration.{canPaint?<> Painting sends your description to fal and uses one of {access.imagesPerDay} daily portraits.</>:null}</p>:null}
-  {creation.pending?<p role="status">Creating…</p>:creation.error?<p role="alert">{creation.error}</p>
+  {canPaint&&available?<p className="qs-note">Includes a new portrait · up to {access.imagesPerDay} per day across heroes and Game Masters.</p>
+   :kind==='master'&&access!==undefined?<p className="qs-note">Uses a built-in illustration. {canPaint?'Paint a portrait separately.':available?'Character painting is off or unavailable.':''}</p>:null}
+  {pending?<p role="status">{creation.pending?'Creating…':'Painting portrait…'}</p>:creation.error?<p role="alert">{creation.error}</p>
    :enabled&&!available&&access!==undefined?<p className="qs-note">Using the built-in generator until the storyteller reconnects.</p>:null}
  </div>;
 }

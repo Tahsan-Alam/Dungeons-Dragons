@@ -37,7 +37,7 @@ See [AI-SETUP.md](AI-SETUP.md) for local setup, secure provisioning, explicit op
 
 ## Painted heroes (images)
 
-Heroes start with a local drawing. **Change them → Paint a portrait** opens an editable copy of the hero brief (up to 240 characters). Game Masters start with a choice of illustrations and can be painted from up to 200 characters. Painting requires a separate click and uses the existing moderation checks and daily allowance. D1 stores the resulting pictures by ID.
+With live adventures and character painting enabled, generating a hero or Game Master also requests one portrait. OpenAI [GPT Image 2.6 Flare](https://developers.openai.com/api/docs/models/gpt-image-2.6-flare) receives a small style sample and the player’s brief. The team’s fal LoRA remains available as an alternative. The server uses one painter per request. The game checks descriptions, reserves allowance and saves the result by ID in D1. See [AI setup](AI-SETUP.md) for the switches and limits.
 
 World proposals can carry a landscape description and a short description for each creature. These appear in the review before painting and let players correct names, colours, body shapes and other details. The painter uses the approved descriptions, checks for matching earlier work and falls back to the game’s own pictures when custom art is unavailable. No additional model call is needed to extract these details.
 

@@ -24,6 +24,7 @@ declare namespace Cloudflare {
     AI_MONTH_MICRO_USD?:string;
     FAL_LORA_URL?:string;
     AI_ENABLE_IMAGES?:string;
+    AI_IMAGE_PROVIDER?:string;
     AI_IMAGES_PER_PLAYER_DAY?:string;
     AI_WORLD_IMAGES_PER_PLAYER_DAY?:string;
     DB?: D1Database;

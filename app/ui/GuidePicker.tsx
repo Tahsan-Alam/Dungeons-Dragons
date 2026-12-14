@@ -64,7 +64,7 @@ export default function GuidePicker({guides,onPick,onRandom,onDelete,onClose,err
        }}
        onPointerEnter={e=>{if(manage&&e.buttons===1&&drag.current!==null)mark(g.id,drag.current)}}
        onClick={e=>{if(!manage)onPick(g);else if(!e.detail||mousePick.current!==g.id)mark(g.id,!selected);mousePick.current=''}}>
-       <GuideImage profile={{...gameMasterProfile(g.personality,g.name,g.guise),portrait:g.portrait}} draggable={false} loading="lazy"/>
+       <GuideImage showMissing profile={{...gameMasterProfile(g.personality,g.name,g.guise),portrait:g.portrait}} draggable={false} loading="lazy"/>
        <strong>{g.name}</strong><span>{GAME_MASTER_PERSONALITIES[g.personality].label}</span>
        {manage?<i aria-hidden="true">{selected?<Check size={14}/>:null}</i>:null}
       </button>;
