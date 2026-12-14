@@ -20,6 +20,7 @@ const never=()=>()=>{};
 
 /** Device speech, and the levels of the sound engine (music, ambience, effects, interface). Levels and on/off choices persist;
     nothing sounds before the player's first press or key, and narration always starts with a choice. */
+export type VoiceSample=Pick<ReturnType<typeof useAudio>,'readCaption'|'stopSpeech'|'available'|'speaking'|'preferences'>;
 export function useAudio(){
  const[voice,setVoice]=useState(false),[speaking,setSpeaking]=useState(false);
  const preferences=useSyncExternalStore(subscribeLevels,levelsSnapshot,()=>DEFAULT_AUDIO_PREFERENCES),available=useSyncExternalStore(never,speechAvailable,()=>false);

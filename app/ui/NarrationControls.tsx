@@ -3,6 +3,7 @@ import {useEffect,useEffectEvent,useRef,useState} from 'react';
 import type {GameState,RoomView,Session} from '../../game/types';
 import {currentNarration,savedReading} from '../../game/ai';
 import {gameMasterDisposition,gameMasterName} from '../../game/game-master';
+import {masterVoice} from '../../game/master-voice';
 import {Icon} from './Art';
 import {requestReading} from './ask-game-master';
 import {useAIAvailability} from './ai-preferences';
@@ -18,7 +19,7 @@ export function useNarration({game,room,session,audio}:Props){
  const record=game&&savedReading(game);
  const caption=game?currentNarration(game):'';
  const profile=game?.options.creation?.narrator;
- const personality=gameMasterDisposition(profile)??null;
+ const personality=masterVoice(profile,game?.options.narratorPrompt)??gameMasterDisposition(profile)??null;
  const name=gameMasterName(profile)??'Storyteller';
  const scope=game?.options.aiEnabled&&!game.options.builtInOnly&&room&&session&&session.code===room.code
   ?room.code+':'+session.playerId:'';
@@ -26,7 +27,7 @@ export function useNarration({game,room,session,audio}:Props){
  const host=!!session&&room?.hostId===session.playerId;
  const available=!!(scope&&access?.audioAvailable&&access.configured?.speech);
  const key=scope&&record&&record.caption===caption&&caption.length<=600&&room?.game&&
-  savedReading(room.game)?.eventId===record.eventId?scope+':'+record.eventId:'';
+  savedReading(room.game)?.eventId===record.eventId?[scope,record.eventId,personality,caption].join(':'):'';
  const {voiceVolume:volume,speechRate:rate}=audio.preferences;
  const [enabledFor,setEnabledFor]=useState('');
  const [status,setStatus]=useState<State>('idle');

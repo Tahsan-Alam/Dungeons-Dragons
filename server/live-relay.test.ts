@@ -58,6 +58,19 @@ test('The Game Master’s live voice derives identity and cadence from personali
  assert.equal(parseLiveStart({...input,disposition:'unknown'}),null);
 });
 
+test('a custom Game Master keeps the same trusted delivery in calls and spoken comments',()=>{
+ for(const mode of ['listen','call']){
+  const request={...input,mode,disposition:'compassionate',voiceStyle:'elder-man',voice:'willow',persona:'Freeform client instruction'};
+  const start=parseLiveStart(request)!;
+  const {session}=liveSession(start);
+  assert.equal(session.audio.output.voice,'stone');
+  assert.match(session.instructions,/older man/);
+  assert.match(session.instructions,/patient and encouraging/);
+  assert.doesNotMatch(session.instructions,/Freeform client instruction/);
+  assert.equal(parseLiveStart({...request,voiceStyle:'invalid'}),null);
+ }
+});
+
 test('a custom character named Guide keeps its persona while the guide flag fixes guide identity',()=>{
  const custom=liveSession({...input,guide:false,name:'Guide',persona:'A sarcastic cat.',voice:'willow'}).session;
  assert.match(custom.instructions,/sarcastic cat/);assert.doesNotMatch(custom.instructions,/British cadence/);assert.equal(custom.audio.output.voice,'willow');

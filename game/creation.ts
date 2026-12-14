@@ -11,6 +11,7 @@ import {isWorldSoundTheme,worldSoundTheme,type WorldSoundTheme} from './world-so
 import {chooseWorldTheme,parseWorldTheme,resetsTheme,worldThemeSchema,type WorldTheme} from './world-theme.ts';
 import {allowsOptionalStructures,excludesOptionalStructures,excludesStructures,namedFoe,realmFixture} from './realm-fixture.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
+import {isMasterVoice,type MasterVoice} from './master-voice.ts';
 
 export const TRAITS={
  personality:['Sarcastic','Bubbly','Compassionate','Mysterious','Playful','Stoic','Curious','Dramatic','Courageous','Gentle'],
@@ -24,7 +25,7 @@ export const NARRATOR_FORMS=['spirit','human','cat','owl','fox','dragon'] as con
 export const NARRATOR_ACCESSORIES=['none','glasses','crown','hood'] as const;
 export const NARRATOR_VOICES=['vesper','willow','stone','marin','cedar','gleam','meridian'] as const;
 export interface NarratorAvatar {form:typeof NARRATOR_FORMS[number];accessory:typeof NARRATOR_ACCESSORIES[number];}
-export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;disposition?:GameMasterPersonality;guise?:Guise;displayName?:string;}
+export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];voiceStyle?:MasterVoice;portrait?:string;disposition?:GameMasterPersonality;guise?:Guise;displayName?:string;}
 export interface StoryBlueprint {title:string;landscape?:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];encounters?:RealmChapter[];allowOptionalStructures?:boolean;
  /** The pictures chosen or painted for this world (game/world-art.ts); presentation only. */ art?:WorldArt;worldColor?:WorldColor;soundTheme?:WorldSoundTheme;
  /** Default scenery records an explicit reset, even if earlier themed names remain in the story. */
@@ -57,6 +58,7 @@ export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
   if(v.portrait!==undefined&&(!v.guise||!isPortraitId(v.portrait)))return null;
   const fixed=gameMasterProfile(v.disposition,displayName,v.guise);
   if(isPortraitId(v.portrait))fixed.portrait=v.portrait;
+  if(isMasterVoice(v.voiceStyle)&&v.guise)fixed.voiceStyle=v.voiceStyle;
   const hadFixedName=!displayName&&isLegacyGameMasterProfile(v.name,v.persona);
   const comparable:Record<string,unknown>=hadFixedName?{...v,name:fixed.name,persona:fixed.persona}:{...v,...(displayName?{displayName}:{})};
   return exact(comparable,Object.keys(fixed))&&Object.entries(fixed).every(([key,value])=>JSON.stringify(value)===JSON.stringify(comparable[key]))?fixed:null;

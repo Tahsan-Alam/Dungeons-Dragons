@@ -3,6 +3,8 @@ import {useEffect,useRef,useState} from 'react';
 import {ChevronLeft,ChevronRight,Shuffle,Library} from 'lucide-react';
 import {GAME_MASTER_NAME_LIMIT,normalizeGameMasterName,GAME_MASTER_PERSONALITIES,gameMasterProfile,type GameMasterPersonality} from '../../game/game-master';
 import {GUIDES,GUIDE_GROUPS,GUISES,nextRoll,pickGuise,type Guise} from '../../game/creator-rolls';
+import {castMaster,isMasterVoice,MASTER_VOICES,type MasterVoice} from '../../game/master-voice';
+import type {VoiceSample} from './useAudio';
 import {addPainting} from '../../game/own-paintings';
 import {requestPainting} from './request-painting';
 import {GUIDE_LIMIT,readGuides,rememberGuide,writeGuides,type SavedGuide,type GuideEntry} from '../../game/saved-guides';
@@ -17,7 +19,7 @@ import './game-master-setup.css';
 const CHOICES = Object.entries(GAME_MASTER_PERSONALITIES) as [GameMasterPersonality, (typeof GAME_MASTER_PERSONALITIES)[GameMasterPersonality]][];
 export type MasterDraft={
  gameMasterName:string;personality:GameMasterPersonality;guise:Guise;masterPrompt:string;masterReady:boolean;
- masterPaintings:string[];masterPortrait?:string;suggestedName?:string;sample?:string;chosenMood?:boolean;masterRoll?:number;
+ masterPaintings:string[];masterPortrait?:string;suggestedName?:string;sample?:string;chosenMood?:boolean;masterRoll?:number;masterVoice?:MasterVoice;
 };
 export function masterName(s:MasterDraft){
  return normalizeGameMasterName(s.gameMasterName)??s.suggestedName??GUIDES[s.guise][0];
@@ -25,6 +27,7 @@ export function masterName(s:MasterDraft){
 export function masterProfile(s:MasterDraft){
  if(!s.masterReady)return gameMasterProfile(s.personality);
  const profile=gameMasterProfile(s.personality,masterName(s),s.guise);
+ profile.voiceStyle=s.masterVoice??castMaster(s.guise,s.masterPrompt);
  if(s.masterPortrait)profile.portrait=s.masterPortrait;
  return profile;
 }
@@ -42,7 +45,8 @@ async function loadPortrait(draft:MasterDraft,signal:AbortSignal){
  finally{clearTimeout(timer);signal.removeEventListener('abort',stop);}
 }
 
-export default function GameMasterStep({draft:s,update,scope,access,resume,summoning,setSummoning}:GeneratorProps&{
+export default function GameMasterStep({draft:s,update,scope,access,resume,summoning,setSummoning,sampleAudio}:GeneratorProps&{
+ sampleAudio:VoiceSample;
  resume?:{name:string;run:()=>void};summoning:boolean;setSummoning:(value:boolean)=>void;draft:MasterDraft;update:(patch:Partial<MasterDraft>)=>void;
 }){
  const creation=useCreation(scope),stage=useRef<HTMLElement>(null);
@@ -58,6 +62,10 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
  const name=normalizeGameMasterName(s.gameMasterName);
  const invalid=!!s.gameMasterName.trim()&&!name;
  const ready=s.masterReady&&!summoning;
+ const autoVoice=castMaster(s.guise,s.masterPrompt);
+ const voice=s.masterVoice??autoVoice;
+ const {stopSpeech}=sampleAudio;
+ useEffect(()=>()=>stopSpeech(),[stopSpeech,voice,ready,s.guise]);
  const revealing=ready&&reveal&&!reducedMotion;
  const phase=summoning?'summoning':ready?'ready':'idle';
  const edit=(patch:Partial<MasterDraft>)=>{creation.setError('');setUnpainted(null);setRecentSave(false);setStorageNote('');update(patch);};
@@ -65,7 +73,7 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
   setStorageNote('');setRecentSave(false);
   try{
    const next=rememberGuide(readGuides(),{name:masterName(draft),guise:draft.guise,personality:draft.personality,
-    prompt:draft.masterPrompt,sample:draft.sample,portrait:draft.masterPortrait});
+    prompt:draft.masterPrompt,sample:draft.sample,portrait:draft.masterPortrait,masterVoice:draft.masterVoice});
    if(!next){setStorageNote(`Collection full. Remove a Game Master to save another (limit ${GUIDE_LIMIT}).`);return}
    writeGuides(next);setRecentSave(true);
   }catch{setStorageNote('Couldn’t save to this browser. You can still play with this Game Master.')}
@@ -83,7 +91,7 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
  }
  function choose(g:SavedGuide){
   setCollection(null);setReveal(false);
-  edit({personality:g.personality,chosenMood:true,guise:g.guise,masterPrompt:g.prompt,masterReady:true,
+  edit({personality:g.personality,chosenMood:true,guise:g.guise,masterPrompt:g.prompt,masterVoice:g.masterVoice,masterReady:true,
    gameMasterName:g.name,suggestedName:undefined,sample:g.sample,masterPortrait:g.portrait,
    masterPaintings:g.portrait?addPainting(s.masterPaintings,g.portrait):s.masterPaintings});
  }
@@ -202,6 +210,18 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
     <p>{s.chosenMood?GAME_MASTER_PERSONALITIES[s.personality].description:ready?`Generated personality · ${GAME_MASTER_PERSONALITIES[s.personality].label}`:
      'Your description shapes their personality. Leave it blank for a surprise.'}</p>
    </fieldset>
+   {ready?<div className="gm-voice">
+    <label htmlFor="gm-voice">Voice</label>
+    <select id="gm-voice" aria-label="Game Master voice" value={s.masterVoice??''}
+     onChange={event=>edit({masterVoice:isMasterVoice(event.target.value)?event.target.value:undefined})}>
+     <option value="">Auto · {MASTER_VOICES[autoVoice].label}</option>
+     {Object.entries(MASTER_VOICES).map(([id,item])=><option key={id} value={id}>{item.label}</option>)}
+    </select>
+    {sampleAudio.available?<button type="button" className="qs-link" disabled={!sampleAudio.preferences.voiceVolume}
+     onClick={()=>sampleAudio.speaking?stopSpeech():sampleAudio.readCaption(s.sample??GUIDES[s.guise][2],voice)}>
+     {sampleAudio.speaking?'Stop sample':sampleAudio.preferences.voiceVolume?'Device sample':'Voice muted'}
+    </button>:null}
+   </div>:null}
    <CreatorActions creation={creation} disabled={invalid||summoning} onCancel={summoning?cancel:undefined}
     onPaint={ready||unpainted?()=>summon('paint'):undefined} retry={!!unpainted} kind="master" onGenerate={ai=>summon(ai?'ai':'roll')} access={access}/>
    {!summoning&&unpainted?.masterRoll!==undefined?<button type="button" className="qs-link" onClick={()=>edit({...unpainted,masterReady:true,masterPortrait:undefined})}>Keep character with built-in art</button>:null}

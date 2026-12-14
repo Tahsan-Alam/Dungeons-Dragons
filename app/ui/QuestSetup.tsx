@@ -1,5 +1,7 @@
 'use client';
 import {WorldImage} from './WorldInk';
+import type {VoiceSample} from './useAudio';
+import {isMasterVoice} from '../../game/master-voice';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {SavedAdventure} from '../../game/library';
 import {DEFAULT_OPTIONS} from '../../game/types';
@@ -30,7 +32,7 @@ import {ownPortrait,parsePaintings} from '../../game/own-paintings';
 import {playSound} from './sound/engine';
 import './quest-setup.css';
 
-type Props={library:SavedAdventure[];mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;onAISettings?:()=>void};
+type Props={sampleAudio:VoiceSample;library:SavedAdventure[];mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;onAISettings?:()=>void};
 type Saved=MasterDraft&HeroDraft&{v:2;step:number;bench:Bench|null;ideas:HeroProfile[]|null;ideaNote:string;role:'All'|Role;advanced:boolean;useBuiltIn:boolean;worldDraft:WorldDraft;heroChosen:boolean;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;storyHero?:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';difficulty:Difficulty;seed:string;companions:number};
 type Bench={kind:'own'}|{kind:'story';draft:OwnHeroInput};
 const ROLES:('All'|Role)[]=['All','Tank','Damage','Support','Control'];
@@ -47,7 +49,7 @@ const BackArrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" st
 // Each tab owns its complete set of fields, including optional results from earlier rolls.
 const blankMaster=():MasterDraft=>({
  masterReady:false,masterPaintings:[],masterPrompt:'',guise:'wizard',gameMasterName:'',personality:DEFAULT_GAME_MASTER_PERSONALITY,
- masterPortrait:undefined,suggestedName:undefined,sample:undefined,chosenMood:undefined,masterRoll:undefined
+ masterPortrait:undefined,suggestedName:undefined,sample:undefined,chosenMood:undefined,masterRoll:undefined,masterVoice:undefined
 });
 const blankWorld=()=>({world:null,brief:'',worldDraft:{message:''}});
 const blankHero=()=>({
@@ -86,6 +88,7 @@ function restoreDraft(raw: unknown, defaults: Saved): Saved {
   role:ROLES.find(value=>value===record.role)??'All',advanced:record.advanced===true,useBuiltIn:record.useBuiltIn===true,
   ideaNote:typeof record.ideaNote==='string'?record.ideaNote.slice(0,240):'',
   ideas:ideas.length===3&&ideas.every((hero):hero is HeroProfile=>!!hero&&!hero.portrait)&&new Set(ideas.map(hero=>hero.name.toLowerCase())).size===3?ideas:null,
+  masterVoice:isMasterVoice(record.masterVoice)?record.masterVoice:undefined,
   masterPrompt:typeof record.masterPrompt==='string'?record.masterPrompt.slice(0,200):'',
   masterPaintings,masterPortrait:masterPaintings.find(id=>id===record.masterPortrait),
   heroPrompt:typeof record.heroPrompt==='string'?record.heroPrompt.slice(0,240):'',
@@ -113,7 +116,7 @@ function rollQuest(recent:SavedAdventure[],previous?:Saved){
   seed:'quest-'+crypto.randomUUID().slice(0,8)};
 }
 
-export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false,onAISettings}:Props){
+export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy,quick=false,onAISettings}:Props){
  const key='painted-realms-setup-v2-'+mode;
  // Freeze the last two choices so background party updates never reroll the review screen.
  const [recent]=useState(()=>library.filter(g=>g.kind==='solo'&&g.taleTitle).sort((a,b)=>b.createdAt-a.createdAt).slice(0,2));
@@ -261,7 +264,7 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
    <header className="qs-top"><h1 id="qs-title" ref={heading} tabIndex={-1}>{title}</h1>{quick?<RealmTools/>:<QuestDraftTools {...draftControls}/>}{quick||bench?null:<QuestSteps {...navigation}/>}</header>
    {!ready?null:bench?<OwnHeroBench hero={hero} own={draft} setOwn={next=>editingStory?setBench({kind:'story',draft:next}):update({ownHero:next})}
     replaces={editingStory&&s.storyHero?s.storyHero.name:undefined}/>
-    :s.step===0?<GameMasterStep summoning={summoning} setSummoning={setSummoning} draft={master} update={updateMaster} scope={creationScope} access={access}
+    :s.step===0?<GameMasterStep sampleAudio={sampleAudio} summoning={summoning} setSummoning={setSummoning} draft={master} update={updateMaster} scope={creationScope} access={access}
      resume={resumeStep===null?undefined:{name:masterName(s),run:()=>{
       setResumeStep(null);
       if(resumeStep!==3||done[1]&&done[2])visit(resumeStep);

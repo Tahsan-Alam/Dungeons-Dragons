@@ -1,4 +1,5 @@
 'use client';
+import type {VoiceSample} from './useAudio';
 import type {HeroProfile} from '../../game/creation';
 import type {ReactNode} from 'react';
 import type {GameOptions,HeroClass,RoomView,Session} from '../../game/types';
@@ -19,9 +20,9 @@ export function Menu({children}:{children?:ReactNode}) {
  return <main className="menu-screen realm game-menu journal-page">{children}</main>;
 }
 
-type SetupProps={mode:'solo'|'online'|'join';onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string,customHero?:HeroProfile)=>unknown;busy:boolean;initialCode?:string;onNavigationBlockChange?:(blocked:boolean)=>void;onAISettings?:()=>void;quick?:boolean};
+type SetupProps={sampleAudio:VoiceSample;mode:'solo'|'online'|'join';onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string,customHero?:HeroProfile)=>unknown;busy:boolean;initialCode?:string;onNavigationBlockChange?:(blocked:boolean)=>void;onAISettings?:()=>void;quick?:boolean};
 export function Setup({quick,join,...props}:SetupProps & {join:JoinOptions}){
- return props.mode==='join'?<JoinParty {...join} onBack={props.onBack} onStart={props.onStart} busy={props.busy} initialCode={props.initialCode}/>:<QuestSetup library={join.library} mode={props.mode} onBack={props.onBack} onStart={props.onStart} busy={props.busy} quick={quick} onAISettings={props.onAISettings}/>;
+ return props.mode==='join'?<JoinParty {...join} onBack={props.onBack} onStart={props.onStart} busy={props.busy} initialCode={props.initialCode}/>:<QuestSetup sampleAudio={props.sampleAudio} library={join.library} mode={props.mode} onBack={props.onBack} onStart={props.onStart} busy={props.busy} quick={quick} onAISettings={props.onAISettings}/>;
 }
 export function Lobby(props:{room:RoomView;session:Session;busy:boolean;command:(c:unknown)=>unknown;onMenu:()=>void;reconnecting:boolean}) {
  return <PartyCamp {...props}/>;

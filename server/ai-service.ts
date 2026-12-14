@@ -204,8 +204,8 @@ export class GameAI {
    ...context,speaker:realm?speaker:request.action==='guide'?(modelRequest.guideNarrator??DEFAULT_GUIDE):modelRequest.narrator,palette:['#ef997c','#a3bbf0','#edcf75','#b19bd3','#8ac4ae','#f0a6b2','#87bdcf','#cbad81','#b2c877','#a4a4bf'],
   },creationSchema(request.action,request.category,request.draftVersion,realm),fallback,value=>parseCreationResult(value,request),realm?GAME_MASTER_IDENTITY+personality.direction+' ':'',onIssue,realm?artHints:undefined);
  }
- async speak(scope:string,record:StoryRecord,allowGenerate=true,signal?:AbortSignal,style='',nonce='',audition=false,personality?:string):Promise<string|null>{
-  const voice=speechVoiceFor(personality,!this.config.speechVoices||this.config.speechVoices==='personality');
+ async speak(scope:string,record:StoryRecord,allowGenerate=true,signal?:AbortSignal,style='',nonce='',audition=false,voiceKey?:string):Promise<string|null>{
+  const voice=speechVoiceFor(voiceKey,!this.config.speechVoices||this.config.speechVoices==='personality');
   if(!validSpeechInput(record.caption)||signal?.aborted)return null;
   const maxOutputTokens=(this.config.outputTokens??DEFAULT_OUTPUT_TOKENS).speech;
   const cacheVersion=maxOutputTokens===DEFAULT_OUTPUT_TOKENS.speech?SPEECH_VERSION:`${SPEECH_VERSION}-tokens-${maxOutputTokens}`;

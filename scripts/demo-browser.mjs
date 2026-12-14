@@ -1201,6 +1201,50 @@ async function mockMasterAI(page) {
   };
 }
 
+async function guideVoice(page,origin) {
+  // Verify casting and the preview without sending speech to a provider or the speakers.
+  await page.addInitScript(()=>{
+    window.spoken=[];
+    Object.defineProperty(window,'speechSynthesis',{value:{
+      getVoices:()=>[{lang:'en-US',name:'Female natural'},{lang:'en-US',name:'Male natural'}],
+      cancel(){},addEventListener(){},removeEventListener(){},speak(line){
+        window.spoken.push({voice:line.voice?.name,pitch:line.pitch,rate:line.rate});
+        line.onend?.();
+      }
+    }});
+    Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class {constructor(text){this.text=text;}}});
+  });
+  const traffic=[];
+  page.on('request',request=>{if(request.method()==='POST'&&/\/api\/(?:quest|audio|ai\/paint)/.test(request.url()))traffic.push(request.url())});
+  await page.goto(origin);
+  for(const step of [/New quest/i,/Create your own/i,/Next portrait/i])await click(page,step);
+  const voice=page.getByRole('combobox',{name:'Game Master voice'});
+  await voice.waitFor();
+  const direction=page.locator('#master-direction');
+  await direction.fill('A kind old man with a silver beard');
+  assert.match(await voice.locator('option:checked').innerText(),/Auto · Elder man/);
+  await click(page,/^Device sample$/);
+  await page.waitForFunction(()=>window.spoken.length>0);
+  assert.equal(await page.evaluate(()=>window.spoken[0].voice),'Male natural');
+  for (const [width,height] of [[1366,820],[390,844]]){
+    await page.setViewportSize({width,height});
+    await voice.scrollIntoViewIfNeeded();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/voice-'+width+'.png'});
+  }
+  await voice.selectOption('elder-woman');
+  await direction.fill('A young man');
+  assert.equal(await voice.inputValue(),'elder-woman');
+  await page.reload();
+  await voice.waitFor();
+  assert.equal(await voice.inputValue(),'elder-woman');
+  await voice.selectOption('');
+  assert.match(await voice.locator('option:checked').innerText(),/Auto · Light tenor/);
+  assert.deepEqual(traffic,[]);
+  await page.close();
+  console.log('Guide voice, free device sample, draft and auto casting passed');
+}
+
 async function gameMasterReveal(page, reducedPage, origin) {
   const guideNames = /\b(?:Pip|Moxie|Bumbles|Finch|Alden|Lyra|Vael|Hazel|Rowan|Briar|Russet|Moss|Hollow|Vesper|Flint|Veil|Ever-Speaking One)\b/i;
   const ai = await mockMasterAI(page);
@@ -1416,6 +1460,7 @@ try {
   await freeformQuest(await player(),origin);
   await assistedQuest(await player(),origin);
   if(engine==='chromium'){
+    await guideVoice(await player(),origin);
     await worldAndVoice(await player(),origin);
     await worldScenery(await player(),origin);
     await worldScenery(await player(),origin,'cached');

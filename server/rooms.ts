@@ -6,7 +6,7 @@ import {isDecision} from '../game/decisions.ts';
 import {savedReading} from '../game/ai.ts';
 import {NARRATION_LIMIT} from '../game/campaign.ts';
 import { ADVENTURE_CHAPTERS, DEFAULT_OPTIONS, HERO_COLORS } from '../game/types.ts';
-import {gameMasterDisposition,gameMasterStoryProfile} from '../game/game-master.ts';
+import {chapterDelivery} from './ai-speech.ts';
 import {lastPlannedChapter,parseBlueprint,parseHero} from '../game/creation.ts';
 import type { BoonId, GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session } from '../game/types.ts';
 import { HERO_CLASSES } from '../game/types.ts';
@@ -425,7 +425,8 @@ export class RoomService {
     if(!room.game)return reject('Start the adventure first.');
     if(input.audio===true){
       const narration=savedReading(room.game);
-      const audio=narration&&this.ai?await this.ai.speak(code,narration,playerId===room.hostId&&room.game.options.aiEnabled!==false,signal,room.options.creation?JSON.stringify(gameMasterStoryProfile(room.options.creation.narrator)):'','',false,gameMasterDisposition(room.options.creation?.narrator)):null;
+      const delivery=chapterDelivery(room.options);
+      const audio=narration&&this.ai?await this.ai.speak(code,narration,playerId===room.hostId&&room.game.options.aiEnabled!==false,signal,delivery.style,'',false,delivery.key):null;
       const latest=await this.load(code);
       this.authenticate(latest,await hash(token));
       if(latest.room.version!==room.version)throw new RoomError('The room changed. Request the current caption.',409,'STALE_VERSION',publicView(latest));
