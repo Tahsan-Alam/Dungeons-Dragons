@@ -1,12 +1,12 @@
-﻿import {CLASS_INFO,type Actor,type GameState} from '../../game/types.ts';
+﻿import {CLASS_INFO,type Actor,type GameState,type HeroClass} from '../../game/types.ts';
 import {FOE_ROLE,TECHNIQUE,teamTactics} from '../../game/tactics.ts';
 import {COVER,coverFrom} from '../../game/teamwork.ts';
 import {EXPOSED_AC,KEEPER_PROFILE} from '../../game/keepers.ts';
 import {locationOf} from '../../game/travel.ts';
 import {powerText} from './attack-roll.ts';
 
-export function guardText(game:GameState,enemy=false){
- return 'Until the next turn, attackers roll twice and take the lower die unless they have advantage.'+
+export function guardText(game:GameState,enemy=false,owner='your'){
+ return `Until ${owner} next turn, attackers keep the lower die of two. Advantage cancels this.`+
   (game.options.rules==='simple'?' Hits deal half damage.':'')+
   (!enemy&&teamTactics(game)?` Adjacent allies gain +${COVER} armour.`:'');
 }
@@ -24,7 +24,7 @@ export function actorEffects(game:GameState,a:Actor):ActorEffect[]{
   return [{label:'Down',detail:'Cannot act. Heal this hero or win the fight to get them back up.'+saves}];
  }
  const effects:ActorEffect[]=[];
- if(a.guarding)effects.push({label:'Guarding',detail:guardText(game,a.enemy)});
+ if(a.guarding)effects.push({label:'Guarding',detail:guardText(game,a.enemy,'their')});
  if(a.rooted)effects.push({label:'Rooted',detail:'Cannot move next turn, but can still act.'});
  if(a.exposed)effects.push({label:'Exposed',detail:`Armour is reduced by ${EXPOSED_AC} until the next turn.`});
  if(a.inspired)effects.push({label:'Inspired',detail:'The next attack uses the higher of two rolls, or cancels disadvantage.'});
@@ -36,6 +36,11 @@ export function actorEffects(game:GameState,a:Actor):ActorEffect[]{
  }
  return effects;
 }
+
+const techniqueSummary:Record<HeroClass,string>={
+ knight:'Push a nearby foe back',ranger:'Stop a foe from moving',mage:'Push nearby foes away',rogue:'Lower a foe’s armour',
+ cleric:'Heal an ally and divert threats',guardian:'Draw attacks and guard',bard:'Heal the nearby party',druid:'Root nearby foes',
+};
 
 /** Each line becomes one row. Keep longer stacks and the full technique text on the sheet. */
 export function actorHint(game:GameState,a:Actor,effects=actorEffects(game,a),action?:string){
@@ -50,7 +55,7 @@ export function actorHint(game:GameState,a:Actor,effects=actorEffects(game,a),ac
    if(a.role)lines.push(FOE_ROLE[a.role].text);
   }else{
    lines.push(powerHint(a));
-   if(game.tactics&&effects.length<2)lines.push(`${TECHNIQUE[a.heroClass].name} · ${a.techniqueUsed?'Used this chapter':'Free once per chapter'}`);
+   if(game.tactics&&effects.length<2)lines.push(`${TECHNIQUE[a.heroClass].name} · ${a.techniqueUsed?'Used this chapter':techniqueSummary[a.heroClass]+' for free once per chapter.'}`);
   }
  }
  if(action)lines.push(action);

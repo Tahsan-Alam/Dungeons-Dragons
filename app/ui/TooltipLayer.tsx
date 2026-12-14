@@ -91,7 +91,9 @@ export default function TooltipLayer(){
    if(!dialog&&tooltip.classList.contains('actor-tooltip')&&!dock){
     const roomRight=right-bounds.right-gap-margin,roomLeft=bounds.left-left-gap-margin;
     if(Math.max(roomRight,roomLeft)>=size.width){
-     x=roomRight>=roomLeft?bounds.right+gap:bounds.left-gap-size.width;
+     // Put board hints toward the nearer edge to leave the middle of the fight clear.
+     const toRight=roomLeft<size.width||(roomRight>=size.width&&roomRight<roomLeft);
+     x=toRight?bounds.right+gap:bounds.left-gap-size.width;
      y=Math.max(top+margin,Math.min(bottom-size.height-margin,bounds.top+(bounds.height-size.height)/2));
     }
    }
