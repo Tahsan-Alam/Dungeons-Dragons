@@ -1,3 +1,5 @@
+import {isMasterVoice,MASTER_VOICES} from '../../game/master-voice.ts';
+
 /* The device's voice for the narrator (free, on every device): choose the most natural English voice the device has,
    give each Game Master personality its own pace and pitch, and turn table text into lines that read well aloud. */
 
@@ -13,14 +15,14 @@ export const DELIVERY:Record<string,Delivery>={
  mischievous:{rate:1.05,pitch:1.08,register:'high'},
 };
 const STORYTELLER:Delivery={rate:.97,pitch:.97,register:'any'};
-export const deliveryFor=(personality?:string|null):Delivery=>personality&&DELIVERY[personality]||STORYTELLER;
+export const deliveryFor=(key?:string|null):Delivery=>isMasterVoice(key)?MASTER_VOICES[key]:key&&DELIVERY[key]||STORYTELLER;
 
 // Neural and online voices sound far more natural than the older system voices.
 const NATURAL=/natural|neural|online|enhanced|premium|siri/i;
 const GOOD=/google (uk|us) english|samantha|daniel|karen|moira|serena|arthur|aria|jenny|guy|sonia|ryan|libby|emma|ava|andrew|brian|christopher|eric|michelle|steffan|thomas|natasha|william/i;
 const DATED=/david|zira|mark|hazel|george|susan|espeak|robot|compact|novelty|whisper|bells|bubbles|cellos|zarvox|trinoids|albert|bad news|good news|jester|organ|superstar|wobble/i;
-const LOW=/guy|ryan|daniel|arthur|andrew|brian|christopher|eric|steffan|thomas|william|davis|tony|roger|male/i;
-const HIGH=/aria|jenny|sonia|libby|emma|ava|michelle|natasha|samantha|serena|karen|moira|female/i;
+const LOW=/guy|ryan|daniel|arthur|andrew|brian|christopher|eric|steffan|thomas|william|davis|tony|roger|david|mark|george|\bmale\b/i;
+const HIGH=/aria|jenny|sonia|libby|emma|ava|michelle|natasha|samantha|serena|karen|moira|zira|hazel|susan|female/i;
 
 /** Higher is better. Non-English voices score below every English one. */
 export function scoreVoice(voice:DeviceVoice,register:Delivery['register']='any'):number{
@@ -43,8 +45,13 @@ export function rankVoices<T extends DeviceVoice>(voices:readonly T[],register:D
 /** The player's chosen voice if the device still has it, otherwise the best for this personality. */
 export function pickVoice<T extends DeviceVoice>(voices:readonly T[],personality?:string|null,chosen=''):T|undefined{
  if(chosen){const named=voices.find(v=>v.name===chosen);if(named)return named;}
- const best=rankVoices(voices,deliveryFor(personality).register,1)[0];
- return best;
+ const register=deliveryFor(personality).register;
+ const ranked=rankVoices(voices,register,voices.length);
+ if(isMasterVoice(personality)){
+  const wanted=register==='low'?LOW:HIGH;
+  return ranked.find(v=>wanted.test(v.name))??ranked[0];
+ }
+ return ranked[0];
 }
 
 /** Table text made for the ear: no dice notation in brackets, no abbreviations, gentle pauses instead of dashes. */

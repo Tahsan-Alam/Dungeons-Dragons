@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {artWords,COLOUR_RULE,creaturePainting,creatureRequest,creatureShape,parseWorldArt,plannedCreatures,sceneSubject,selectWorldArt,SHAPE_BODY,styleSafeSubject,worldCreaturePrompt,worldScenePrompt,
+import {artWords,artThemeKey,COLOUR_RULE,creaturePainting,creatureRequest,creatureShape,isSheetAsset,libraryTags,libraryTheme,parseWorldArt,plannedCreatures,sceneSubject,selectWorldArt,SHAPE_BODY,styleSafeSubject,worldCreaturePrompt,worldScenePrompt,
  type LibraryAsset} from './world-art.ts';
+import {chooseWorldTheme} from './world-theme.ts';
 import {parseStory,type StoryBlueprint} from './creation.ts';
 import {createGame} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
@@ -50,6 +51,120 @@ test('the personality breaks ties between equally fitting paintings, and the cho
  assert.equal((selectWorldArt({brief:'glass harbour',story,personality:'severe',library}).art.scene as {id:string}).id,id('f'));
  assert.equal((selectWorldArt({brief:'glass harbour',story,personality:'steady',library}).art.scene as {id:string}).id,id('e'));
  assert.deepEqual(selectWorldArt({brief:'glass harbour',story,personality:'steady',library:[...library].reverse()}),selectWorldArt({brief:'glass harbour',story,personality:'steady',library}));
+});
+
+const candy=chooseWorldTheme('A candy world')!;
+const grove:StoryBlueprint={...story,visualTheme:candy,landscape:'A frosted grove of striped peppermint trees',
+ encounters:[{chapter:1,event:null,enemies:[{name:'Sugar Wolf',art:'wolf',role:'melee',appearance:'A silver wolf with two red stripes, no wings'}]}]};
+function paintings(world:StoryBlueprint=grove):LibraryAsset[]{
+ const theme=world.visualTheme,name='Sugar Wolf',wolf=creatureRequest('',world,name),subject=sceneSubject('',world);
+ return [
+  {id:id('a'),kind:'scene',personality:'steady',tags:libraryTags('sheet',[],undefined,undefined,undefined,theme)},
+  {id:id('b'),kind:'scene',personality:'steady',subject,tags:libraryTags('scene',artWords(subject),undefined,undefined,undefined,theme)},
+  {id:id('c'),kind:'creature',personality:'steady',subject:name+': '+wolf,tags:libraryTags('creature',artWords(wolf),name,'quadruped',undefined,theme)},
+ ];
+}
+const choose=(story:StoryBlueprint,library=paintings(),seed?:string)=>selectWorldArt({brief:'',story,library,seed,personality:'steady'});
+
+test('each painting only depends on the things drawn in it, including in older tagged rows',()=>{
+ const library=paintings();
+ assert.ok(isSheetAsset(library[0]));
+ assert.equal(artThemeKey('sheet',libraryTheme(library[0])),artThemeKey('sheet',candy));
+ const original=choose(grove,library).art;
+ assert.equal(original.sheet,id('a'));
+ assert.equal(original.scene.kind,'painted');
+ assert.equal(original.creatures['Sugar Wolf'].kind,'painted');
+ const newChest=choose({...grove,visualTheme:{...candy,chest:'Caramel box with a golden padlock'}},library).art;
+ assert.equal(newChest.sheet,undefined);
+ assert.deepEqual(newChest.scene,original.scene);
+ assert.deepEqual(newChest.creatures,original.creatures);
+ const newWall=choose({...grove,visualTheme:{...candy,wall:'Spiky licorice barricade'}},library).art;
+ assert.equal(newWall.sheet,undefined);
+ assert.equal(newWall.scene.kind,'curated');
+ assert.deepEqual(newWall.creatures,original.creatures);
+ const changed=structuredClone(grove);
+ changed.encounters![0].enemies[0].appearance='A silver wolf with two blue stripes, no wings';
+ assert.deepEqual(choose(changed,library).missing,{scene:false,creatures:['Sugar Wolf']});
+ assert.equal(choose(changed,library).art.sheet,original.sheet);
+});
+
+test('equivalent visual wording reuses artwork without ignoring specific directions',()=>{
+ const original=choose(grove);
+ const rephrased={...grove,landscape:'A frosted grove of peppermint trees with stripes',
+  visualTheme:{...candy,tree:'peppermint swirl lollipop with a candy cane stem'}};
+ assert.deepEqual(choose(rephrased),original);
+ const mint={...grove,visualTheme:{...candy,tree:'peppermint tree'}};
+ const cane={...grove,visualTheme:{...candy,tree:'candy-cane tree'}};
+ assert.deepEqual(choose(mint,paintings(cane)),original);
+ for(const tree of ['blue peppermint tree','chocolate tree','two peppermint trees','peppermint tree without stripes']){
+  assert.equal(choose({...grove,visualTheme:{...candy,tree}},paintings(cane)).art.sheet,undefined,tree);
+ }
+ for(const appearance of ['A silver wolf with three red stripes, no wings','A silver wolf with two red stripes, wings','A red wolf with two silver stripes, no wings']){
+  const other=structuredClone(grove);
+  other.encounters![0].enemies[0].appearance=appearance;
+  assert.deepEqual(choose(other).missing.creatures,['Sugar Wolf'],appearance);
+ }
+ for(const visualTheme of [undefined,{...candy,name:'Sugared glass'},{...candy,ground:'#333333'}]){
+  const found=choose({...grove,visualTheme});
+  assert.equal(found.art.sheet,undefined);
+  assert.deepEqual(found.missing,{scene:true,creatures:['Sugar Wolf']});
+ }
+});
+
+test('standalone chest edits in the brief stay out of scene and creature matching',()=>{
+ const account={...story,visualTheme:candy};
+ const old='A village on the river.',edited=old+' Paint a glass wolf on the chest.';
+ assert.equal(sceneSubject(edited,account),sceneSubject(old,account));
+ assert.equal(creatureRequest(edited,account,'Glass Wolf'),'');
+ assert.equal(sceneSubject(old+' Change the treasure chest to a red box.',account),sceneSubject(old,account));
+ assert.match(sceneSubject('A city of giant chests.',account),/giant chests/);
+});
+
+test('loose scene tags never override colors, counts or exclusions',()=>{
+ const subject=sceneSubject('A harbour with two red towers',story);
+ const library:LibraryAsset[]=[{id:id('a'),kind:'scene',personality:'steady',subject,tags:artWords(subject)}];
+ const match=(brief:string)=>selectWorldArt({brief,story,library,personality:'steady'}).art.scene.kind;
+ assert.equal(match('A harbour with two red towers'),'painted');
+ for(const text of ['A harbour with three red towers','A harbour without two red towers','A harbour with two blue towers']){
+  assert.equal(match(text),'curated',text);
+ }
+});
+
+test('a heavily used variant rests when an equally suitable painting is available',()=>{
+ const [sheet,scene]=paintings();
+ const common={...sheet,useCount:50},fresh={...sheet,id:id('d'),useCount:1};
+ const wrong={...scene,subject:'A forest of plain trees. Other kingdom',id:id('e'),useCount:1};
+ for(let i=0;i<20;i++){
+  const art=choose(grove,[common,fresh,{...scene,useCount:50},wrong],'variant-'+i).art;
+  assert.equal(art.sheet,fresh.id);
+  assert.equal(art.scene.kind==='painted'&&art.scene.id,scene.id);
+ }
+});
+
+test('variants are stable per adventure and independent of list order, but different quests can pick different art',()=>{
+ const library=paintings();
+ const options=[...library,...library.map((asset,i)=>({...asset,id:id(String(i))}))];
+ const sequences=[new Set<string>(),new Set<string>(),new Set<string>()];
+ for(let i=0;i<20;i++){
+  const quest={...grove,title:'A Tale '+i};
+  const {art}=choose(quest,options);
+  assert.deepEqual(art,choose(quest,[...options].reverse()).art);
+  assert.deepEqual(choose(quest,options,'fixed'),choose(grove,options,'fixed'));
+  sequences[0].add(art.sheet!);
+  if(art.scene.kind==='painted')sequences[1].add(art.scene.id);
+  const wolf=art.creatures['Sugar Wolf'];
+  if(wolf.kind==='painted')sequences[2].add(wolf.id);
+ }
+ assert.deepEqual(sequences.map(s=>s.size),[2,2,2]);
+});
+
+test('a damaged recipe or unfamiliar sheet format never falls through as normal scenery',()=>{
+ const tags=artWords('glass harbour');
+ for(const marker of ['theme:bad JSON','theme:[]','sheet:2x2-v1','sheet:future']){
+  const library:LibraryAsset[]=[{id:id('a'),kind:'scene',personality:'steady',tags:[...tags,marker]}];
+  assert.equal(selectWorldArt({brief:'glass harbour',story,personality:'steady',library}).art.scene.kind,'curated');
+  assert.equal(choose(grove,library).art.sheet,undefined);
+ }
 });
 
 test('the player decides what is painted; only rendering and lighting words are the game\'s',()=>{
@@ -102,7 +217,14 @@ test('a cached creature is reused only if it was painted for the shape asked for
 test('world art is validated like the rest of a story; anything unknown is refused',()=>{
  const art={scene:{kind:'painted',id:id('a'),fallback:'saltreach'},creatures:{'Glass Wolf':{kind:'painted',id:id('c'),fallback:'wolf'},'Tide Imp':{kind:'curated',key:'tide-imp'}}};
  assert.deepEqual(parseWorldArt(art),art);
+ const withSheet={...art,sheet:id('b')};
+ assert.deepEqual(parseWorldArt(withSheet),withSheet);
  for(const bad of [
+  {...withSheet,sheet:'https://example.com/sheet.png'},
+  {...withSheet,sheet:'b'.repeat(31)},
+  {...withSheet,sheet:{id:id('b')}},
+  {...withSheet,sheet:undefined},
+  {...withSheet,extra:true},
   {...art,scene:{kind:'painted',id:'https://example.com/x.png',fallback:'saltreach'}},
   {...art,scene:{kind:'curated',key:'moon'}},
   {...art,creatures:{'Glass Wolf':{kind:'curated',key:'unicorn'}}},

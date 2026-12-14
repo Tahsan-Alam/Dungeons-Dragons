@@ -30,6 +30,16 @@ test('a chosen voice is kept while the device has it', () => {
  assert.equal(pickVoice([]),undefined);
 });
 
+test('an elder narrator prefers the intended device voice and allows a manual override',()=>{
+ const choices=[{name:'Google UK English Female',lang:'en-GB',default:true},{name:'Google UK English Male',lang:'en-GB'}];
+ assert.equal(pickVoice(choices,'elder-man'),choices[1]);
+ assert.equal(pickVoice(choices,'elder-woman'),choices[0]);
+ assert.equal(pickVoice(choices,'elder-man',choices[0].name),choices[0]);
+ assert.equal(pickVoice(windows.slice(0,3),'elder-man'),windows[0]);
+ assert.ok(deliveryFor('elder-man').rate<deliveryFor('light').rate);
+ assert.ok(deliveryFor('elder-man').pitch<deliveryFor('light').pitch);
+});
+
 test('lines are written for the ear', () => {
  assert.equal(forListening('Ada hits the wolf for 7 damage. (d20: 14)'),'Ada hits the wolf for 7 damage.');
  assert.equal(forListening('Heals 1d4 + 2 HP — and AC 12 · ready'),'Heals a 4-sided die + 2 health, and armour 12. ready');

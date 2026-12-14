@@ -37,11 +37,17 @@ D1 stores pictures in `painted_images`. Each attempt reserves $0.04 in the share
 
 ## World art
 
-Approving a world first checks the `world_assets` library for matching scenes and creatures. The game can always use curated art. Painting missing pieces requires the same server settings as character painting, AI access and the player's **World art** switch in Game settings → AI Features (off by default).
+Approving a world first checks the `world_assets` library for matching scenery, scenes and creatures. The game can always use curated art. Painting missing pieces requires the same server settings as character painting, AI access and the player's **World art** switch in Game settings → AI Features (off by default).
 
 The approved brief controls the subject, shape and colors. OpenAI uses an art sample for style. The fal option uses the team's LoRA. The browser grades the colors and checks each creature's cutout and requested silhouette. If it cannot use a figure, the game substitutes curated art and reports the unusable painting to the library.
 
-Each world can request one scene and up to three creatures, reserving $0.04 each or up to $0.16 total. Reuse is free. `AI_WORLD_IMAGES_PER_PLAYER_DAY` optionally sets an extra daily count limit per browser (up to 30). Run `npm run local:setup` after pulling to add the library table.
+Each approval can request up to four paintings, reserving $0.04 each or up to $0.16 total. A themed world prioritizes one square sheet of four objects (tree, wall, rock and chest), then the landscape and creatures. A world without a sheet can paint one landscape and three creatures. The browser splits each sheet once, removes white margins and uses illustrated pieces if the layout fails validation. Only the painting ID goes into a save. Reuse is free. `AI_WORLD_IMAGES_PER_PLAYER_DAY` optionally sets an extra daily count limit per browser (up to 30). Run `npm run local:setup` after pulling to update the library. Apply the additive `0007_world_art_reuse.sql` migration to each hosted database before publishing this code.
+
+The library checks each painting separately. A chest change can replace the four-object sheet while keeping the scene and creatures. Matching honors explicit differences in colors, counts and exclusions. New adventures vary the choice among equally suitable alternatives and favor less-used versions. Saves keep the selected IDs. World creation can receive a small list of generic material labels and a matching built-in or current-world recipe. It never includes other players’ prompts or names. The list is optional and drops out when the request is near its size limit.
+
+Simultaneous requests for the same painting share a short D1 lease. Only the owner uses an image allowance. Followers wait up to two minutes and fall back to illustrated pieces if the painting fails. Abandoned leases expire after three minutes. A failed download does not remove artwork from the shared library.
+
+The browser keeps up to 24 recent entries or an estimated 24 MiB of prepared art, with an exception for images still on screen. After painting, the server can prune up to 32 unused library entries older than 90 days beyond the 2,000 most recent entries. Images in `painted_images` remain addressable because local saves and replays can refer to them without appearing in the server database.
 
 ## Local database and server
 

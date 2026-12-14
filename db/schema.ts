@@ -54,4 +54,17 @@ export const worldAssets = sqliteTable('world_assets', {
   subject: text('subject').notNull(),
   status: text('status').notNull(),
   createdAt: integer('created_at').notNull(),
-}, table => [index('world_assets_kind_status').on(table.kind, table.status)]);
+  matchKey: text('match_key'),
+  useCount: integer('use_count').notNull().default(0),
+  lastUsed: integer('last_used').notNull().default(0),
+}, table => [index('world_assets_kind_status').on(table.kind, table.status),
+  index('world_assets_lookup').on(table.matchKey, table.status, table.lastUsed),
+  index('world_assets_recent').on(table.status, table.lastUsed)]);
+
+// A short lease coordinates matching work across Workers. No prompts or player IDs.
+export const worldPaintJobs = sqliteTable('world_paint_jobs', {
+  fingerprint: text('fingerprint').primaryKey(),
+  owner: text('owner').notNull(),
+  imageId: text('image_id'),
+  expiresAt: integer('expires_at').notNull(),
+}, table => [index('world_paint_expiry').on(table.expiresAt)]);

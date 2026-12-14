@@ -6,6 +6,8 @@ import {canUsePassage,getReachable,getValidTargets,techniqueTargets} from '../..
 import {guidancePosition} from '../../game/guidance';
 import {movePreview} from './move-preview';
 import {Icon} from './Art';
+import {WorldScenery} from './WorldScenery';
+import {themeForStory} from '../../game/world-theme';
 import {useWorldInk} from './WorldInk';
 import {SlidersHorizontal} from 'lucide-react';
 import {StatusMark} from './HeroPose';
@@ -213,7 +215,8 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
   window.addEventListener('pointerup',release);window.addEventListener('pointercancel',release);window.addEventListener('blur',cancel);
   return()=>{window.removeEventListener('pointerup',release);window.removeEventListener('pointercancel',release);window.removeEventListener('blur',cancel)};
  },[releasePointer]);
- const color=game.options.creation?.story.worldColor,ink=useWorldInk(color);
+ const story=game.options.creation?.story,color=story?.worldColor,ink=useWorldInk(color);
+ const theme=useMemo(()=>themeForStory(story),[story]);
  function renderActor(a:Actor){
   const effects=actorEffects(game,a);
   const height=viewMode==='2.5d'?-spriteTop(a,game.options.biome):20;
@@ -242,33 +245,37 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
   </g>;
  }
  // The scene camera faces the board from the front, so nearer rows (larger y) draw over farther ones.
- const scenery=useMemo(()=>game.tiles.filter(tile=>(tile.kind==='wall'||tile.decoration)&&!isGroundMark(tile.decoration)&&tile.decoration!=='span').map(tile=>({key:`prop-${tile.x}-${tile.y}`,depth:tile.y,x:tile.x,order:0,kind:'prop' as const,tile})),[game.tiles]);
+ const scenery=useMemo(()=>game.tiles.filter(tile=>(tile.kind==='wall'||tile.decoration)&&!isGroundMark(tile.decoration)&&(!!theme||tile.decoration!=='span')).map(tile=>({key:`prop-${tile.x}-${tile.y}`,depth:tile.y,x:tile.x,order:0,kind:'prop' as const,tile})),[game.tiles,theme]);
  const{lights,lit:nightLit}=nightLighting(game.tiles);
+ // Tall themed props can stand in front of an entrance or the objective.
+ const landmarks=useMemo(()=>theme?[...passages.map(p=>p.at),...(inside?[]:[game.exit,game.chest])]:[],[theme,passages,inside,game.exit,game.chest]);
  const depthItems=useMemo(()=>viewMode==='2.5d'?[
-  ...scenery.map(item=>({...item,faded:game.actors.some(a=>{const position=motion.depthPositions[a.id]||a;return !a.defeated&&Math.abs(position.x-item.tile.x)<=1&&item.tile.y-position.y>=0&&item.tile.y-position.y<=2})})),
+  ...scenery.map(item=>({...item,faded:landmarks.some(p=>p.x===item.tile.x&&item.tile.y>p.y&&item.tile.y<=p.y+2)
+    ||game.actors.some(a=>{const position=motion.depthPositions[a.id]||a;return !a.defeated&&Math.abs(position.x-item.tile.x)<=1&&item.tile.y-position.y>=0&&item.tile.y-position.y<=2})})),
   ...(!inside?[
    {key:'gateway',depth:game.exit.y,x:game.exit.x,order:1,kind:'gateway' as const},
    {key:'chest',depth:game.chest.y,x:game.chest.x,order:1,kind:'chest' as const},
   ]:[]),
   ...passages.map(passage=>({key:`passage-${passage.id}`,depth:passage.at.y,x:passage.at.x,order:1,kind:'passage' as const,passage})),
   ...game.actors.map(a=>{const position=motion.depthPositions[a.id]||a;return {key:a.id,depth:position.y,x:position.x,order:a.defeated?1.5:2,kind:'actor' as const,actor:a}}),
- ].sort((a,b)=>a.depth-b.depth||a.x-b.x||a.order-b.order):[],[viewMode,scenery,game.actors,game.exit,game.chest,motion.depthPositions,inside,passages]);
+ ].sort((a,b)=>a.depth-b.depth||a.x-b.x||a.order-b.order):[],[viewMode,scenery,game.actors,game.exit,game.chest,motion.depthPositions,inside,passages,landmarks]);
  return <div className="board-container" data-board-view={viewMode}>
  {caption?<div className="board-caption"><span>{caption}</span></div>:null}
- <div data-world-color={color} style={ink.background?{background:ink.background}:undefined} className={`board-viewport ${dragging?'dragging':''}`}>
+ <div data-world-theme={theme?.motif} data-world-color={color} style={{background:ink.background??(theme?`radial-gradient(ellipse at 50% 48%, ${theme.ground}, #151426 68%, #090f19)`:undefined)}} className={`board-viewport ${dragging?'dragging':''}`}>
  <svg ref={svg} className={`game-board board-view-${viewMode==='2.5d'?'depth':'flat'}`} viewBox={`0 0 ${w} ${h}`} aria-label={`${boardName(game)} board. ${myTurn?'Select a highlighted tile to move, or select a character.':'Select a character to inspect it.'}`} role="group" tabIndex={keyboardTile?-1:0}
  onPointerDown={e=>{if(e.button!==0&&e.button!==1)return;setCameraOpen(false);setSmoothCamera(false);if(e.pointerType==='touch')setPreviewTile(null);pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.current.size===2){cameraTouched.current=true;const [a,b]=[...pointers.current.values()];pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom,midX:(a.x+b.x)/2,midY:(a.y+b.y)/2,px:pan.x,py:pan.y};suppressClick.current=Date.now()+250;setDragging(true);svg.current?.setPointerCapture(e.pointerId)}else if(pointers.current.size===1){drag.current={x:e.clientX,y:e.clientY,px:pan.x,py:pan.y,move:false}}}}
  onPointerMove={e=>{if(!pointers.current.has(e.pointerId))return;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});const bounds=svg.current?.getBoundingClientRect();const scale=Math.max(w/(bounds?.width||w),h/(bounds?.height||h));if(pinch.current&&pointers.current.size>=2){const[a,b]=[...pointers.current.values()],p=pinch.current,nextZoom=clampZoom(p.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,p.distance)),centerX=(bounds?.left||0)+(bounds?.width||w)/2,centerY=(bounds?.top||0)+(bounds?.height||h)/2;setZoom(nextZoom);setPan(clampPan(anchoredBoardPan({x:p.px,y:p.py},p.zoom,nextZoom,{x:(p.midX-centerX)*scale,y:(p.midY-centerY)*scale},{x:((a.x+b.x)/2-centerX)*scale,y:((a.y+b.y)/2-centerY)*scale}),nextZoom));suppressClick.current=Date.now()+250;return}if(!drag.current)return;const dx=e.clientX-drag.current.x,dy=e.clientY-drag.current.y;if(Math.abs(dx)+Math.abs(dy)>6){cameraTouched.current=true;drag.current.move=true;setDragging(true);svg.current?.setPointerCapture(e.pointerId);setPan(clampPan({x:drag.current.px+dx*scale,y:drag.current.py+dy*scale}))}}}
  onPointerUp={e=>releasePointer(e.pointerId)} onPointerCancel={e=>releasePointer(e.pointerId)}>
  <g className={`board-camera ${smoothCamera&&!dragging&&!reducedMotion?'camera-smooth':''}`} style={{transitionDuration:`${cameraDuration}ms`,transform:`translate(${w/2+pan.x}px, ${h/2+pan.y}px) scale(${zoom}) translate(${-w/2}px, ${-h/2}px)`}}>
  {ink.definition}
+ <WorldScenery story={story}>
  <g data-world-color={color} filter={ink.filter}><BoardTerrain game={game} grid={grid} projection={projection}/></g>
  <g className="board-ground-overlay" transform={projection.groundTransform||undefined}>
  <FieldMarks game={game} scene={viewMode==='2.5d'}/>
  <GoalMarks game={game}/>
  <KeeperMarks game={game}/>
  <IntentMarks game={game} selectedId={selectedId}/>
- {reachable.map(t=><rect key={`reach${t.x},${t.y}`} x={t.x*50+3} y={t.y*50+3} width="44" height="44" rx="9" fill={P.reachable} fillOpacity={viewMode==='2d'?.12:.15} stroke={P.reachable} strokeOpacity={viewMode==='2d'?.32:.4} strokeDasharray={viewMode==='2d'?'2 5':'3 4'} strokeLinecap="round"/>)}
+ {reachable.map(t=><rect key={`reach${t.x},${t.y}`} x={t.x*50+3} y={t.y*50+3} width="44" height="44" rx="9" fill={theme?'#89e4ff':P.reachable} fillOpacity={theme ? .19 : viewMode==='2d' ? .12 : .15} stroke={theme?'#adf5ff':P.reachable} strokeOpacity={theme ? .68 : viewMode==='2d' ? .32 : .4} strokeDasharray={viewMode==='2d'?'2 5':'3 4'} strokeLinecap="round"/>)}
  {route&&route.length>1?<g className="board-route" aria-hidden="true"><polyline className="board-route-line" points={route.map(p=>`${p.x*50+25},${p.y*50+25}`).join(' ')} fill="none" stroke={P.route} strokeWidth="3.5"/><circle className="board-route-destination" cx={route.at(-1)!.x*50+25} cy={route.at(-1)!.y*50+25} r="9" fill={P.grass} stroke={P.route}/></g>:null}
  <WaystoneMark game={game} focusId={focusId} scene={viewMode==='2.5d'}/>
  <LandmarkMark game={game} scene={viewMode==='2.5d'}/>
@@ -287,7 +294,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  </g>
  {viewMode==='2.5d'?depthItems.map(item=><g key={item.key} data-depth={item.depth} filter={item.kind==='actor'?undefined:ink.filter}>{item.kind==='prop'?<DepthProp tile={item.tile} projection={projection} faded={item.faded} lit={nightLit.has(`${item.tile.x},${item.tile.y}`)}/>:item.kind==='gateway'?<DepthGateway {...game.exit} active={game.chest.opened} projection={projection}/>:item.kind==='chest'?<DepthChest {...game.chest} projection={projection}/>:item.kind==='passage'?renderPassage(item.passage):renderActor(item.actor)}</g>):<><g filter={ink.filter}>{passages.map(renderPassage)}</g>{[...game.actors].sort((a,b)=>a.y-b.y||Number(b.defeated)-Number(a.defeated)).map(renderActor)}</>}
  {feedback.length?<g className="board-feedback" aria-hidden="true">{feedback.map(item=>{const point=projection.tileCenter(item.x,item.y);return <g key={item.key} transform={`translate(${point.x} ${point.y-36})`}><text className={`board-float ${item.kind}`} textAnchor="middle" style={{animationDelay:`${item.delay}ms`}}>{item.text}</text></g>})}</g>:null}
- </g></svg>
+ </WorldScenery></g></svg>
  {observer?<BoardThought svg={svg} game={game} hero={observer} reducedMotion={reducedMotion}/>:null}
  <span id={keyboardHelpId} className="sr-only">Arrow keys preview a destination. Enter or Space moves. Tab leaves the tiles.</span>
  <div className={`board-keyboard-help${showKeyHelp?" visible":""}`} aria-hidden="true">Arrows preview · Enter moves · Tab leaves tiles</div>

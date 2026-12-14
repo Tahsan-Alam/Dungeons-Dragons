@@ -8,8 +8,10 @@ import {parseRealmChapters,realmChaptersSchema,type RealmChapter} from './realm-
 import {parseWorldArt,type WorldArt} from './world-art.ts';
 import {isWorldColor,worldColor,type WorldColor} from './world-color.ts';
 import {isWorldSoundTheme,worldSoundTheme,type WorldSoundTheme} from './world-sound.ts';
+import {chooseWorldTheme,parseWorldTheme,resetsTheme,worldThemeSchema,type WorldTheme} from './world-theme.ts';
 import {allowsOptionalStructures,excludesOptionalStructures,excludesStructures,namedFoe,realmFixture} from './realm-fixture.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
+import {isMasterVoice,type MasterVoice} from './master-voice.ts';
 
 export const TRAITS={
  personality:['Sarcastic','Bubbly','Compassionate','Mysterious','Playful','Stoic','Curious','Dramatic','Courageous','Gentle'],
@@ -23,9 +25,11 @@ export const NARRATOR_FORMS=['spirit','human','cat','owl','fox','dragon'] as con
 export const NARRATOR_ACCESSORIES=['none','glasses','crown','hood'] as const;
 export const NARRATOR_VOICES=['vesper','willow','stone','marin','cedar','gleam','meridian'] as const;
 export interface NarratorAvatar {form:typeof NARRATOR_FORMS[number];accessory:typeof NARRATOR_ACCESSORIES[number];}
-export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];portrait?:string;disposition?:GameMasterPersonality;guise?:Guise;displayName?:string;}
+export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];voiceStyle?:MasterVoice;portrait?:string;disposition?:GameMasterPersonality;guise?:Guise;displayName?:string;}
 export interface StoryBlueprint {title:string;landscape?:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];encounters?:RealmChapter[];allowOptionalStructures?:boolean;
- /** The pictures chosen or painted for this world (game/world-art.ts); presentation only. */ art?:WorldArt;worldColor?:WorldColor;soundTheme?:WorldSoundTheme;}
+ /** The pictures chosen or painted for this world (game/world-art.ts); presentation only. */ art?:WorldArt;worldColor?:WorldColor;soundTheme?:WorldSoundTheme;
+ /** Default scenery records an explicit reset, even if earlier themed names remain in the story. */
+ visualTheme?:WorldTheme;defaultScenery?:true;}
 export interface HeroProfile {name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
  /** A painted portrait the player chose for their own hero (app/api/ai/paint), as a server id. Presentation only. */
  portrait?:string;}
@@ -54,6 +58,7 @@ export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
   if(v.portrait!==undefined&&(!v.guise||!isPortraitId(v.portrait)))return null;
   const fixed=gameMasterProfile(v.disposition,displayName,v.guise);
   if(isPortraitId(v.portrait))fixed.portrait=v.portrait;
+  if(isMasterVoice(v.voiceStyle)&&v.guise)fixed.voiceStyle=v.voiceStyle;
   const hadFixedName=!displayName&&isLegacyGameMasterProfile(v.name,v.persona);
   const comparable:Record<string,unknown>=hadFixedName?{...v,name:fixed.name,persona:fixed.persona}:{...v,...(displayName?{displayName}:{})};
   return exact(comparable,Object.keys(fixed))&&Object.entries(fixed).every(([key,value])=>JSON.stringify(value)===JSON.stringify(comparable[key]))?fixed:null;
@@ -66,12 +71,22 @@ export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
  if(v.portrait!==undefined&&!isPortraitId(v.portrait))return null;
  return structuredClone(v) as unknown as NarratorProfile;
 }
+const storyFields=['title','synopsis','timeline','world','locations','biome'];
+const storyOptions=['landscape','structures','encounters','allowOptionalStructures','art','worldColor','soundTheme','visualTheme','defaultScenery'];
 export function parseStory(v:unknown,editing=false):StoryBlueprint|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');
- if(!object(v)||!exact(v,['title','synopsis','timeline','world','locations','biome',...('landscape' in v?['landscape']:[]),...('structures' in v?['structures']:[]),...('encounters' in v?['encounters']:[]),...('allowOptionalStructures' in v?['allowOptionalStructures']:[]),...('art' in v?['art']:[]),...('worldColor' in v?['worldColor']:[]),...('soundTheme' in v?['soundTheme']:[])])||!text(v.title,80)||!text(v.synopsis,700)||!text(v.timeline,80)||!text(v.world,80)||!Array.isArray(v.locations)||v.locations.length<1||v.locations.length>('encounters' in v?5:4)||!v.locations.every(l=>text(l,60))||!['woodland','ruins','coast'].includes(String(v.biome)))return null;
+ if(!object(v)||!exact(v,[...storyFields,...storyOptions.filter(field=>Object.hasOwn(v,field))]))return null;
+ if(!text(v.title,80)||!text(v.synopsis,700)||!text(v.timeline,80)||!text(v.world,80)||!Array.isArray(v.locations)||v.locations.length<1||v.locations.length>('encounters' in v?5:4)||!v.locations.every(l=>text(l,60))||!['woodland','ruins','coast'].includes(String(v.biome)))return null;
  if(('worldColor' in v&&!isWorldColor(v.worldColor))||('soundTheme' in v&&!isWorldSoundTheme(v.soundTheme)))return null;
  if(v.landscape!=null&&!creationText(v.landscape,220))return null;
  const cleanStory={...v};if(cleanStory.landscape===null)delete cleanStory.landscape;
+ if('defaultScenery' in v&&(v.defaultScenery!==true||v.visualTheme!=null))return null;
+ if(v.visualTheme===null)delete cleanStory.visualTheme;
+ else if('visualTheme' in v){
+  const theme=parseWorldTheme(v.visualTheme);
+  if(!theme)return null;
+  cleanStory.visualTheme=theme;
+ }
  const structures='structures' in v?parseChapterStructures(v.structures):undefined;
  const encounters='encounters' in v?parseRealmChapters(v.encounters):undefined;
  const art='art' in v?parseWorldArt(v.art):undefined;
@@ -86,6 +101,14 @@ export function worldPresentation(story:StoryBlueprint,brief:string,previous?:St
  const sound=worldSoundTheme(brief)??previous?.soundTheme;
  if(color)next.worldColor=color;
  if(sound)next.soundTheme=sound;
+ const theme=chooseWorldTheme(brief,story.visualTheme,previous);
+ if(resetsTheme(brief)||!theme&&previous?.defaultScenery){
+  delete next.visualTheme;
+  next.defaultScenery=true;
+ }else if(theme){
+  next.visualTheme=theme;
+  delete next.defaultScenery;
+ }else delete next.visualTheme;
  if(/\b(?:reset|restore|default|normal|original)\s+(?:(?:the|world)\s+)*(?:colou?rs?|palette)\b/i.test(brief))delete next.worldColor;
  if(/\b(?:reset|restore|default|normal|original)\s+(?:(?:the|world)\s+)*(?:sounds?|effects|music|audio)\b/i.test(brief))delete next.soundTheme;
  return next;
@@ -138,7 +161,7 @@ const obj=(properties:Record<string,unknown>)=>({type:'object',properties,requir
 const plain=(max:number)=>({type:'string',pattern:`^[^<>\\u0000-\\u001f\\u007f]{1,${max}}$`});
 const labels={type:'array',minItems:1,maxItems:3,items:{type:'string',pattern:'^[^\\s<>]{1,20}(?: [^\\s<>]{1,19})?$'}};
 const storySchema=obj({title:plain(80),synopsis:plain(700),timeline:plain(80),world:plain(80),locations:{type:'array',minItems:1,maxItems:4,items:plain(60)},biome:{type:'string',enum:['woodland','ruins','coast']},structures:chapterStructuresSchema});
-const realmStorySchema=obj({...storySchema.properties,landscape:{anyOf:[plain(220),{type:'null'}]},locations:{type:'array',minItems:1,maxItems:5,items:plain(60)},encounters:realmChaptersSchema,allowOptionalStructures:{type:'boolean'}});
+const realmStorySchema=obj({...storySchema.properties,landscape:{anyOf:[plain(220),{type:'null'}]},visualTheme:{anyOf:[worldThemeSchema,{type:'null'}]},locations:{type:'array',minItems:1,maxItems:5,items:plain(60)},encounters:realmChaptersSchema,allowOptionalStructures:{type:'boolean'}});
 const masterSchema=obj({name:plain(28),disposition:{type:'string',enum:['steady','compassionate','severe','mischievous']},guise:{type:'string',enum:GUISES}});
 const heroSchema=obj({name:plain(24),background:plain(240),personality:labels,heroClass:{type:'string',enum:[...HERO_CLASSES]},color:{type:'string',enum:HERO_COLORS}});
 const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});

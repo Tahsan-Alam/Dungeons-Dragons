@@ -6,6 +6,7 @@ import {MAX_NEW_CREATURES,MemoryAssetLibrary,parseWorldArtRequest,prepareWorldAr
 import type {StoryBlueprint} from '../game/creation.ts';
 import {COLOUR_RULE} from '../game/world-art.ts';
 import {worldPresentation} from '../game/creation.ts';
+import {paintingReferences} from '../scripts/painting-references.mjs';
 
 const env={FAL_KEY:'fal-test-only',FAL_LORA_URL:'https://v3b.fal.media/files/b/lora/pytorch_lora_weights.safetensors',AI_ENABLE_IMAGES:'I_ACCEPT_PAID_IMAGES'};
 const story:StoryBlueprint={title:'The Glass Harbour',synopsis:'A harbour of glass towers where the tide sings.',timeline:'After the storm',world:'Veyra',
@@ -39,6 +40,84 @@ test('with World art off, art is only chosen: nothing is painted or charged',asy
  const result=await prepareWorldArt(request({generate:false}),d);
  assert.deepEqual(result.art.scene,{kind:'curated',key:'saltreach'});
  assert.equal(result.painted,0);assert.equal(fal.calls.length,0);
+});
+
+test('a themed board paints one sheet first and shares the four-image cap with the landscape and creatures',async()=>{
+ const fal=fakeFal(),{deps:d}=deps(fal);
+ const plan=worldPresentation({...story,landscape:'A glass harbour'},'Make the world candy-themed with candy assets');
+ assert.equal(plan.visualTheme?.motif,'candy');
+ const result=await prepareWorldArt(request({story:plan}),d);
+ assert.equal(result.painted,4);
+ assert.equal(fal.prompts.length,4);
+ assert.ok(result.art.sheet);
+ assert.equal(result.art.scene.kind,'painted');
+ assert.equal(Object.values(result.art.creatures).filter(c=>c.kind==='painted').length,2);
+ assert.match(fal.prompts[0],/2x2.*top left tree: .*lollipop.*top right.*chocolate.*bottom left.*gumdrops.*bottom right closed treasure chest/i);
+ assert.match(fal.prompts[0],/pure white background.*white gutters.*no grid lines/);
+ assert.match(fal.prompts[1],/glass harbour.*lollipop.*landscape/);
+ assert.ok(fal.prompts.every(prompt=>/Candy theme/.test(prompt)));
+ assert.match(fal.prompts[2],/Glass Wolf.*animal on four legs/);
+ const retry=await prepareWorldArt(request({story:plan}),d);
+ assert.equal(retry.painted,0);
+ assert.equal(fal.prompts.length,4,'a retry cannot spend more or mistake earlier slots for different creatures');
+ assert.deepEqual(retry.art,result.art);
+ const plain=await prepareWorldArt(request({generate:false}),d);
+ assert.equal(plain.reused,0,'no plain world can borrow a themed scene or figure');
+ const revised={...plan,visualTheme:{...plan.visualTheme!,rock:'mint wafers'}};
+ const changed=await prepareWorldArt(request({story:revised,generate:false}),d);
+ assert.equal(changed.art.sheet,undefined);
+ assert.equal(changed.reused,2,'a new rock changes the sheet and landscape, leaving both figures intact');
+});
+
+test('a single allowance goes to the prop sheet, which can be reused even when painting is off',async()=>{
+ const fal=fakeFal(),{deps:d,library}=deps(fal,new MemoryAssetLibrary(),1);
+ const world=worldPresentation(story,'A candy kingdom');
+ const first=await prepareWorldArt(request({story:world}),d);
+ assert.ok(first.art.sheet);
+ assert.equal(first.painted,1);
+ assert.equal(first.art.scene.kind,'curated');
+ const free=request({story:world,brief:world.visualTheme!.tree,generate:false});
+ const second=await prepareWorldArt(free,d);
+ assert.equal(second.reused,1);
+ assert.deepEqual(second.art,first.art,'a matching sheet is never mistaken for a landscape');
+ await rejectWorldAsset(first.art.sheet,library);
+ assert.equal((await prepareWorldArt(free,d)).art.sheet,undefined);
+ assert.equal(fal.prompts.length,1);
+});
+
+test('OpenAI receives a square custom sheet with its own framing and checks all prop directions before painting',async t=>{
+ Object.assign(globalThis,{__PAINT_STYLES__:await paintingReferences()});
+ t.after(()=>{Reflect.deleteProperty(globalThis,'__PAINT_STYLES__')});
+ const theme={name:'Origami lanterns',motif:'wild' as const,ground:'#563234',water:'#4691ad',accent:'#ff906f',highlight:'#ffdfa9',
+  tree:'folded paper crane tree',wall:'pleated paper gate',rock:'crumpled paper ball',chest:'folded gold paper box'};
+ const calls:FormData[]=[],checks:string[]=[];
+ const fetcher:typeof fetch=async(url,init)=>{
+  if(String(url).endsWith('/moderations')){
+   checks.push(JSON.parse(String(init?.body)).input);
+   return Response.json({results:[{flagged:checks.length>1}]});
+  }
+  assert.equal(url,'https://api.openai.com/v1/images/edits');
+  assert.ok(init?.body instanceof FormData);
+  calls.push(init.body);
+  return Response.json({data:[{b64_json:'/9j/AAH/2Q=='}]});
+ };
+ const d={...deps(fakeFal(),new MemoryAssetLibrary(),1).deps,fetcher,env:{...env,AI_MODE:'openai',AI_ENABLE_PAID:'I_ACCEPT_SMALL_API_CHARGES',OPENAI_API_KEY:'openai-test-only'}};
+ const result=await prepareWorldArt(request({story:{...story,visualTheme:theme}}),d);
+ assert.ok(result.art.sheet);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].get('size'),'1024x1024');
+ assert.equal(calls[0].get('n'),'1');
+ assert.ok(calls[0].get('image') instanceof File);
+ const prompt=String(calls[0].get('prompt'));
+ assert.doesNotMatch(prompt,/one borderless landscape|one outlined creature/i);
+ for(const text of [theme.name,theme.tree,theme.wall,theme.rock,theme.chest]){
+  assert.ok(checks[0].includes(text));assert.ok(prompt.includes(text));
+ }
+ const flagged=await prepareWorldArt(request({story:{...story,visualTheme:{...theme,rock:'another rock'}},requestId:'blocked-1'}),{...d,allow:async()=>true});
+ assert.equal(flagged.painted,0);assert.match(flagged.note??'',/can’t be painted/);
+ const borrowed=await prepareWorldArt(request({story:{...story,visualTheme:{...theme,chest:'A chest from Hogwarts'}},requestId:'blocked-2'}),{...d,allow:async()=>true});
+ assert.equal(borrowed.painted,0);assert.match(borrowed.note??'',/belongs to another story/);
+ assert.equal(calls.length,1);
 });
 
 test('with World art on, the missing scene and creatures are painted in the fixed style, filed in the library and used',async()=>{
@@ -76,7 +155,10 @@ test('a world-wide palette reaches every painting despite a separate landscape a
  assert.deepEqual(purple.art,first.art);
  const plain=await prepareWorldArt(request({generate:false,story:plan}),d);
  assert.equal(plain.reused,0);
- assert.deepEqual(await library.list(),original);
+ const later=await library.list();
+ const artOnly=({id,tags,kind,subject,personality}:typeof original[number])=>({id,tags,kind,subject,personality});
+ assert.deepEqual(later.map(artOnly),original.map(artOnly));
+ assert.ok(later.every(row=>row.useCount===2),'one successful reuse, with no changes to the original picture');
  assert.equal(fal.prompts.length,first.painted);
 });
 
@@ -89,6 +171,25 @@ test('a later world like it reuses the library at no cost',async()=>{
  assert.equal(second.reused,1+MAX_NEW_CREATURES);
  // Only the one creature nothing fits is painted now.
  assert.equal(second.painted,1);assert.equal(again.prompts.length,1);assert.match(again.prompts[0],/Salt Crab/);
+});
+
+test('simultaneous approvals share four paintings and only the owner spends an allowance',async()=>{
+ const fal=fakeFal(),{deps:d,library}=deps(fal);
+ let charges=0;
+ const approved={...worldPresentation(story,'A candy-themed world'),landscape:'Peppermint marsh',encounters:story.encounters!.slice(0,1)};
+ const responses=await Promise.all(['same-world-1','same-world-2'].map(requestId=>
+  prepareWorldArt(request({story:approved,requestId}),{...d,allow:async()=>{charges++;return true;}})));
+ assert.equal(charges,4);
+ assert.equal(fal.prompts.length,4);
+ assert.deepEqual(responses[0].art,responses[1].art);
+ assert.deepEqual(responses.map(result=>result.reused).sort(),[0,4]);
+ assert.ok((await library.list()).every(row=>row.useCount===2));
+ const revised={...approved,visualTheme:{...approved.visualTheme!,chest:'a ribboned chocolate box'}};
+ const edited=await prepareWorldArt(request({story:revised,requestId:'new-chest'}),d);
+ assert.equal(edited.reused,3);assert.equal(edited.painted,1);
+ assert.deepEqual(edited.art.scene,responses[0].art.scene);
+ assert.deepEqual(edited.art.creatures,responses[0].art.creatures);
+ assert.notEqual(edited.art.sheet,responses[0].art.sheet);
 });
 
 test('the daily allowance stops painting partway; the rest keeps curated art',async()=>{
@@ -111,11 +212,24 @@ test('borrowed names, an unconfigured server and painter failures fall back to c
  assert.equal(unsafe.painted,0,'pictures the safety checker flags are never used');
 });
 
+test('a retry with a changed subject cannot reuse the wrong painting or take another image slot',async()=>{
+ const fal=fakeFal(),{deps:d}=deps(fal);
+ const first=await prepareWorldArt(request(),d);
+ assert.equal(first.painted,4);
+ let counted=0;
+ const revised=request({story:{...story,landscape:'A silent basalt pier'}});
+ const retry=await prepareWorldArt(revised,{...d,library:new MemoryAssetLibrary(),allow:async()=>{counted++;return true;}});
+ assert.equal(counted,0);assert.equal(retry.painted,0);assert.equal(retry.art.scene.kind,'curated');
+ assert.equal(fal.prompts.length,4);
+});
+
 test('a retried request is never painted twice',async()=>{
  const fal=fakeFal(),{deps:d}=deps(fal);
  const first=await prepareWorldArt(request(),d);
  const library=new MemoryAssetLibrary();
- const second=await prepareWorldArt(request(),{...d,library});
+ let counted=0;
+ const second=await prepareWorldArt(request(),{...d,library,allow:async()=>{counted++;return false;}});
+ assert.equal(counted,0);assert.equal(second.painted,0);assert.equal(second.reused,4);
  assert.deepEqual(second.art,first.art);assert.equal(fal.prompts.length,1+MAX_NEW_CREATURES,'the same request id reuses its paid paintings');
 });
 

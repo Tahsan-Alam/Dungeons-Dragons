@@ -1,4 +1,7 @@
 import {reportedUsage,tokenEstimate} from './ai-pricing.ts';
+import type {GameOptions} from '../game/types.ts';
+import {gameMasterDisposition,gameMasterStoryProfile} from '../game/game-master.ts';
+import {isMasterVoice,masterVoice,MASTER_VOICES} from '../game/master-voice.ts';
 // Server-only, one bounded Realtime response. Never expose the socket or key to clients.
 // Protocol/rates verified 2026-11-05; see AI-OPTIONS.md for official sources.
 export const SPEECH_MODEL = 'gpt-realtime-2.1-mini';
@@ -7,7 +10,22 @@ export const SPEECH_VOICE = 'marin';
 export const SPEECH_VOICES = ['marin', 'cedar', 'ash', 'verse'] as const;
 export type SpeechVoice = typeof SPEECH_VOICES[number];
 const PERSONALITY_VOICE: Record<string, SpeechVoice> = {steady: 'cedar', compassionate: 'marin', severe: 'ash', mischievous: 'verse'};
-export const speechVoiceFor = (personality: string | undefined, enabled: boolean): SpeechVoice => enabled && personality ? PERSONALITY_VOICE[personality] ?? SPEECH_VOICE : SPEECH_VOICE;
+export function speechVoiceFor(key:string|undefined,enabled:boolean):SpeechVoice{
+ if(!enabled||!key)return SPEECH_VOICE;
+ if(isMasterVoice(key))return MASTER_VOICES[key].chapter;
+ return Object.hasOwn(PERSONALITY_VOICE,key)?PERSONALITY_VOICE[key]:SPEECH_VOICE;
+}
+/** Only trusted delivery cues reach the reader, never a player's name, art
+ * prompt or image id. The full style also participates in the clip cache key. */
+export function chapterDelivery(options:Pick<GameOptions,'creation'|'narratorPrompt'>){
+ const narrator=options.creation?.narrator;
+ const profile=gameMasterStoryProfile(narrator);
+ const voice=masterVoice(narrator,options.narratorPrompt);
+ if(voice&&profile)return {key:voice,style:JSON.stringify({
+  delivery:MASTER_VOICES[voice].direction,personality:profile.personality,speakingStyle:profile.speakingStyle,
+ })};
+ return {key:gameMasterDisposition(narrator),style:profile?JSON.stringify(profile):''};
+}
 export const SPEECH_VERSION = 'realtime-v1';
 export const SPEECH_TOKENS = 7200;
 export const SPEECH_INPUT_BYTES = 4096;

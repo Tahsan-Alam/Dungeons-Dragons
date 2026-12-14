@@ -55,6 +55,10 @@ export class BudgetLedger {
  private store:LedgerStore;private caps:Caps;private now:()=>number;private daily?:DailyAllowance;
  constructor(store:LedgerStore,caps:Caps=DEFAULT_CAPS,now=Date.now,daily?:DailyAllowance){this.store=store;this.caps=caps;this.now=now;this.daily=daily;}
  async cached(key:string){const r=(await this.store.read()).entries[key];return r?.status==='done'?r.result:null;}
+ async reservedKeys(keys:string[]){
+  const {entries}=await this.store.read();
+  return new Set(keys.filter(key=>Object.hasOwn(entries,key)));
+ }
  async reserve(key:string,campaign:string,reserved:number,cacheBytes=32_000):Promise<'reserved'|'blocked'|Receipt>{
   if(!Number.isSafeInteger(cacheBytes)||cacheBytes<0||cacheBytes>LEDGER_BYTES||!Number.isSafeInteger(reserved)||reserved<=0||Object.values(this.caps).some(n=>!Number.isSafeInteger(n)||n<1))return 'blocked';
   for(let attempt=0;attempt<32;attempt++){

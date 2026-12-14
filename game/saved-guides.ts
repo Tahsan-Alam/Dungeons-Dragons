@@ -1,10 +1,11 @@
 ﻿import {isGuise,type Guise} from './creator-rolls.ts';
 import {normalizeGameMasterName,isGameMasterPersonality,type GameMasterPersonality} from './game-master.ts';
 import {isPortraitId} from './creation.ts';
+import {isMasterVoice,type MasterVoice} from './master-voice.ts';
 
 export const GUIDE_LIMIT=48;
 export const GUIDE_KEY='painted-realms.guides.v1';
-export type SavedGuide={name:string;guise:Guise;personality:GameMasterPersonality;prompt:string;sample?:string;portrait?:string};
+export type SavedGuide={name:string;guise:Guise;personality:GameMasterPersonality;prompt:string;sample?:string;portrait?:string;masterVoice?:MasterVoice};
 export type GuideEntry=SavedGuide&{id:string};
 
 /** Store a validated recipe, never image bytes, a URL, or an entire quest. */
@@ -17,7 +18,8 @@ export function parseGuides(data:unknown):GuideEntry[]{
   const name=normalizeGameMasterName(raw.name);
   if(!name||!isGuise(guise)||!isGameMasterPersonality(personality)||typeof id!=='string'||!/^[-\w]{1,64}$/.test(id)||guides.some(g=>g.id===id))continue;
   guides.push({id,name,guise,personality,prompt:typeof prompt==='string'?prompt.slice(0,200):'',
-   sample:typeof sample==='string'?sample.slice(0,180):undefined,portrait:isPortraitId(portrait)?portrait:undefined});
+   sample:typeof sample==='string'?sample.slice(0,180):undefined,portrait:isPortraitId(portrait)?portrait:undefined,
+   ...(isMasterVoice(raw.masterVoice)?{masterVoice:raw.masterVoice}:{})});
   if(guides.length===GUIDE_LIMIT)break;
  }
  return guides;
@@ -25,7 +27,8 @@ export function parseGuides(data:unknown):GuideEntry[]{
 export function rememberGuide(guides:GuideEntry[],guide:SavedGuide){
  const existing=guides.find(g=>g.name===guide.name&&g.guise===guide.guise&&g.personality===guide.personality&&g.portrait===guide.portrait&&g.prompt===guide.prompt&&g.sample===guide.sample);
  if(!existing&&guides.length>=GUIDE_LIMIT)return null;
- return [existing??{...guide,id:crypto.randomUUID()},...guides.filter(g=>g!==existing)];
+ const updated=existing&&existing.masterVoice===guide.masterVoice?existing:{...guide,id:existing?.id??crypto.randomUUID()};
+ return [updated,...guides.filter(g=>g!==existing)];
 }
 export function readGuides(){return parseGuides(JSON.parse(localStorage.getItem(GUIDE_KEY)??'[]'));}
 export function writeGuides(guides:GuideEntry[]){

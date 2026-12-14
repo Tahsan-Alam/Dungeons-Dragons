@@ -6,6 +6,7 @@ import {appendReplay,newReplay,reconstructReplay} from './replay.ts';
 import {hash} from './seed.ts';
 import {DEFAULT_OPTIONS,type GameAction} from './types.ts';
 import {GAME_MASTER_PERSONALITIES,GAME_MASTER_TITLE,gameMasterName,gameMasterProfile,type GameMasterPersonality} from './game-master.ts';
+import {castMaster,masterVoice} from './master-voice.ts';
 
 const worldBrief = 'A coastal city named Veyra. Chapter 1 has a tower called the Bellhouse. Its first room has two doors. Monsters: glass wolves and a salt wisp. Event: a tidal storm.';
 const request: CreationRequest = {action:'story',scope:'game-master',requestId:'world',enabled:false,prompt:worldBrief,message:'',traits:{},history:[],narrator:gameMasterProfile('steady')};
@@ -14,6 +15,30 @@ const players = [{...hero,id:'you',bot:false}];
 const world = creationFixture(request).story!;
 const start = (disposition: GameMasterPersonality, story: StoryBlueprint = world, name?: string) => createGame(players, {
  ...DEFAULT_OPTIONS,seed:'gm-setup-contrast',biome:story.biome,companions:0,creation:{narrator:gameMasterProfile(disposition,name),story,hero},
+});
+
+test('portrait, custom age and explicit choice cast a voice without changing personality or turn rules',()=>{
+ assert.equal(castMaster('wizard'),'elder-man');
+ assert.equal(castMaster('witch'),'elder-woman');
+ assert.equal(castMaster('sprite','An old guy with a big hat'),'elder-man');
+ assert.equal(castMaster('wizard','A young man in robes'),'light');
+ assert.equal(castMaster('wizard','A 25-year-old man'),'light');
+ assert.equal(castMaster('wizard','A 40-year-old woman'),'warm');
+ assert.equal(castMaster('jester','A 75-year-old man'),'elder-man');
+ assert.equal(castMaster('warden','A lady aged 73'),'elder-woman');
+ assert.equal(castMaster('pirate','A woman with a bright soprano voice'),'bright');
+ const narrator={...gameMasterProfile('compassionate','Private','wizard'),portrait:'c'.repeat(32)};
+ assert.equal(masterVoice(narrator,'An elderly gentleman'),'elder-man');
+ const choice={...narrator,voiceStyle:'warm' as const};
+ assert.equal(masterVoice(choice,'An elderly gentleman'),'warm');
+ assert.deepEqual(parseNarrator(choice),choice);
+ for(const invalid of ['unknown','__proto__',null,5,{}])assert.equal(parseNarrator({...choice,voiceStyle:invalid}),null);
+ const make=(guide:typeof narrator)=>createGame(players,{
+  ...DEFAULT_OPTIONS,seed:'voice-test',biome:world.biome,companions:0,creation:{narrator:guide,story:world,hero},
+ });
+ const game=make(choice),base=make(narrator);
+ assert.deepEqual({...game,options:base.options},base);
+ assert.deepEqual(reconstructReplay(newReplay(game))[0].options.creation?.narrator,choice);
 });
 
 test('only the allowlisted personality changes the Game Master’s fixed traits',()=>{

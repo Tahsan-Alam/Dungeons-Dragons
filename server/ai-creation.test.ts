@@ -173,3 +173,29 @@ test('a single world response carries distinct art directions and later visual e
  assert.deepEqual(revised.guide?.proposal?.story?.encounters?.[0].enemies[0],{name:'Fire Spirit',role:'ranged',art:'mirewisp',appearance:'A fire spirit with violet eyes'});
  assert.equal(first.story?.encounters?.[0].enemies[0].appearance,'A fire spirit with amber eyes');
 });
+
+test('the world writer supplies reusable assets for arbitrary settings and revises them in the same proposal',async()=>{
+ const prompt='Everything is made from folded sheet music.';
+ const visualTheme={name:'Origami orchestra',motif:'toys',ground:'#423553',water:'#5a4074',accent:'#e69580',highlight:'#ffedcc',
+  tree:'folded score with a treble clef crown',wall:'fan-folded pages',rock:'crumpled scraps of music',chest:'accordion with brass clasp'};
+ const base=creationFixture({...input,prompt}).story!;
+ const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async(_url,opts)=>{
+  const body=JSON.parse(String(opts?.body)),context=JSON.parse(body.input);
+  const {story,guide}=body.text.format.schema.properties;
+  const recipe=(story??guide.properties.proposal.anyOf[0].properties.story.anyOf[0]).properties.visualTheme.anyOf[0];
+  assert.equal(recipe.additionalProperties,false);
+  assert.deepEqual(recipe.required.sort(),Object.keys(visualTheme).sort());
+  assert.match(context.task,/visualTheme/);
+  if(story)return envelope({reply:'Hear the orchestra.',story:{...base,visualTheme}});
+  assert.deepEqual(context.story.visualTheme,visualTheme);
+  return envelope({reply:'A new chest.',guide:{proposal:{baseVersion:2,narrator:null,hero:null,
+   story:{...base,visualTheme:{...visualTheme,chest:'black lacquer piano case'}}}}});
+ });
+ const first=await ai.createDraft({...input,prompt});
+ assert.equal(first.source,'openai');
+ assert.deepEqual(first.story?.visualTheme,visualTheme);
+ const edited=await ai.createDraft({...input,action:'guide',focus:'story',draftVersion:2,prompt,
+  story:first.story,message:'Make the chest a black lacquer piano case.'});
+ assert.equal(edited.source,'openai');
+ assert.deepEqual(edited.guide?.proposal?.story?.visualTheme,{...visualTheme,chest:'black lacquer piano case'});
+});

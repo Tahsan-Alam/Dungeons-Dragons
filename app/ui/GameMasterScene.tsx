@@ -26,7 +26,7 @@ export default function GameMasterScene({game,label,eyebrow,title,talking=false,
  const figure=gameMasterArt(game.options.creation?.narrator);
  const light=worldLight(game),night=light==='Night'||light==='Dusk',backdrop=useWorldScene(game.options.creation?.story,game.options.biome,'backdrop',night);
  return <dialog data-light={light} ref={dialog} className={`gm-scene realm ${night?'dusk':'day'} ${className}`} aria-label={label} onKeyDown={onKeyDown}>
-  <WorldImage worldColor={game.options.creation?.story.worldColor} className={`gm-backdrop${backdrop.painted?' painted':''}`} src={backdrop.src} alt="" aria-hidden="true"/>
+  <WorldImage story={game.options.creation?.story} painted={backdrop.painted} className={`gm-backdrop${backdrop.painted?' painted':''}`} src={backdrop.src} alt="" aria-hidden="true"/>
   <div className="gm-wash" aria-hidden="true"/>
   <div className="gm-stage">
    <div className={`gm-figure${figure.legacy?'':' gm-tower'}${talking&&figure.legacy?' speaking':''}`} aria-hidden="true"><GuideImage profile={game.options.creation?.narrator} alt=""/>{figure.legacy?<span className="gm-shadow"/>:null}</div>

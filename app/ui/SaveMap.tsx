@@ -1,5 +1,6 @@
 ﻿import {memo} from 'react';
 import type {GameState} from '../../game/types';
+import {themeForStory} from '../../game/world-theme';
 import {hash} from '../../game/seed';
 import {localActors} from '../../game/travel';
 import {currentRoom} from '../../game/structure-board';
@@ -17,12 +18,13 @@ const inks=[
 export default memo(function SaveMap({game,id}:{game:GameState;id:string}){
  // Separate adventures on the same starting map keep distinctive ink even before anyone moves.
  const ink=useWorldInk(game.options.creation?.story.worldColor);
- const [wall,road]=inks[hash(id)%inks.length];
- const ground=groundColors[game.options.biome]??groundColors.woodland;
+ const theme=themeForStory(game.options.creation?.story);
+ const [wall,road]=theme?[theme.accent,theme.highlight]:inks[hash(id)%inks.length];
+ const ground=theme?.ground??groundColors[game.options.biome]??groundColors.woodland;
  let trees='',stones='';
  const tiles=new Map<string,string>();
  for(const t of game.tiles){
-  const color=t.kind==='water'?'#467b99':t.kind==='wall'?wall:t.kind==='path'?road:t.terrain?'#87745e':ground;
+  const color=t.kind==='water'?theme?.water??'#467b99':t.kind==='wall'?wall:t.kind==='path'?road:t.terrain?'#87745e':ground;
   if(t.decoration==='tree')trees+=`M${t.x+.5} ${t.y}l.46 .88h-.92Z`;
   else if(t.decoration==='rock'||t.decoration==='ruin')stones+=`M${t.x+.2} ${t.y+.2}h.6v.6h-.6Z`;
   tiles.set(color,(tiles.get(color)??'')+`M${t.x} ${t.y}h1v1h-1Z`);

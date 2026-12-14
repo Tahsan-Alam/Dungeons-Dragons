@@ -2,6 +2,7 @@
 import {memo} from 'react';
 import type {Actor,Biome,GameState,SetPieceProp,Tile} from '../../game/types';
 import {ART_PALETTE as P,TREE_TONES} from './artPalette';
+import {useScenery,ThemedTerrain,themedTile,themedObject} from './WorldScenery';
 import {ActorPortrait} from './ActorArt';
 import {FlatSetPiece,GroundLight,GroundMarkArt,RefugeEdges} from './SetPieceArt';
 import {boardBiome} from '../../game/structure-board';
@@ -99,6 +100,14 @@ export function TacticalPiece({prop}:{prop:SetPieceProp}){
 
 /** The ground, its marks and everything that rises from it, seen from above. */
 export const TacticalTerrain=memo(function TacticalTerrain({game,grid}:{game:GameState;grid:boolean}){
+ const scene=useScenery();
+ if(scene)return <g className="tactical-terrain">
+  <ThemedTerrain scene={scene} game={game} grid={grid}/>
+  {game.tiles.map(t=>{
+   const art=themedTile(scene,t,true);
+   return art?<g key={key(t.x,t.y)} transform={`translate(${t.x*T+25} ${t.y*T+25})`}>{art}</g>:null;
+  })}
+ </g>;
  const biome=boardBiome(game),w=game.width*T,h=game.height*T;
  const tiles=new Map(game.tiles.map(t=>[key(t.x,t.y),t]));
  const grounds=new Map(game.tiles.map(t=>[key(t.x,t.y),groundOf(game,t)]));
@@ -151,6 +160,8 @@ export function TacticalToken({actor,biome,ring,ink}:{actor:Actor;biome:Biome;ri
 
 /** The chest from above: a banded lid, its lock, and the lid thrown back once opened. */
 export function TacticalChest({opened}:{opened:boolean}){
+ const scene=useScenery();
+ if(scene)return <g className="tactical-chest" aria-hidden="true">{themedObject(scene,'chest',opened,true)}</g>;
  return <g className="tactical-chest" aria-hidden="true">
   <rect x={-14} y={-8} width={30} height={22} rx={3} fill={P.ink} opacity=".22" transform="translate(3 4)"/>
   {opened?<><rect x={-15} y={-22} width={30} height={14} rx={3} fill={P.chest} stroke={P.ink} strokeOpacity=".5" strokeWidth={1.2}/><path d="M-15 -16h30" stroke={P.chestTrim} strokeWidth={2}/></>:null}
@@ -161,6 +172,8 @@ export function TacticalChest({opened}:{opened:boolean}){
 
 /** The way on from above: a worn threshold with an arrow cut in it, lit once the shard is found. */
 export function TacticalGateway({active}:{active:boolean}){
+ const scene=useScenery();
+ if(scene)return <g className="tactical-gateway" aria-hidden="true">{themedObject(scene,'gateway',active,true)}</g>;
  return <g className="tactical-gateway" aria-hidden="true">
   {active?<circle r={24} fill={P.gatewayActive} opacity=".3"/>:null}
   <rect x={-18} y={-18} width={36} height={36} rx={7} fill={P.stoneDark} stroke={P.ink} strokeOpacity=".4" strokeWidth={1.2}/>
