@@ -70,7 +70,7 @@ The ledger remains bounded to 600,000 serialized bytes. That storage safeguard c
 
 ## Painted Game Masters and heroes
 
-Each new image counts toward the selected provider's daily allowance. There is no separate picture count by default. An owner can optionally set `AI_IMAGES_PER_PLAYER_DAY` for characters (up to 12) or `AI_WORLD_IMAGES_PER_PLAYER_DAY` for world art (up to 30). Zero disables that type. World art is opt-in and can paint one scene and up to three creatures per world.
+Each new image counts toward the selected provider's daily allowance. There is no separate picture count by default. An owner can optionally set `AI_IMAGES_PER_PLAYER_DAY` for characters (up to 12) or `AI_WORLD_IMAGES_PER_PLAYER_DAY` for world art (up to 30). Zero disables that type. World art is opt-in. Each approval can paint up to four images, starting with missing themed board pieces on a single sheet, then the scene and creatures.
 
 | Limit | Value |
 | --- | ---: |

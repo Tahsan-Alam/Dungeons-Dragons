@@ -1,15 +1,16 @@
 import {RoomError} from './rooms.ts';
 import {reportedUsage} from './ai-pricing.ts';
 
-type Subject='master'|'hero'|'scene'|'creature';
+type Subject='master'|'hero'|'scene'|'creature'|'sheet';
 declare const __PAINT_STYLES__:Record<Subject,string>;
 export const PAINT_MODEL='gpt-image-2.6-flare';
-const sizes:Record<Subject,string>={master:'896x896',hero:'768x1024',scene:'1280x720',creature:'832x832'};
+const sizes:Record<Subject,string>={master:'896x896',hero:'768x1024',scene:'1280x720',creature:'832x832',sheet:'1024x1024'};
 const directions:Record<Subject,string>={
  master:'One expressive head-and-shoulders portrait. Painterly brushwork, eyes near the center, keep the face within a circular crop. No actual circle.',
  hero:'One outlined game piece with generous pure white margins on all sides. No scenery, shadow, base or floor.',
  creature:'One outlined creature token with generous pure white margins on all sides. No scenery, shadow, base or floor.',
  scene:'One borderless landscape. Use the time, place and features of the new setting.',
+ sheet:'Use the four centers at 25% and 75% across and down. Leave at least 10% of each quadrant blank at every edge. No object crosses the center gutters.',
 };
 
 export async function openAIPaint(kind:Subject,prompt:string,key:string,fetcher:typeof fetch,maxBytes:number,signal?:AbortSignal){
@@ -23,7 +24,9 @@ export async function openAIPaint(kind:Subject,prompt:string,key:string,fetcher:
  form.set('output_compression','88');
  form.set('n','1');
  form.set('prompt',[
-  'Create a new original fantasy game illustration. Use the sample only for brushwork, line weight and color treatment. Do not copy its subjects, layout or details.',
+  kind==='sheet'
+   ?'Preserve this 2x2 sprite layout and graphic style. Redesign all four objects in the requested theme, replacing the sample colors, silhouettes and materials.'
+   :'Create a new original fantasy game illustration. Use the sample only for brushwork, line weight and color treatment. Do not copy its subjects, layout or details.',
   'Follow the new subject closely, especially specified colors, anatomy, clothing and exclusions. Invent distinctive details only where unspecified.',
   directions[kind],prompt.replace(/^PRSTYLE, /,''),
  ].join('\n'));

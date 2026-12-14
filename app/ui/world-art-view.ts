@@ -7,6 +7,7 @@ import type {GameMasterPersonality} from '../../game/game-master.ts';
 import {cutOut,portraitUrl} from './painted-portrait.ts';
 import {gradeColours} from './art-grade.ts';
 import {fitsShape,silhouette} from './shape-check.ts';
+import {splitSheet,type WorldSheet} from './world-sheet.ts';
 
 /* Showing world art (game/world-art.ts). Curated pieces are project files. Every painted piece gets the game's colour
    and light rule applied here before it is shown (app/ui/art-grade.ts): what is in the picture is the player's, how it
@@ -22,7 +23,7 @@ export const CREATURE_FRAME={W:320,H:320,GROUND:308,TOP:16};
 export const WORLD_ART_CHOOSE_LIMIT=30_000,WORLD_ART_PAINT_LIMIT=150_000;
 export interface PaintedCreature {art:string}
 export interface PaintedScene {art:string}
-type Ready=PaintedCreature|PaintedScene|'failed';
+type Ready=PaintedCreature|PaintedScene|WorldSheet|'failed';
 const done=new Map<string,Ready>(),running=new Set<string>(),reported=new Set<string>(),listeners=new Set<()=>void>();
 let version=0;const notify=()=>{version++;for(const l of listeners)l();};
 
@@ -64,21 +65,25 @@ function report(id:string){
  if(reported.has(id))return;reported.add(id);
  void fetch('/api/ai/world-art',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'reject',id})}).catch(()=>{});
 }
-function prepared<T extends PaintedCreature|PaintedScene>(kind:'scene'|'creature',id:string|undefined):T|undefined{
+function prepared<T extends Exclude<Ready,'failed'>>(kind:'scene'|'creature'|'sheet',id:string|undefined):T|undefined{
  if(!id||typeof document==='undefined')return undefined;
  const key=`${kind}:${id}`,ready=done.get(key);
  if(ready)return ready==='failed'?undefined:ready as T;
  if(!running.has(key)){
   running.add(key);
-  (kind==='scene'?prepareScene(id):prepareCreature(id))
-   .then(piece=>done.set(key,piece),error=>{done.set(key,'failed');if(error instanceof Error&&['background','cropped'].includes(error.message))report(id);})
+  (kind==='sheet'?load(id).then(({canvas,ctx})=>splitSheet(canvas,ctx)):kind==='scene'?prepareScene(id):prepareCreature(id))
+   .then(piece=>done.set(key,piece),error=>{done.set(key,'failed');if(error instanceof Error&&['background','cropped','sheet'].includes(error.message))report(id);})
    .finally(()=>{running.delete(key);notify();});
  }
  return undefined;
 }
 /** The checked figure for a painted creature, or undefined while it loads or if it failed (the curated art stands in). */
 export const paintedCreature=(id:string|undefined)=>prepared<PaintedCreature>('creature',id);
-export const worldArtFailed=(kind:'scene'|'creature',id:string)=>done.get(`${kind}:${id}`)==='failed';
+export const worldArtFailed=(kind:'scene'|'creature'|'sheet',id:string)=>done.get(`${kind}:${id}`)==='failed';
+export function useWorldSheet(id:string|undefined){
+ useWorldArtTick();
+ return prepared<WorldSheet>('sheet',id);
+}
 const subscribe=(l:()=>void)=>{listeners.add(l);return()=>{listeners.delete(l)}};
 /** Re-renders when any world painting finishes its checks. */
 export function useWorldArtTick(){return useSyncExternalStore(subscribe,()=>version,()=>0);}
@@ -130,5 +135,6 @@ export async function requestWorldArt(input:{brief:string;story:StoryBlueprint;p
 /** A short line about where a world's art came from, for the review screen. */
 export function worldArtSummary(art:WorldArt){
  const pieces=[art.scene,...Object.values(art.creatures)],painted=pieces.filter(p=>p.kind==='painted').length;
+ if(art.sheet)return worldArtFailed('sheet',art.sheet)?'The board painting could not be used. Illustrated pieces are standing in.':'Art: custom board pieces, with illustrated backups.';
  return painted===0?'Art: the game’s own scenes and creatures.':painted===pieces.length?'Art: painted for worlds like this one.':`Art: ${painted} of ${pieces.length} pictures painted for worlds like this one; the rest are the game’s own.`;
 }

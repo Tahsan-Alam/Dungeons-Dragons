@@ -6,6 +6,7 @@ import {MAX_NEW_CREATURES,MemoryAssetLibrary,parseWorldArtRequest,prepareWorldAr
 import type {StoryBlueprint} from '../game/creation.ts';
 import {COLOUR_RULE} from '../game/world-art.ts';
 import {worldPresentation} from '../game/creation.ts';
+import {paintingReferences} from '../scripts/painting-references.mjs';
 
 const env={FAL_KEY:'fal-test-only',FAL_LORA_URL:'https://v3b.fal.media/files/b/lora/pytorch_lora_weights.safetensors',AI_ENABLE_IMAGES:'I_ACCEPT_PAID_IMAGES'};
 const story:StoryBlueprint={title:'The Glass Harbour',synopsis:'A harbour of glass towers where the tide sings.',timeline:'After the storm',world:'Veyra',
@@ -39,6 +40,84 @@ test('with World art off, art is only chosen: nothing is painted or charged',asy
  const result=await prepareWorldArt(request({generate:false}),d);
  assert.deepEqual(result.art.scene,{kind:'curated',key:'saltreach'});
  assert.equal(result.painted,0);assert.equal(fal.calls.length,0);
+});
+
+test('a themed board paints one sheet first and shares the four-image cap with the landscape and creatures',async()=>{
+ const fal=fakeFal(),{deps:d}=deps(fal);
+ const plan=worldPresentation({...story,landscape:'A glass harbour'},'Make the world candy-themed with candy assets');
+ assert.equal(plan.visualTheme?.motif,'candy');
+ const result=await prepareWorldArt(request({story:plan}),d);
+ assert.equal(result.painted,4);
+ assert.equal(fal.prompts.length,4);
+ assert.ok(result.art.sheet);
+ assert.equal(result.art.scene.kind,'painted');
+ assert.equal(Object.values(result.art.creatures).filter(c=>c.kind==='painted').length,2);
+ assert.match(fal.prompts[0],/2x2.*top left tree: .*lollipop.*top right.*chocolate.*bottom left.*gumdrops.*bottom right closed treasure chest/i);
+ assert.match(fal.prompts[0],/pure white background.*white gutters.*no grid lines/);
+ assert.match(fal.prompts[1],/glass harbour.*lollipop.*landscape/);
+ assert.ok(fal.prompts.every(prompt=>/Candy theme/.test(prompt)));
+ assert.match(fal.prompts[2],/Glass Wolf.*animal on four legs/);
+ const retry=await prepareWorldArt(request({story:plan}),d);
+ assert.equal(retry.painted,0);
+ assert.equal(fal.prompts.length,4,'a retry cannot spend more or mistake earlier slots for different creatures');
+ assert.deepEqual(retry.art,result.art);
+ const plain=await prepareWorldArt(request({generate:false}),d);
+ assert.equal(plain.reused,0,'no plain world can borrow a themed scene or figure');
+ const revised={...plan,visualTheme:{...plan.visualTheme!,rock:'mint wafers'}};
+ const changed=await prepareWorldArt(request({story:revised,generate:false}),d);
+ assert.equal(changed.art.sheet,undefined);
+ assert.equal(changed.reused,0,'all four props and the palette are part of the theme match');
+});
+
+test('a single allowance goes to the prop sheet, which can be reused even when painting is off',async()=>{
+ const fal=fakeFal(),{deps:d,library}=deps(fal,new MemoryAssetLibrary(),1);
+ const world=worldPresentation(story,'A candy kingdom');
+ const first=await prepareWorldArt(request({story:world}),d);
+ assert.ok(first.art.sheet);
+ assert.equal(first.painted,1);
+ assert.equal(first.art.scene.kind,'curated');
+ const free=request({story:world,brief:world.visualTheme!.tree,generate:false});
+ const second=await prepareWorldArt(free,d);
+ assert.equal(second.reused,1);
+ assert.deepEqual(second.art,first.art,'a matching sheet is never mistaken for a landscape');
+ await rejectWorldAsset(first.art.sheet,library);
+ assert.equal((await prepareWorldArt(free,d)).art.sheet,undefined);
+ assert.equal(fal.prompts.length,1);
+});
+
+test('OpenAI receives a square custom sheet with its own framing and checks all prop directions before painting',async t=>{
+ Object.assign(globalThis,{__PAINT_STYLES__:await paintingReferences()});
+ t.after(()=>{Reflect.deleteProperty(globalThis,'__PAINT_STYLES__')});
+ const theme={name:'Origami lanterns',motif:'wild' as const,ground:'#563234',water:'#4691ad',accent:'#ff906f',highlight:'#ffdfa9',
+  tree:'folded paper crane tree',wall:'pleated paper gate',rock:'crumpled paper ball',chest:'folded gold paper box'};
+ const calls:FormData[]=[],checks:string[]=[];
+ const fetcher:typeof fetch=async(url,init)=>{
+  if(String(url).endsWith('/moderations')){
+   checks.push(JSON.parse(String(init?.body)).input);
+   return Response.json({results:[{flagged:checks.length>1}]});
+  }
+  assert.equal(url,'https://api.openai.com/v1/images/edits');
+  assert.ok(init?.body instanceof FormData);
+  calls.push(init.body);
+  return Response.json({data:[{b64_json:'/9j/AAH/2Q=='}]});
+ };
+ const d={...deps(fakeFal(),new MemoryAssetLibrary(),1).deps,fetcher,env:{...env,AI_MODE:'openai',AI_ENABLE_PAID:'I_ACCEPT_SMALL_API_CHARGES',OPENAI_API_KEY:'openai-test-only'}};
+ const result=await prepareWorldArt(request({story:{...story,visualTheme:theme}}),d);
+ assert.ok(result.art.sheet);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].get('size'),'1024x1024');
+ assert.equal(calls[0].get('n'),'1');
+ assert.ok(calls[0].get('image') instanceof File);
+ const prompt=String(calls[0].get('prompt'));
+ assert.doesNotMatch(prompt,/one borderless landscape|one outlined creature/i);
+ for(const text of [theme.name,theme.tree,theme.wall,theme.rock,theme.chest]){
+  assert.ok(checks[0].includes(text));assert.ok(prompt.includes(text));
+ }
+ const flagged=await prepareWorldArt(request({story:{...story,visualTheme:{...theme,rock:'another rock'}},requestId:'blocked-1'}),{...d,allow:async()=>true});
+ assert.equal(flagged.painted,0);assert.match(flagged.note??'',/can’t be painted/);
+ const borrowed=await prepareWorldArt(request({story:{...story,visualTheme:{...theme,chest:'A chest from Hogwarts'}},requestId:'blocked-2'}),{...d,allow:async()=>true});
+ assert.equal(borrowed.painted,0);assert.match(borrowed.note??'',/belongs to another story/);
+ assert.equal(calls.length,1);
 });
 
 test('with World art on, the missing scene and creatures are painted in the fixed style, filed in the library and used',async()=>{

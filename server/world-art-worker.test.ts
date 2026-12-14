@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {Miniflare,createFetchMock} from 'miniflare';
 import {readFileSync,readdirSync} from 'node:fs';
+import {chooseWorldTheme} from '../game/world-theme.ts';
 
 const story={title:'The Glass Harbour',synopsis:'A harbour of glass towers where the tide sings.',timeline:'After the storm',world:'Veyra',
  locations:['The Bellhouse','Glass Docks'],biome:'coast',encounters:[{chapter:1,enemies:[{name:'Glass Wolf',art:'wolf',role:'melee'}],event:null}]};
 type Status={worldArtEnabled:boolean;worldArtAvailable:boolean;worldImagesPerDay:number|null};
-type Result={art:{scene:{kind:string;id?:string};creatures:Record<string,{kind:string}>};painted:number;reused:number};
+type Result={art:{scene:{kind:string;id?:string};creatures:Record<string,{kind:string}>;sheet?:string};painted:number;reused:number};
 
 test('the world-art route chooses for free, paints only with World art switched on, and the library survives',async()=>{
  const bundle=await build({stdin:{contents:`import {POST} from './app/api/ai/world-art/route.ts';import {POST as access,GET as status} from './app/api/ai/access/route.ts';
@@ -16,8 +17,8 @@ test('the world-art route chooses for free, paints only with World art switched 
  const mock=createFetchMock();mock.disableNetConnect();
  let painted=0;
  mock.get('https://fal.run').intercept({path:'/fal-ai/flux-lora',method:'POST',headers:{authorization:'Key fal-worker-only'}})
-  .reply(200,()=>JSON.stringify({images:[{url:`https://v3.fal.media/files/w${++painted}.jpg`}],has_nsfw_concepts:[false]})).times(2);
- for(const n of [1,2])mock.get('https://v3.fal.media').intercept({path:`/files/w${n}.jpg`}).reply(200,new Uint8Array([255,216,255,n]),{headers:{'content-type':'image/jpeg'}});
+  .reply(200,()=>JSON.stringify({images:[{url:`https://v3.fal.media/files/w${++painted}.jpg`}],has_nsfw_concepts:[false]})).times(5);
+ for(const n of [1,2,3,4,5])mock.get('https://v3.fal.media').intercept({path:`/files/w${n}.jpg`}).reply(200,new Uint8Array([255,216,255,n]),{headers:{'content-type':'image/jpeg'}});
  const bindings={FAL_KEY:'fal-worker-only',FAL_LORA_URL:'https://v3b.fal.media/files/b/x/pytorch_lora_weights.safetensors',AI_ENABLE_IMAGES:'I_ACCEPT_PAID_IMAGES'};
  const mf=new Miniflare({modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-05-15',fetchMock:mock,d1Databases:['DB'],bindings});
  try{
@@ -47,6 +48,16 @@ test('the world-art route chooses for free, paints only with World art switched 
   // The next player's world like it is chosen from the library, painting nothing, even with World art off.
   const reused=await(await prepare('world-worker-4')).json() as Result;
   assert.equal(reused.reused,2);assert.equal(reused.painted,0);assert.deepEqual(reused.art,result.art);
+
+  // Keep names and setting constant so only the art direction distinguishes
+  // the new sheet, landscape and creature from their original counterparts.
+  const themed={action:'prepare',brief:'A coastal city of glass towers called Veyra',
+   story:{...story,visualTheme:chooseWorldTheme('Candy-themed world')},personality:'compassionate',generate:true};
+  const candy=await(await post({...themed,requestId:'worker-candy-1'},cookie)).json() as Result;
+  assert.equal(candy.painted,3);
+  assert.ok(candy.art.sheet);assert.notEqual(candy.art.sheet,candy.art.scene.id);
+  const cached=await(await post({...themed,requestId:'worker-candy-2'})).json() as Result;
+  assert.equal(cached.reused,3);assert.deepEqual(cached.art,candy.art);
 
   // A browser whose style check failed takes the painting out of the library.
   const reject=await post({action:'reject',id:result.art.scene.id});assert.equal(reject.status,200);assert.deepEqual(await reject.json(),{rejected:true});

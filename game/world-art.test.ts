@@ -102,7 +102,14 @@ test('a cached creature is reused only if it was painted for the shape asked for
 test('world art is validated like the rest of a story; anything unknown is refused',()=>{
  const art={scene:{kind:'painted',id:id('a'),fallback:'saltreach'},creatures:{'Glass Wolf':{kind:'painted',id:id('c'),fallback:'wolf'},'Tide Imp':{kind:'curated',key:'tide-imp'}}};
  assert.deepEqual(parseWorldArt(art),art);
+ const withSheet={...art,sheet:id('b')};
+ assert.deepEqual(parseWorldArt(withSheet),withSheet);
  for(const bad of [
+  {...withSheet,sheet:'https://example.com/sheet.png'},
+  {...withSheet,sheet:'b'.repeat(31)},
+  {...withSheet,sheet:{id:id('b')}},
+  {...withSheet,sheet:undefined},
+  {...withSheet,extra:true},
   {...art,scene:{kind:'painted',id:'https://example.com/x.png',fallback:'saltreach'}},
   {...art,scene:{kind:'curated',key:'moon'}},
   {...art,creatures:{'Glass Wolf':{kind:'curated',key:'unicorn'}}},

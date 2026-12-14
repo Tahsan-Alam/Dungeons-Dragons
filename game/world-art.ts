@@ -3,10 +3,12 @@ import {REALM_ENEMY_ART,type RealmEnemyArt} from './realm-encounters.ts';
 import type {GameMasterPersonality} from './game-master.ts';
 import type {StoryBlueprint} from './creation.ts';
 import type {WorldColor} from './world-color.ts';
+import type {WorldTheme} from './world-theme.ts';
 
 /**
  * World art: the pictures a created world is shown with — one scene for its region (chapter openings, Ask, the world
- * preview, the ending) and a figure for each named creature. Each piece is either curated project art (canvas-approved
+ * preview, the ending), a figure for each named creature and an optional sheet of four board props for themed worlds.
+ * Each piece is either curated project art (canvas-approved
  * files in public/art) or a painting made earlier for some world and kept in the asset library (a server image id).
  *
  * The pipeline (server/world-art.ts) first selects from the library and the curated catalogue by how well their tags
@@ -23,7 +25,8 @@ export type CuratedScene='lanternwood'|'reach'|'saltreach';
 /** A piece of world art: curated by key, or a painting by server id, with the curated piece shown if it can't be used. */
 export type SceneArt={kind:'curated';key:CuratedScene}|{kind:'painted';id:string;fallback:CuratedScene};
 export type CreatureArt={kind:'curated';key:RealmEnemyArt}|{kind:'painted';id:string;fallback:RealmEnemyArt};
-export interface WorldArt {scene:SceneArt;creatures:Record<string,CreatureArt>}
+/** Sheet quadrants, in reading order: tree, wall, rock, closed treasure chest. */
+export interface WorldArt {scene:SceneArt;creatures:Record<string,CreatureArt>;sheet?:string}
 export type AssetKind='scene'|'creature';
 /** The body a creature must have, when the player's words (or its name) say so. Enforced in the prompt and by a silhouette check. */
 export type CreatureShape='blob'|'serpent'|'quadruped'|'winged'|'humanoid';
@@ -114,12 +117,28 @@ export interface WorldArtSelection {
  /** What nothing in the library fits well: the scene, and creature names, which painting would add. */
  missing:{scene:boolean;creatures:string[]};
 }
+// Preserve the full art direction in a reserved tag. A changed prop or palette
+// must not match the old sheet even if the theme still has the same name.
+// The library's subject column truncates long descriptions at 240 characters.
+function themeTag(theme:WorldTheme){
+ const {name,motif,ground,water,accent,highlight,tree,wall,rock,chest}=theme;
+ return 'theme:'+JSON.stringify([name,motif,ground,water,accent,highlight,tree,wall,rock,chest]).toLowerCase();
+}
+const SHEET_TAG='sheet:2x2-v1';
 /** The best art for a world from the library and the curated catalogue. Pure and deterministic. */
 export function selectWorldArt(input:{brief:string;story:StoryBlueprint;personality:GameMasterPersonality;library:LibraryAsset[]}):WorldArtSelection{
  const {brief,story,personality}=input,words=worldWords(brief,story),fallback=SCENE_FOR_REGION[story.biome];
  // A tinted world can recolour any matching painting locally. Other worlds
  // should never inherit a deliberately monochrome scene or creature by accident.
- const library=story.worldColor?input.library:input.library.filter(asset=>!asset.tags.some(tag=>tag.startsWith('palette:')));
+ const theme=story.visualTheme?themeTag(story.visualTheme):undefined;
+ const matches=input.library.filter(asset=>PAINTING_ID.test(asset.id)
+  &&(story.worldColor||!asset.tags.some(tag=>tag.startsWith('palette:')))
+  &&asset.tags.find(tag=>tag.startsWith('theme:'))===theme);
+ const sheet=theme?matches.filter(asset=>asset.kind==='scene'&&asset.tags.includes(SHEET_TAG))
+  .sort((a,b)=>a.id.localeCompare(b.id))[0]?.id:undefined;
+ // Store sheets as tagged scene rows for compatibility with existing libraries,
+ // but never offer them as landscape art, even if their subjects match.
+ const library=matches.filter(asset=>!asset.tags.some(tag=>tag.startsWith('sheet:')));
  const place=artWords(sceneDescription(brief,story)||sceneSubject(brief,story));
  const scenes=library.filter(asset=>{
   if(asset.kind!=='scene')return false;
@@ -146,7 +165,7 @@ export function selectWorldArt(input:{brief:string;story:StoryBlueprint;personal
   if(found)creatures[name]={kind:'painted',id:found.id,fallback:art};
   else{creatures[name]={kind:'curated',key:art};missingCreatures.push(name);}
  }
- return {art:{scene:bestScene?{kind:'painted',id:bestScene.id,fallback}:{kind:'curated',key:fallback},creatures},missing:{scene:!bestScene,creatures:missingCreatures}};
+ return {art:{scene:bestScene?{kind:'painted',id:bestScene.id,fallback}:{kind:'curated',key:fallback},creatures,...(sheet?{sheet}:{})},missing:{scene:!bestScene,creatures:missingCreatures}};
 }
 
 /* Prompts. The player's request comes first and decides what is painted: the subject, its shape, its features and any
@@ -221,21 +240,38 @@ export function sceneSubject(brief:string,story:StoryBlueprint){
 }
 const SCENE_FRAME='a wide landscape establishing view of the place, no characters, no creatures, no people, no text, no border, no frame, no signature';
 const CREATURE_FRAME='full body, the whole creature inside the frame, centered, plain white background, no ground, no scenery, no text, no border, no signature';
+function themeDirection(theme:WorldTheme,color?:WorldColor){
+ const palette=color?`use shades of ${color}`:`palette ${theme.ground}, ${theme.water}, ${theme.accent}, ${theme.highlight}`;
+ return `Make the ${styleSafeSubject(theme.name)} theme unmistakable in the shapes and materials, ${palette}`;
+}
+/** One reusable cutout per quadrant. The client can fall back to local props
+ * without requesting more paintings when a cutout is unusable. */
+export function worldSheetPrompt(theme:WorldTheme,color?:WorldColor){
+ return [STYLE_TRIGGER,'square 2x2 game sprite sheet of exactly four separate upright objects',themeDirection(theme,color),
+  `top left tree: ${styleSafeSubject(theme.tree)}`,`top right single wall segment: ${styleSafeSubject(theme.wall)}`,
+  `bottom left rock: ${styleSafeSubject(theme.rock)}`,`bottom right closed treasure chest: ${styleSafeSubject(theme.chest)}`,
+  'one whole outlined object centered in each equal quadrant, consistent front view slightly from above, fully isolated, bold silhouettes',
+  'solid pure white background, generous blank white margins on all four sides of EACH object including wide white gutters across the center',
+  'no borders, no grid lines, no labels, no letters or text, no floor, no shadows, no people or extra objects',COLOUR_RULE].join(', ');
+}
 /** The prompt for a world's scene: the player's place first, then the framing, then the colour and light rule and the personality's mood. */
-export function worldScenePrompt(subject:string,personality:GameMasterPersonality,color?:WorldColor){
+export function worldScenePrompt(subject:string,personality:GameMasterPersonality,color?:WorldColor,theme?:WorldTheme){
  const palette=color?`use shades of ${color} throughout the entire landscape including sky, ground, water, foliage and buildings`:'';
- return [STYLE_TRIGGER,styleSafeSubject(subject,320),palette,SCENE_FRAME,COLOUR_RULE,PERSONALITY_ART[personality].mood].filter(Boolean).join(', ');
+ const setting=theme?`${themeDirection(theme,color)}. Landscape motifs: ${[theme.tree,theme.wall,theme.rock].map(item=>styleSafeSubject(item)).join(', ')}`:'';
+ return [STYLE_TRIGGER,styleSafeSubject(subject,320),setting,palette,SCENE_FRAME,COLOUR_RULE,PERSONALITY_ART[personality].mood].filter(Boolean).join(', ');
 }
 /** The prompt for one creature: the player's description of it first, its body shape stated plainly, the framing the
     cut-out needs, then the colour and light rule and the personality's mood. */
-export function worldCreaturePrompt(name:string,request:string,personality:GameMasterPersonality,color?:WorldColor){
+export function worldCreaturePrompt(name:string,request:string,personality:GameMasterPersonality,color?:WorldColor,theme?:WorldTheme){
  const shape=creatureShape(`${name}. ${request}`),said=styleSafeSubject(request,300);
  const palette=color?`use shades of ${color} throughout the creature, keep the background pure white`:'';
- return [STYLE_TRIGGER,`a fantasy creature called ${styleSafeSubject(name,60)}`,said,palette,shape?SHAPE_BODY[shape]:'',CREATURE_FRAME,COLOUR_RULE,PERSONALITY_ART[personality].mood].filter(Boolean).join(', ');
+ const details=theme?`${themeDirection(theme,color)} in the creature's own detailing while preserving its specified body, features and colors`:'';
+ return [STYLE_TRIGGER,`a fantasy creature called ${styleSafeSubject(name,60)}`,said,palette,shape?SHAPE_BODY[shape]:'',details,CREATURE_FRAME,COLOUR_RULE,PERSONALITY_ART[personality].mood].filter(Boolean).join(', ');
 }
 /** The words a new painting is filed under in the library, so later worlds can find it; a creature also carries its shape. */
-export function libraryTags(kind:AssetKind,words:string[],name?:string,shape?:CreatureShape,color?:WorldColor){
- return [...new Set([...(color?[`palette:${color}`]:[]),...(shape?[`shape:${shape}`]:[]),...(name?artWords(name):[]),...words])].slice(0,kind==='scene'?24:16);
+export function libraryTags(kind:AssetKind|'sheet',words:string[],name?:string,shape?:CreatureShape,color?:WorldColor,theme?:WorldTheme){
+ const tags=[...(kind==='sheet'?[SHEET_TAG]:[]),...(theme?[themeTag(theme)]:[]),...(color?[`palette:${color}`]:[]),...(shape?[`shape:${shape}`]:[])];
+ return [...new Set([...tags,...(name?artWords(name):[]),...words])].slice(0,kind==='creature'?16:24);
 }
 
 /** Validates world art from a save, a room or a request; anything unknown is refused, never passed through. */
@@ -253,7 +289,8 @@ export function parseWorldArt(value:unknown):WorldArt|null{
   if(v.kind==='painted'&&Object.keys(v).length===3&&typeof v.id==='string'&&PAINTING_ID.test(v.id)&&REALM_ENEMY_ART.includes(v.fallback as RealmEnemyArt))return {kind:'painted',id:v.id,fallback:v.fallback as RealmEnemyArt};
   return null;
  };
- if(!object(value)||Object.keys(value).length!==2||!object(value.creatures))return null;
+ if(!object(value)||Object.keys(value).length!==('sheet' in value?3:2)||!object(value.creatures))return null;
+ if('sheet' in value&&(typeof value.sheet!=='string'||!PAINTING_ID.test(value.sheet)))return null;
  const parsedScene=scene(value.scene);if(!parsedScene)return null;
  const entries=Object.entries(value.creatures);if(entries.length>12)return null;
  const creatures:Record<string,CreatureArt>={};
@@ -262,7 +299,7 @@ export function parseWorldArt(value:unknown):WorldArt|null{
   if(!parsed||!name.trim()||name.length>40||/[<>\u0000-\u001f\u007f]/.test(name))return null;
   creatures[name]=parsed;
  }
- return {scene:parsedScene,creatures};
+ return {scene:parsedScene,creatures,...(typeof value.sheet==='string'?{sheet:value.sheet}:{})};
 }
 /** The painting id for a named creature in a world, if it has one (the engine copies it to the creature, for display only). */
 export function creaturePainting(story:Pick<StoryBlueprint,'art'>|undefined,name:string){

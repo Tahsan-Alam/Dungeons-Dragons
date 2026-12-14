@@ -37,11 +37,11 @@ D1 stores pictures in `painted_images`. Each attempt reserves $0.04 in the share
 
 ## World art
 
-Approving a world first checks the `world_assets` library for matching scenes and creatures. The game can always use curated art. Painting missing pieces requires the same server settings as character painting, AI access and the player's **World art** switch in Game settings → AI Features (off by default).
+Approving a world first checks the `world_assets` library for matching scenery, scenes and creatures. The game can always use curated art. Painting missing pieces requires the same server settings as character painting, AI access and the player's **World art** switch in Game settings → AI Features (off by default).
 
 The approved brief controls the subject, shape and colors. OpenAI uses an art sample for style. The fal option uses the team's LoRA. The browser grades the colors and checks each creature's cutout and requested silhouette. If it cannot use a figure, the game substitutes curated art and reports the unusable painting to the library.
 
-Each world can request one scene and up to three creatures, reserving $0.04 each or up to $0.16 total. Reuse is free. `AI_WORLD_IMAGES_PER_PLAYER_DAY` optionally sets an extra daily count limit per browser (up to 30). Run `npm run local:setup` after pulling to add the library table.
+Each approval can request up to four paintings, reserving $0.04 each or up to $0.16 total. A themed world prioritizes one square sheet of four objects (tree, wall, rock and chest), then the landscape and creatures. A world without a sheet can paint one landscape and three creatures. The browser splits each sheet once, removes white margins and uses illustrated pieces if the layout fails validation. Only the painting ID goes into a save. Reuse is free. `AI_WORLD_IMAGES_PER_PLAYER_DAY` optionally sets an extra daily count limit per browser (up to 30). Run `npm run local:setup` after pulling to add the library table.
 
 ## Local database and server
 

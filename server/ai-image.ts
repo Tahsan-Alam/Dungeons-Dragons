@@ -100,12 +100,20 @@ export async function descriptionFlagged(text:string,env:ImageEnv,fetcher:typeof
 
 /** Both providers use one reservation and one content-addressed store. A failed
     request may have been billed, so never retry or switch providers automatically. */
-export async function paintAsset(input:{kind:'hero'|'master'|'scene'|'creature';prompt:string;width:number;height:number;key:string;scope:string;loraScale?:number},deps:{env:ImageEnv;ledger:BudgetLedger;store:ImageStore;fetcher?:typeof fetch;now?:number;signal?:AbortSignal}):Promise<string>{
+export async function paintAsset(input:{kind:'hero'|'master'|'scene'|'creature'|'sheet';prompt:string;width:number;height:number;key:string;scope:string;loraScale?:number},deps:{env:ImageEnv;ledger:BudgetLedger;store:ImageStore;fetcher?:typeof fetch;now?:number;signal?:AbortSignal}):Promise<string>{
  const {env,ledger,store}=deps,fetcher=deps.fetcher??fetch,now=deps.now??Date.now();
  const provider=imageProvider(env);
  if(!provider)throw new RoomError('Painting is unavailable.',503,'PAINT_UNAVAILABLE');
- const cached=await ledger.cached(input.key) as {images:string[]}|null;
- if(cached){if(!cached.images.length)throw new RoomError('That painting did not finish. Try again.',503,'PAINT_UNAVAILABLE');return cached.images[0];}
+ // A retry may see some paintings from the first attempt in the library.
+ // Never assign the same paid slot to a different subject or image format.
+ const stamp=async()=>input.kind==='hero'||input.kind==='master'?undefined:
+  hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input.kind+'\n'+input.prompt))).slice(0,32);
+ const receipt=async(images:string[])=>{
+  const signature=await stamp();
+  return signature?{images,stamp:signature}:{images};
+ };
+ const cached=await ledger.cached(input.key) as {images:string[];stamp?:string}|null;
+ if(cached){if(!cached.images.length||cached.stamp!==await stamp())throw new RoomError('That painting did not finish. Try again.',503,'PAINT_UNAVAILABLE');return cached.images[0];}
  const reservation=await ledger.reserve(input.key,input.scope,PAINT_RESERVE_MICRO_USD,4_000);
  if(reservation==='blocked')throw new RoomError('Today’s painting allowance is used up.',503,'PAINT_ALLOWANCE');
  if(reservation!=='reserved')throw new RoomError('This painting is already being made. Try again in a moment.',409,'PAINT_PENDING');
@@ -115,7 +123,7 @@ export async function paintAsset(input:{kind:'hero'|'master'|'scene'|'creature';
    const {bytes,type,usage}=await openAIPaint(input.kind,input.prompt,env.OPENAI_API_KEY!,fetcher,MAX_IMAGE_BYTES,deps.signal);
    const id=hex(await crypto.subtle.digest('SHA-256',bytes)).slice(0,32);
    await store.put(id,type,toBase64(bytes),now);
-   await ledger.finish(input.key,{images:[id]},usage,{outcome:'ok'},PAINT_MODEL);
+   await ledger.finish(input.key,await receipt([id]),usage,{outcome:'ok'},PAINT_MODEL);
    return id;
   }
   const response=await fetcher(FAL_ENDPOINT,{method:'POST',signal:deps.signal,headers:{authorization:`Key ${env.FAL_KEY}`,'content-type':'application/json'},
@@ -134,7 +142,7 @@ export async function paintAsset(input:{kind:'hero'|'master'|'scene'|'creature';
   }
   if(!images.length){outcome='no safe image';throw new RoomError('Nothing came back that could be used. Try a different description.',503,'PAINT_EMPTY');}
   outcome='ok';
-  await ledger.finish(input.key,{images},undefined,{outcome});
+  await ledger.finish(input.key,await receipt(images),undefined,{outcome});
   return images[0];
  }catch(error){
   await ledger.finish(input.key,{images:[]},undefined,{outcome}).catch(()=>{});
