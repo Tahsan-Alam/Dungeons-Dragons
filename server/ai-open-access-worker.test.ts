@@ -13,7 +13,8 @@ test('password-free creation reaches the provider; device opt-out, origin, voice
   import {POST as create} from './app/api/quest/create/route.ts';
   import {GET as live} from './app/api/quest/live/route.ts';
   import {GET,POST} from './app/api/ai/access/route.ts';
-  export default {fetch(request){const path=new URL(request.url).pathname;return path==='/api/ai/access'?(request.method==='GET'?GET(request):POST(request)):path==='/api/quest/live'?live(request):create(request)}};
+  import {GET as usage} from './app/api/ai/usage/route.ts';
+  export default {fetch(request){const path=new URL(request.url).pathname;return path==='/api/ai/usage'?usage(request):path==='/api/ai/access'?(request.method==='GET'?GET(request):POST(request)):path==='/api/quest/live'?live(request):create(request)}};
  `,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
  const input:CreationRequest={action:'story',scope:'open-creator',requestId:'one',enabled:true,prompt:'A library at the edge of the stars.',message:'',narrator:gameMasterProfile('steady'),traits:{},history:[]};
  const fixture=creationFixture(input),mock=createFetchMock();mock.disableNetConnect();
@@ -42,11 +43,23 @@ test('password-free creation reaches the provider; device opt-out, origin, voice
   assert.equal(await db.prepare('SELECT payload FROM ai_ledger').first(),null);
   const enable=await post('/api/ai/access',{action:'enable'},cookie),onCookie=enable.headers.get('set-cookie')!.split(';')[0];
   assert.equal((await enable.json() as RouteResult).unlocked,true);
-  const response=await post('/api/quest/create',input,onCookie);assert.equal(response.status,200);const result=await response.json() as RouteResult;assert.equal(result.source,'openai');assert.equal(result.story.world,fixture.story!.world);
+  const url='http://localhost/api/ai/usage',handshake=await mf.dispatchFetch(url);
+  assert.deepEqual(await handshake.json(),{needsCookie:true});
+  const guest=handshake.headers.get('set-cookie')!.split(';')[0];
+  const response=await post('/api/quest/create',input,onCookie+'; '+guest);assert.equal(response.status,200);const result=await response.json() as RouteResult;assert.equal(result.source,'openai');assert.equal(result.story.world,fixture.story!.world);
   assert.deepEqual(await(await post('/api/quest/create',input)).json(),result);
   const stored=await db.prepare('SELECT payload FROM ai_ledger').first<{payload:string}>();assert.ok(stored);
   const ledger=JSON.parse(stored.payload);
   assert.equal(Object.keys(ledger.entries).length,1);assert.ok((Object.values(ledger.entries)[0] as {reserved:number}).reserved>0);
+  const usage=await mf.dispatchFetch(url,{headers:{Cookie:guest}});
+  assert.equal(usage.headers.get('cache-control'),'no-store, private');
+  const snapshot=await usage.json() as {asOf:number};
+  assert.ok(Number.isSafeInteger(snapshot.asOf));
+  assert.deepEqual(snapshot,{asOf:snapshot.asOf,available:true,openai:{used:350,held:0,limit:5000000},fal:{used:0,held:0,limit:2000000},
+   shared:{day:{used:350,held:0,limit:1000000},month:{used:350,held:0,limit:4000000}}});
+  const other=await mf.dispatchFetch(url+'?payer='+guest.split('=')[1],{headers:{Cookie:'painted-realms-player='+'0'.repeat(32)}});
+  assert.equal((await other.json() as {openai:{used:number}}).openai.used,0);
+  assert.deepEqual(await db.prepare('SELECT payload FROM ai_ledger').first(),stored);
   mock.assertNoPendingInterceptors();
  }finally{await mf.dispose();}
 });

@@ -1,4 +1,5 @@
 'use client';
+import {WorldImage} from './WorldInk';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {SavedAdventure} from '../../game/library';
 import {DEFAULT_OPTIONS} from '../../game/types';
@@ -365,7 +366,7 @@ function SetOutStep({s,narrator,quickGuide,plan,storyOptions,hero,art,thumb,upda
  return <div className="qs-setout">
   <div className="qs-setout-scene-wrap">
    <section className="qs-setout-scene" aria-label={`${hero.name} at the start of ${story.title}`}>
-    <img className="qs-setout-bg" src={art} alt=""/>
+    <WorldImage worldColor={story.worldColor} className="qs-setout-bg" src={art} alt=""/>
     <span className="qs-setout-shadow" style={{left:'68%'}} aria-hidden="true"/>
     <img className="qs-setout-hero" src={hero.art} alt=""/>
    </section>
@@ -374,7 +375,7 @@ function SetOutStep({s,narrator,quickGuide,plan,storyOptions,hero,art,thumb,upda
   </div>
   <section className="qs-summary realm-panel" aria-label="Your quest">
    <div className="qs-summary-rows">
-    <div className="qs-summary-row"><img src={thumb} alt="" className="qs-summary-thumb"/><div><span className="realm-eyebrow">World</span><strong>{story.title}</strong><span>{settingLine(story)}</span></div></div>
+    <div className="qs-summary-row"><WorldImage worldColor={story.worldColor} src={thumb} alt="" className="qs-summary-thumb"/><div><span className="realm-eyebrow">World</span><strong>{story.title}</strong><span>{settingLine(story)}</span></div></div>
     <div className="qs-summary-row"><Portrait art={hero.art} face={hero.face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/><div><span className="realm-eyebrow">Hero</span><strong>{hero.name}</strong><span>{hero.className} · {hero.subclass}</span></div></div>
    </div>
    {seg('Length',s.length,LENGTHS,v=>update({length:v}))}

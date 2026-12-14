@@ -26,7 +26,7 @@ function Option({id,checked,onPick,label}:{id:string;checked:boolean;onPick:()=>
     picture per try. Every painting stays in the list (newest first) to choose from; the chosen one is theirs.
     The hero's class is sent with the description so the gear fits. */
 export default function PaintPanel({description,setDescription,heroClass,paintings,portrait,onPainted,onChoose,placeholder,available,perDay}:{description:string;setDescription:(text:string)=>void;heroClass:HeroClass;
- paintings:string[];portrait?:string;onPainted:(id:string)=>void;onChoose:(id:string)=>void;placeholder:string;available:boolean;perDay?:number}){
+ paintings:string[];portrait?:string;onPainted:(id:string)=>void;onChoose:(id:string)=>void;placeholder:string;available:boolean;perDay?:number|null}){
  const active=useRef<AbortController|null>(null);
  const accept=useRef(onPainted);
  useEffect(()=>{accept.current=onPainted;},[onPainted]);
@@ -49,7 +49,7 @@ export default function PaintPanel({description,setDescription,heroClass,paintin
     onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void paint();}}}/></label>
   <div className="qs-paint-row">
    <button type="button" className="qs-own-chip qs-paint-go" onClick={()=>void paint()} disabled={!available||pending||words.length<3||!!borrowed}>{pending?'Painting…':paintings.length?'Paint another':'Paint them'}</button>
-   <span className="qs-paint-hint">{available?`One picture per try · up to ${perDay??4} character paintings a day`:'Painting isn’t available here. Switch to Draw them.'}</span>
+   <span className="qs-paint-hint">{available?perDay?`One picture per try · up to ${perDay} character paintings a day`:'Each portrait uses your daily allowance.':'Painting isn’t available here. Switch to Draw them.'}</span>
   </div>
   {borrowed?<p className="qs-own-taken" role="status">“{borrowed}” belongs to another story. Describe how they look instead.</p>:null}
   {error?<p className="qs-own-taken" role="status">{error}</p>:null}

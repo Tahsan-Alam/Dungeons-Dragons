@@ -81,7 +81,7 @@ export class FalAudio {
   // One reservation per scope, model, normalized input and seed, even after a
   // failure or uncertain timeout. Concurrent callers never submit a second job.
   const receipt=await this.ledger.reserve(key,`fal-audio:${scope}`,falAudioReservation(parsed.duration),4096);
-  if(receipt==='blocked')throw new RoomError('The shared AI allowance is reached. Existing game sounds remain available.',429,'AI_BUDGET_REACHED');
+  if(receipt==='blocked')throw new RoomError('There isn’t enough player or site allowance. Recorded sounds are still available.',429,'AI_BUDGET_REACHED');
   if(receipt!=='reserved'){
    if(receipt.status==='pending')throw new RoomError('This sound request is already reserved. It will not be submitted again.',409,'FAL_PENDING');
    return reuse(receipt.result);

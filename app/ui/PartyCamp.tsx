@@ -1,4 +1,5 @@
 'use client';
+import {WorldImage} from './WorldInk';
 import {PresenceMark} from './Presence';
 import {seatPresence} from '../../game/party';
 import {useChangeCue} from './sound/useCue';
@@ -74,7 +75,7 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
      <p className="camp-meta">{narrator?`Told by ${gameMasterName(narrator)}`:'Your narrator'} · {room.options.rules==='simple'?'Streamlined rules':'Classic rules'}</p>
     </div>
     <div className="camp-leave-row">
-     <RealmButton small disabled={busy} onClick={()=>setDialog('move')}>Move my hero</RealmButton>
+     <button type="button" className="switch-link" disabled={busy} aria-haspopup="dialog" onClick={()=>setDialog('move')}>Switch devices</button>
      <RealmButton small disabled={busy} aria-haspopup="dialog" onClick={()=>setConfirmLeave(true)}>Leave party</RealmButton>
     </div>
    </header>
@@ -82,7 +83,7 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
     <div className="camp-story">
      <div className="camp-art">
       <div className="camp-stage">
-       <img className="camp-scene" src="/art/scenes/camp.svg" alt=""/>
+       <WorldImage worldColor={room.options.creation?.story.worldColor} className="camp-scene" src="/art/scenes/camp.svg" alt=""/>
        <img className="camp-fire" src="/art/scenes/campfire.svg" alt="" style={{left:pct(560-70,1280),top:pct(536-112,720),width:pct(140,1280)}}/>
        {party.slice(0,SLOTS.length).map(({p,art,wide},i)=><CampFigure key={p.id} art={art} wide={wide} slot={SLOTS[i]}/>)}
       </div>
@@ -127,7 +128,7 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
   </div>
   {confirmLeave?<Modal title="Leave the party?" onClose={()=>setConfirmLeave(false)} className="realm party-devices">
    <div className="party-device-body">
-    <p>Leaving gives up your seat. To keep playing on another device, choose <b>Move my hero</b>.</p>
+    <p>Leaving gives up your seat. To keep playing on another device, choose <b>Switch devices</b>.</p>
     <div className="camp-leave-row">
      <RealmButton small onClick={()=>setConfirmLeave(false)}>Stay</RealmButton>
      <RealmButton small variant="primary" disabled={busy} onClick={async()=>{if(await command({type:'leave'}))onMenu()}}>Leave party</RealmButton>

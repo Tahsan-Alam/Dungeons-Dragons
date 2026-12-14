@@ -10,7 +10,8 @@ import type {TaleId} from './presets.ts';
    boss pool and wider enemy groups (game/keepers.ts), edition 4 the Lantern Road's authored later chapters and the
    shrine's light (game/set-pieces.ts), edition 5 the Hollow Reach's and Saltreach Harbour's authored later chapters,
    edition 6 five distinct places for long built-in tales (two new middle places per region) and their new creatures. */
-export const LORE_EDITION=6;
+export const CUSTOM_PLACES_EDITION=7;
+export const LORE_EDITION=CUSTOM_PLACES_EDITION;
 /** From this edition a long built-in tale plays five places: I, II, the region's two long places, then the Keeper's. */
 export const LONG_PLACES_EDITION=6;
 

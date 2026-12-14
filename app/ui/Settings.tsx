@@ -8,6 +8,7 @@ import type {useAudio} from './useAudio';
 import {ACCENT_NAMES,ACCENT_PALETTES} from './appearance';
 import ControlsSettings from './ControlsSettings';
 import AISettings from './AISettings';
+import AIUsage from './AIUsage';
 import {Chooser,KeyHints,MenuRow,Notches,OnOff,moveBetweenControls} from './MenuKit';
 import {rankVoices,voiceLabel} from './narrator-voice';
 import './settings.css';
@@ -39,7 +40,7 @@ export default function Settings({onClose,onAI,audio,game,initialSection='appear
   const index=(next+ACCENT_NAMES.length)%ACCENT_NAMES.length;
   setAccent(ACCENT_NAMES[index]);gems.current[index]?.focus();
  }
- return <Modal title="Game settings" className="game-menu options-menu" escHint={game?'Back to the table':'Back'} onClose={onClose} wide dismissible={!leaving}><div className="settings-shell"><nav className="settings-navigation" role="tablist" aria-label="Settings sections" aria-orientation="vertical">{SECTIONS.map(([key,label],index)=><button key={key} ref={el=>{tabs.current[index]=el}} id={`${id}-${key}-tab`} role="tab" disabled={leaving} aria-selected={section===key} aria-controls={`${id}-${key}-panel`} tabIndex={section===key?0:-1} onClick={()=>{setSection(key);setLeave(false)}} onKeyDown={event=>{let next:number|undefined;if(['ArrowDown','ArrowRight'].includes(event.key))next=(index+1)%SECTIONS.length;if(['ArrowUp','ArrowLeft'].includes(event.key))next=(index+SECTIONS.length-1)%SECTIONS.length;if(event.key==='Home')next=0;if(event.key==='End')next=SECTIONS.length-1;if(next!==undefined){event.preventDefault();select(next)}}}>{label}</button>)}</nav>
+ return <Modal title="Game settings" className="game-menu options-menu" escHint={game?'Back to the table':'Back'} onClose={onClose} wide dismissible={!leaving}><div className="settings-shell"><AIUsage/><nav className="settings-navigation" role="tablist" aria-label="Settings sections" aria-orientation="vertical">{SECTIONS.map(([key,label],index)=><button key={key} ref={el=>{tabs.current[index]=el}} id={`${id}-${key}-tab`} role="tab" disabled={leaving} aria-selected={section===key} aria-controls={`${id}-${key}-panel`} tabIndex={section===key?0:-1} onClick={()=>{setSection(key);setLeave(false)}} onKeyDown={event=>{let next:number|undefined;if(['ArrowDown','ArrowRight'].includes(event.key))next=(index+1)%SECTIONS.length;if(['ArrowUp','ArrowLeft'].includes(event.key))next=(index+SECTIONS.length-1)%SECTIONS.length;if(event.key==='Home')next=0;if(event.key==='End')next=SECTIONS.length-1;if(next!==undefined){event.preventDefault();select(next)}}}>{label}</button>)}</nav>
  <section key={section} ref={panel} className="settings-content" id={`${id}-${section}-panel`} role="tabpanel" aria-labelledby={`${id}-${section}-tab`} tabIndex={-1} onKeyDown={moveBetweenControls}>
  {section==='ai'?<AISettings generatedEffects={audio.preferences.generatedSfx} onGeneratedEffects={audio.setGeneratedSfx}/>:null}
  {section==='appearance'?<>
@@ -66,9 +67,9 @@ export default function Settings({onClose,onAI,audio,game,initialSection='appear
  <MenuRow name="Table volume"><Notches label="Table sounds volume" disabled={!audio.interfaceSounds} value={audio.preferences.interfaceVolume} onChange={audio.setInterfaceVolume}/><button type="button" className="mk-link" data-ui-sound="off" disabled={!audio.interfaceSounds||audio.preferences.interfaceVolume===0} onClick={audio.previewSound}>Try it</button></MenuRow>
  <MenuRow name="Pointing sounds" why="A click when you point at or move between choices."><OnOff label="Hover and keyboard focus sounds" disabled={!audio.interfaceSounds} on={audio.preferences.hoverSounds} onChange={audio.setHoverSounds}/></MenuRow>
  <h3 className="mk-group">The narrator</h3>
- <MenuRow name="Narration" why={audio.available?'Your device’s voice reads the story aloud.':'Your browser has no voice to read the story.'}><OnOff label="Spoken narration" disabled={!audio.available} on={audio.voice} onChange={()=>audio.toggleVoice()}/></MenuRow>
- <MenuRow name="Voice volume"><Notches label="Narration volume" disabled={!audio.available} value={audio.preferences.voiceVolume} onChange={audio.setVoiceVolume}/></MenuRow>
- <MenuRow name="Voice speed"><Notches label="Narration speed" disabled={!audio.available} min={.5} max={1.5} value={audio.preferences.speechRate} format={v=>`${v.toFixed(1)}×`} onChange={audio.setSpeechRate}/><button type="button" className="mk-link" disabled={!audio.available} onClick={audio.previewVoice}>Hear a line</button></MenuRow>
+ <MenuRow name="Device narration" why={audio.available?'Your device’s voice reads the story aloud.':'Your browser has no voice to read the story.'}><OnOff label="Device narration" disabled={!audio.available} on={audio.voice} onChange={()=>audio.toggleVoice()}/></MenuRow>
+ <MenuRow name="Voice volume"><Notches label="Narration volume" value={audio.preferences.voiceVolume} onChange={audio.setVoiceVolume}/></MenuRow>
+ <MenuRow name="Voice speed"><Notches label="Narration speed" min={.5} max={1.5} value={audio.preferences.speechRate} format={v=>`${v.toFixed(1)}×`} onChange={audio.setSpeechRate}/><button type="button" className="mk-link" disabled={!audio.available} onClick={audio.previewVoice}>Hear a line</button></MenuRow>
  <MenuRow name="Narrator voice" why="Automatic picks the most natural voice on this device for each Game Master."><Chooser label="Narrator voice" disabled={!audio.available||!audio.voices.length} options={[{value:'',label:'Automatic'},...rankVoices(audio.voices,'any',7).map(v=>({value:v.name,label:voiceLabel(v)}))]} value={audio.voices.some(v=>v.name===audio.preferences.narratorVoice)?audio.preferences.narratorVoice:''} onChange={v=>{audio.setNarratorVoice(v);audio.previewVoice()}}/></MenuRow>
 
  </>:null}

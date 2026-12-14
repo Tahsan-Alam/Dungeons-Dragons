@@ -7,6 +7,7 @@ import type {TurnSpeed} from '../controls';
 import {sound} from './engine';
 import {ambienceForPlay,cuesToPreload,musicForPlay,soundsForChange} from './game-sounds';
 import type {MusicName} from './catalog';
+import {isWorldSoundTheme} from '../../../game/world-sound';
 
 interface Direction {speed:TurnSpeed;screen:'home'|'games'|'solo'|'online'|'join'|'play'|'replay';game:GameState|null;adventureId:string|null;playerId:string;/** The between-chapters map is open. */road:boolean}
 
@@ -20,7 +21,8 @@ export function useSoundDirector({screen,game,adventureId,playerId,road,speed}:D
  const music:MusicName|null=screen==='replay'?'replay':playing?(road&&game.status==='playing'?'road':musicForPlay(game,night)):screen==='online'||screen==='join'?'camp':'title';
  const ambience=playing&&game.status==='playing'?ambienceForPlay(game,night):screen==='online'||screen==='join'?{beds:[{name:'fire' as const,gain:.8}],gulls:false}:{beds:[],gulls:false};
  const bedKey=JSON.stringify(ambience);
- useEffect(()=>{sound.setMusic(music)},[music]);
+ const theme=playing?game.options.creation?.story.soundTheme:undefined;
+ useEffect(()=>{sound.setMusic(music,isWorldSoundTheme(theme)?theme:undefined)},[music,theme]);
  useEffect(()=>{sound.setAmbience(ambience.beds,ambience.gulls)},[bedKey]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed by content
 
  // Fetch a chapter's voices as it opens.

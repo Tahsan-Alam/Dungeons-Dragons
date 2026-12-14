@@ -46,6 +46,7 @@
  .ph-title h1 span{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
  .ph .ph-tool.ph-party-toggle{display:inline-flex}
  .ph-tools{gap:5px}
+ .ph-sound .ph-popover{right:-43px}
  .ph .ph-tools .ph-tool{min-width:38px;width:38px;height:40px;padding:0}
  .ph .ph-tools .ph-road{display:none}
  .ph-objective{order:3;flex-basis:100%;font-size:12.5px;gap:6px}
@@ -122,7 +123,6 @@
 }
 @media (max-width:760px){
  .ph-target dl>.ph-fact:is(.armour,.damage){display:none}
- .ph-sound{display:none}
  .ph-objective:has(.ph-goal)>span:first-of-type{display:none}
  .ph-objective .ph-goal{order:-1;margin-right:auto}
  .ph-journal{width:100%;border:0}
@@ -188,7 +188,6 @@ html[data-color-mode][data-theme] .ph .ph-board .board-tools[data-expanded=false
  .ph-title h1{font-size:17px}
  .ph-objective{flex:0 1 auto;order:0;gap:5px}
  .ph-objective>span:first-of-type,.ph-objective>svg,.ph-objective .ph-goal{display:none}
- .ph-sound{display:none}
  .ph-turns{margin:0 6px;gap:5px;padding-block:2px 6px}
  .ph .ph-turn.now{width:34px;height:34px}
  .ph-spotlight{margin-inline:4px;padding-inline:6px;gap:4px}

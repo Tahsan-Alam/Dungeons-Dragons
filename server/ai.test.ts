@@ -59,7 +59,9 @@ test('concurrent duplicate generation and restart reuse one persisted receipt',a
  while(!calls)await new Promise(r=>setTimeout(r,1));
  await assert.rejects(ai.narrate('a',game()),/already reserved/);release();const accepted=await first;
  const restarted=new GameAI(config,new BudgetLedger(store),transport);assert.deepEqual(await restarted.narrate('a',game()),accepted);assert.equal(calls,1);
- assert.equal(Object.values((await store.read()).entries)[0].usage?.input,100);
+ const receipt=Object.values((await store.read()).entries)[0];
+ assert.equal(receipt.usage?.input,100);
+ assert.equal(receipt.settled,75);
 });
 test('timeouts, HTTP errors, refusals, malformed and stale narration cache fallback without retry',async()=>{
  for(const failure of [()=>{throw new Error('timeout');},()=>new Response('',{status:429}),()=>Response.json({status:'incomplete'}),()=>reply({eventId:-1,caption:'Wrong turn'}),()=>reply({eventId:game().eventSequence,caption:'<script>bad</script>'}),()=>reply({eventId:game().eventSequence,caption:'Fine',hp:999})]){
@@ -151,6 +153,18 @@ test('rejected generated text still records reported usage and retains its full 
  const store=new MemoryLedger(),ai=new GameAI(config,new BudgetLedger(store),async()=>reply({eventId:-1,caption:'Stale'}));
  assert.equal((await ai.narrate('usage',game())).source,'fixture');
  const receipt=Object.values((await store.read()).entries)[0];assert.deepEqual(receipt.usage,{input:100,output:50});assert.equal(receipt.diagnostic?.outcome,'invalid_response');assert.ok(receipt.reserved>0);
+ assert.equal(receipt.settled,undefined);
+});
+test('valid text without credible token totals keeps the full reservation',async()=>{
+ for(const usage of [undefined,{input_tokens:100,output_tokens:50,total_tokens:155},{input_tokens:1_000_000,output_tokens:5},{input_tokens:100,output_tokens:2001}]){
+  const store=new MemoryLedger(),ai=new GameAI(config,new BudgetLedger(store),async()=>{
+   const answer=await reply({eventId:game().eventSequence,caption:'The party gathers.'}).json() as Record<string,unknown>;
+   return Response.json({...answer,usage});
+  });
+  assert.equal((await ai.narrate('usage',game())).source,'openai');
+  const receipt=Object.values((await store.read()).entries)[0];
+  assert.equal(receipt.settled,undefined);
+ }
 });
 
 test('revoked seats cannot receive in-flight suggestions or speech, even without a version change',async()=>{

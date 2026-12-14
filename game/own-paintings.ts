@@ -6,7 +6,7 @@ import {isPortraitId} from './creation.ts';
  * Paintings are server ids only (isPortraitId), never URLs.
  */
 export type OwnMode='draw'|'paint';
-/** The paintings kept per creation: a day's allowance and a few from before. */
+/** Keep the eight most recent painting IDs for each creation. */
 export const MAX_PAINTINGS=8;
 /** Saved painting ids, checked and de-duplicated. */
 export const parsePaintings=(v:unknown)=>Array.isArray(v)?[...new Set(v.filter(isPortraitId))].slice(0,MAX_PAINTINGS):[];

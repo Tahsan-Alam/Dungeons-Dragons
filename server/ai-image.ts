@@ -4,7 +4,7 @@ import {creationText,isPortraitId} from '../game/creation.ts';
 import {HERO_CLASSES,type HeroClass} from '../game/types.ts';
 import {borrowedName} from '../game/paint-words.ts';
 import {COLOUR_RULE,styleSafeSubject} from '../game/world-art.ts';
-import {openAIPaint} from './openai-paint.ts';
+import {openAIPaint,PAINT_MODEL} from './openai-paint.ts';
 
 /* Painting a hero or Game Master with OpenAI or the team's optional fal LoRA.
    The player describes them in their own words (and, for a hero, picks the class that sets their gear); the server
@@ -29,15 +29,15 @@ export function imageProvider(env:ImageEnv){
  return null;
 }
 export const imagesConfigured=(env:ImageEnv)=>imageProvider(env)!==null;
-/** World-art paintings each player may make per UTC day (a world takes up to four); the owner can change it, never past 30. */
+/** Optional owner restrictions in addition to the provider budget. */
 export function worldImagesPerPlayerDay(env:ImageEnv){
  const value=env.AI_WORLD_IMAGES_PER_PLAYER_DAY;
- return value===undefined?8:/^\d+$/.test(value)?Math.min(Number(value),30):0;
+ return value===undefined?null:/^\d+$/.test(value)?Math.min(Number(value),30):0;
 }
 /** Images each player may make per UTC day; the owner can lower or raise it, never past 12. */
 export function imagesPerPlayerDay(env:ImageEnv){
  const value=env.AI_IMAGES_PER_PLAYER_DAY;
- return value===undefined?4:/^\d+$/.test(value)?Math.min(Number(value),12):0;
+ return value===undefined?null:/^\d+$/.test(value)?Math.min(Number(value),12):0;
 }
 
 /** The longest description a player may give the painter. */
@@ -115,7 +115,7 @@ export async function paintAsset(input:{kind:'hero'|'master'|'scene'|'creature';
    const {bytes,type,usage}=await openAIPaint(input.kind,input.prompt,env.OPENAI_API_KEY!,fetcher,MAX_IMAGE_BYTES,deps.signal);
    const id=hex(await crypto.subtle.digest('SHA-256',bytes)).slice(0,32);
    await store.put(id,type,toBase64(bytes),now);
-   await ledger.finish(input.key,{images:[id]},usage,{outcome:'ok'});
+   await ledger.finish(input.key,{images:[id]},usage,{outcome:'ok'},PAINT_MODEL);
    return id;
   }
   const response=await fetcher(FAL_ENDPOINT,{method:'POST',signal:deps.signal,headers:{authorization:`Key ${env.FAL_KEY}`,'content-type':'application/json'},
@@ -158,7 +158,7 @@ export async function paintPicture(request:PaintRequest,deps:{env:ImageEnv;ledge
   const id=await paintAsset({kind:request.kind,prompt,width:request.kind==='hero'?768:896,height:request.kind==='hero'?1024:896,key,scope:`paint:${new Date(now).toISOString().slice(0,10)}`,loraScale:HERO_LORA_SCALE},deps);
   return {images:[id]};
  }catch(error){
-  if(error instanceof RoomError&&error.code==='PAINT_ALLOWANCE')throw new RoomError('Today’s painting allowance is used up. You can still use built-in art.',503,'PAINT_ALLOWANCE');
+  if(error instanceof RoomError&&error.code==='PAINT_ALLOWANCE')throw new RoomError('There isn’t enough player or site allowance for a new portrait right now. You can still use built-in art.',503,'PAINT_ALLOWANCE');
   throw error;
  }
 }

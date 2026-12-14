@@ -3,6 +3,7 @@ import {isRelic} from '../game/relics.ts';
 import {isLandmark} from '../game/landmarks.ts';
 import {isRune} from '../game/waystones.ts';
 import {isDecision} from '../game/decisions.ts';
+import {savedReading} from '../game/ai.ts';
 import {NARRATION_LIMIT} from '../game/campaign.ts';
 import { ADVENTURE_CHAPTERS, DEFAULT_OPTIONS, HERO_COLORS } from '../game/types.ts';
 import {gameMasterDisposition,gameMasterStoryProfile} from '../game/game-master.ts';
@@ -423,7 +424,7 @@ export class RoomService {
     if(input.version!==room.version)throw new RoomError('The room changed. Try again.',409,'STALE_VERSION',publicView(record));
     if(!room.game)return reject('Start the adventure first.');
     if(input.audio===true){
-      const narration=room.game.story?.narrations.find(n=>n.eventId===room.game!.eventSequence);
+      const narration=savedReading(room.game);
       const audio=narration&&this.ai?await this.ai.speak(code,narration,playerId===room.hostId&&room.game.options.aiEnabled!==false,signal,room.options.creation?JSON.stringify(gameMasterStoryProfile(room.options.creation.narrator)):'','',false,gameMasterDisposition(room.options.creation?.narrator)):null;
       const latest=await this.load(code);
       this.authenticate(latest,await hash(token));

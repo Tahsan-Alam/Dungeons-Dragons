@@ -1,9 +1,15 @@
 import {HERO_CLASSES,type GameState,type Biome,type HeroClass} from './types.ts';
+import {isWorldSoundTheme,type WorldSoundTheme} from './world-sound.ts';
 
 export const SOUND_PACK_VERSION='storybook-sfx-v1';
 export const VOICES=['v-imp','v-goblin','v-wisp','v-stone','v-beast','v-ooze','v-crab','v-eel','v-moth','v-wolf','v-dragon','v-monster'] as const;
 export type Voice=typeof VOICES[number];
-export interface SoundRecipe {biome:Biome;classes:HeroClass[];voices:Voice[];seed:string;chapter:number}
+export interface SoundRecipe {biome:Biome;classes:HeroClass[];voices:Voice[];seed:string;chapter:number;soundTheme?:WorldSoundTheme}
+const soundDirections:Record<WorldSoundTheme,string>={
+ fart:'A funny fart with a low sputtering buzz and a short airy tail',
+ bell:'A clear little struck bell with a shimmering chime',
+ bubble:'A round rising water bubble ending in a playful pop',
+};
 const descriptions={
  hit:'One close, soft wooden impact',swing:'One short sword swish','swing-heavy':'One heavy blade swish',arrow:'One bowstring release and arrow whoosh',
  'spell-cast':'One airy magical shimmer','spell-fire':'One short magical fire burst',heal:'One gentle healing shimmer',shield:'One metal shield settling',
@@ -21,17 +27,20 @@ export function parseSoundRecipe(value:unknown):SoundRecipe|null {
  if(!value||typeof value!=='object')return null;
  const v=value as SoundRecipe;
  if(!['woodland','ruins','coast'].includes(v.biome)||typeof v.seed!=='string'||v.seed.length>120||!Number.isInteger(v.chapter)||v.chapter<0||v.chapter>4||
+ (v.soundTheme!==undefined&&!isWorldSoundTheme(v.soundTheme))||
  !Array.isArray(v.classes)||v.classes.length>10||v.classes.some(c=>!HERO_CLASSES.includes(c))||
  !Array.isArray(v.voices)||v.voices.length>12||v.voices.some(c=>!VOICES.includes(c)))return null;
- return {biome:v.biome,seed:v.seed,chapter:v.chapter,classes:[...new Set(v.classes)].sort(),voices:[...new Set(v.voices)].sort()};
+ return {biome:v.biome,seed:v.seed,chapter:v.chapter,classes:[...new Set(v.classes)].sort(),voices:[...new Set(v.voices)].sort(),...(v.soundTheme?{soundTheme:v.soundTheme}:{})};
 }
 export function recipeForGame(game:GameState,voices:Voice[]):SoundRecipe {
- return parseSoundRecipe({biome:game.options.biome,seed:game.options.seed,chapter:game.scene,classes:game.actors.filter(a=>!a.enemy).map(a=>a.heroClass),voices:[...new Set(voices)]})!;
+ const theme=game.options.creation?.story.soundTheme;
+ return parseSoundRecipe({biome:game.options.biome,seed:game.options.seed,chapter:game.scene,classes:game.actors.filter(a=>!a.enemy).map(a=>a.heroClass),voices:[...new Set(voices)],soundTheme:isWorldSoundTheme(theme)?theme:undefined})!;
 }
 /** Closed vocabulary only: neither model instructions nor future combat results enter prompts. */
 export function planSounds(recipe:SoundRecipe):SoundSpec[] {
  const cues=[...new Set<GeneratedCue>(['hit','chest-open','gateway',...recipe.voices.slice(0,2),...recipe.classes.flatMap(c=>attacks[c])])].slice(0,8);
  const setting={woodland:'a quiet woodland',ruins:'an ancient stone ruin',coast:'a wooden harbour pier'}[recipe.biome];
+ const direction=recipe.soundTheme?soundDirections[recipe.soundTheme]+'. Use this sound to imitate: ':'';
  return cues.map(cue=>({cue,duration:2,seed:hashSound(recipe.seed+'|'+recipe.chapter+'|'+cue)%65536,
- prompt:descriptions[cue]+' in '+setting+'. Warm, close storybook fantasy. Isolated single sound, immediate onset and short natural decay. No speech, no music.'}));
+ prompt:direction+descriptions[cue]+' in '+setting+'. Warm, close storybook fantasy. Isolated single sound, immediate onset and short natural decay. No speech, no music.'}));
 }

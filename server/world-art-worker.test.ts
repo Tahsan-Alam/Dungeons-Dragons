@@ -6,7 +6,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 
 const story={title:'The Glass Harbour',synopsis:'A harbour of glass towers where the tide sings.',timeline:'After the storm',world:'Veyra',
  locations:['The Bellhouse','Glass Docks'],biome:'coast',encounters:[{chapter:1,enemies:[{name:'Glass Wolf',art:'wolf',role:'melee'}],event:null}]};
-type Status={worldArtEnabled:boolean;worldArtAvailable:boolean;worldImagesPerDay:number};
+type Status={worldArtEnabled:boolean;worldArtAvailable:boolean;worldImagesPerDay:number|null};
 type Result={art:{scene:{kind:string;id?:string};creatures:Record<string,{kind:string}>};painted:number;reused:number};
 
 test('the world-art route chooses for free, paints only with World art switched on, and the library survives',async()=>{
@@ -29,7 +29,7 @@ test('the world-art route chooses for free, paints only with World art switched 
 
   // World art is off until a player switches it on: the same request only chooses.
   const before=await(await mf.dispatchFetch('http://localhost/api/ai/access')).json() as Status;
-  assert.deepEqual([before.worldArtEnabled,before.worldArtAvailable,before.worldImagesPerDay],[false,false,8]);
+  assert.deepEqual([before.worldArtEnabled,before.worldArtAvailable,before.worldImagesPerDay],[false,false,null]);
   const chosen=await prepare('world-worker-1');assert.equal(chosen.status,200);
   const free=await chosen.json() as Result;assert.equal(free.art.scene.kind,'curated');assert.equal(free.painted,0);assert.equal(painted,0);
 

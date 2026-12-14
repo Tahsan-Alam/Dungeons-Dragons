@@ -9,10 +9,11 @@ const recipe=parseSoundRecipe({biome:'ruins',classes:['knight'],voices:['v-stone
 const wave=new Uint8Array(48);wave.set(new TextEncoder().encode('RIFF'),0);wave.set(new TextEncoder().encode('WAVE'),8);
 function rig(mode='ok',caps={campaign:400000,day:1000000,month:4000000,concurrency:8}){
  const store=new MemorySfxStore(),media=new MemorySfxMedia(),ledgerStore=new MemoryLedger();
- let now=10000,submits=0;const requests:{url:string;headers:Headers}[]=[];
+ let now=10000,submits=0;const requests:{url:string;headers:Headers}[]=[],prompts:string[]=[];
  const transport:typeof fetch=async(input,init)=>{
   const url=String(input),headers=new Headers(init?.headers);requests.push({url,headers});
   if(init?.method==='POST'){
+   prompts.push(JSON.parse(String(init.body)).prompt);
    submits++;if(mode==='uncertain')throw new Error('Uncertain submit');
    const id='job-'+submits;
    return Response.json({request_id:id,status_url:'https://queue.fal.run/fal-ai/mmaudio-v2/requests/'+id+'/status',response_url:mode==='bad-url'?'https://attacker.example/key':'https://queue.fal.run/fal-ai/mmaudio-v2/requests/'+id});
@@ -24,8 +25,23 @@ function rig(mode='ok',caps={campaign:400000,day:1000000,month:4000000,concurren
  };
  const ledger=new BudgetLedger(ledgerStore,caps,()=>now);
  const make=(mediaStore:MemorySfxMedia|null=media,settings=config)=>new SfxService(store,ledger,mediaStore,settings,transport,()=>now);
- return {store,media,ledgerStore,requests,make,tick:()=>now+=4000,submits:()=>submits};
+ return {store,media,ledgerStore,requests,prompts,make,tick:()=>now+=4000,submits:()=>submits};
 }
+test('themed FAL effects use approved prompts, a separate cache, and the existing job count',async()=>{
+ const r=rig(),service=r.make();
+ const themed={...recipe,soundTheme:'fart' as const};
+ const read=await service.prepare('room-A',themed,false);
+ assert.equal(r.submits(),0);
+ const normal=await service.prepare('room-A',recipe,true);
+ assert.notEqual(read.id,normal.id);
+ const before=r.submits();
+ for(let i=0;i<15;i++){
+  r.tick();
+  if((await service.prepare('room-A',themed,true)).state==='ready')break;
+ }
+ assert.equal(r.submits()-before,planSounds(recipe).length);
+ assert.ok(r.prompts.slice(before).every(p=>p.includes('fart')&&p.includes('No speech, no music')));
+});
 test('queued packs resume across service restart, retain one bill per asset and store durable application URLs',async()=>{
  const r=rig();let manifest=await r.make().prepare('room-A',recipe,true);
  assert.equal(manifest.state,'preparing');assert.equal(r.submits(),2);

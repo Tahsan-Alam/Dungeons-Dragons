@@ -6,6 +6,18 @@ import type {CreationRequest,StoryBlueprint} from './creation.ts';
 import type {ChapterStructure,StructureRoom} from './structure-recipe.ts';
 import type {Biome} from './types.ts';
 
+// Each unprompted roll leads to a different board and a matching first
+// encounter, even when two adventures share the same broad region.
+const OPENINGS=[
+ ['Hushbell Shrine','Belfry Moth','star-moth','Silent Peal','A bell swings overhead and every leaf holds still.','omen'],
+ ['Courier’s Pier','Seal Thief','shell-bandit','Returned Post','A wax-sealed parcel washes up beside a supply of dry bandages.','relief'],
+ ['Clockwork Observatory','Hourglass Sentinel','glass-eye','Missing Minute','A ring of starlight slices across the observatory floor.','hazard'],
+ ['Cinder Market','Paper Drake','paper-golem','Ashfall','A paper bird shakes a cloud of hot sparks from its wings.','hazard'],
+ ['The Shadow Wreck','Shadow Eel','mist-eel','Second Shadow','Your shadow climbs the broken mast and points inland.','omen'],
+ ['The Locked Archive','Prism Imp','vault-imp','Glass Chime','The ringing key dissolves the ache in your limbs.','relief'],
+ ['Echo Bridge','Mist Caller','mirewisp','Distant Voices','Voices rise from the river, calling each traveler by name.','omen'],
+ ['Thirteenth Vault','Salt Knight','crab-knight','Salt Circle','Fresh tracks cut through a ring of stinging salt.','hazard'],
+] as const;
 const REGIONS = {
   woodland: {world: 'The Green Reach', foes: 'moss-goblin', places: ['The Woodland Approach', 'The Old Grove', 'The Forest Gateway']},
   ruins: {world: 'The Broken March', foes: 'clay-sentinel', places: ['The Fallen Approach', 'The Stone Crossing', 'The Archive Gateway']},
@@ -73,6 +85,9 @@ export function realmFixture(r: CreationRequest, personality: GameMasterPersonal
   const variant = !previous && r.roll!==undefined ? INSPIRATIONS[r.roll] : undefined;
   const biome = biomeFrom(brief) ?? previous?.biome ?? (variant ? (['woodland','coast','ruins'] as const)[r.roll!%3] : 'ruins');
   const region = REGIONS[biome];
+  const opener=variant?OPENINGS[r.roll!]:undefined;
+  const specific=brief.match(/\b(?:observatory|archives?|library|bazaar|market|shipwreck|cove|harbou?r|shrine|fortress|castle|bridge|cliffs?|vault|pier|waterfall|workshop|forest|glade|moonwell)\b/i)?.[0];
+  const first=specific?'The '+specific[0].toUpperCase()+specific.slice(1).toLowerCase():biomeFrom(brief)?region.places[0]:opener?.[0]??region.places[0];
   const world = /\b(?:world|realm|city|island)\s+(?:named|called)\s+["“]?([^".,;”]+)/i.exec(brief)?.[1]?.trim().slice(0, 80)
     || previous?.world || region.world;
   const objective = 'Defeat the guardians, recover the lantern shards, and reach the final gateway.';
@@ -82,13 +97,17 @@ export function realmFixture(r: CreationRequest, personality: GameMasterPersonal
   const chapter = Number(/\bchapter\s+([1-5])\b/i.exec(brief)?.[1] ?? 1);
   const enemies = readEnemies(brief, biome);
   const eventName = /\b(?:event|omen|hazard)\s*(?:named\s+|called\s+|:\s*)["“]?([^".,;”]+)/i.exec(brief)?.[1]?.trim().slice(0, 48);
+  if(opener&&!brief&&!previous){
+    const [,name,art,event,description,kind]=opener;
+    encounters.set(1,{chapter:1,enemies:[{name,art,role:r.roll!%2?'melee':'ranged'}],event:{name:event,description,kind}});
+  }
   if (enemies.length || eventName) encounters.set(chapter, {
     chapter, enemies: enemies.length ? enemies : encounters.get(chapter)?.enemies ?? [],
     event: eventName ? {name: eventName, description: eventName+' reaches the party on the road.', kind: /\b(storm|quake|hazard|flood)\b/i.test(eventName) ? 'hazard' : 'omen'} : encounters.get(chapter)?.event ?? null,
   });
   return {
     story: {title: (previous?.title || (variant ? variant[0]+' of '+world : 'The Road Through '+world)).slice(0, 80), world, biome,
-      timeline: previous?.timeline || 'As the lantern light is fading', synopsis, locations: previous?.locations ?? (variant ? [region.places[0],variant[2],region.places[2]] : [...region.places]),
+      timeline: previous?.timeline || 'As the lantern light is fading', synopsis, locations: previous?.locations ?? [first,variant?.[2]??region.places[1],region.places[2]],
       structures: excludes ? [] : requestedStructures(r.message || r.prompt, previous?.structures ?? [], biome),
       encounters: [...encounters.values()].sort((a, b) => a.chapter - b.chapter),
       allowOptionalStructures: excludes || excludesOptionalStructures(brief) ? false : allowsOptionalStructures(brief) || (previous?.allowOptionalStructures ?? true)},

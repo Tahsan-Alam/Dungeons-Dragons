@@ -1,8 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {body,handle,throttle} from '../../../../server/http.ts';
 import {aiAccessState} from '../../../../server/ai-access.ts';
-import {aiCaps} from '../../../../server/ai-config.ts';
-import {BudgetLedger,D1Ledger} from '../../../../server/ai-ledger.ts';
+import {requestLedger} from '../../../../server/player-budget.ts';
 import {FalAudio,falAudioAvailable,falAudioFixture,parseFalAudioInput} from '../../../../server/fal-audio.ts';
 import {RoomError} from '../../../../server/rooms.ts';
 
@@ -18,6 +17,6 @@ export async function POST(request:Request){
   // The existing password policy and browser opt-out still apply.
   const access=await aiAccessState(request,env);
   if(!access.enabled)throw new RoomError(access.remembered?'Enable AI in settings before generating a sound.':'Unlock AI in settings before generating a sound.',403,access.remembered?'AI_DISABLED':'AI_PASSWORD_REQUIRED');
-  return new FalAudio(env,new BudgetLedger(new D1Ledger(env.DB),aiCaps(env))).generate(input,request.signal);
+  return new FalAudio(env,await requestLedger(request,env,'fal')).generate(input,request.signal);
  });
 }

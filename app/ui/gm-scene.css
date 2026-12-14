@@ -11,7 +11,7 @@
 .gm-scene::backdrop{background:#05080c}
 .gm-backdrop,.gm-wash{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .gm-backdrop{object-fit:cover;object-position:center 47%}
-.gm-scene.dusk .gm-backdrop.painted{filter:brightness(.58) saturate(.82) hue-rotate(-10deg)}
+.gm-scene.dusk .gm-backdrop.painted{--scene-light:brightness(.58) saturate(.82) hue-rotate(-10deg);filter:var(--scene-light)}
 .gm-wash{background:linear-gradient(180deg,#080d17a8,#09111d70 42%,#070c15ea 95%),linear-gradient(100deg,#080e1600 15%,#0c1523b0 68%)}
 .gm-stage,.gm-panel{position:relative;width:min(100%,1300px);min-width:0}
 .gm-stage{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:clamp(28px,5vw,88px);padding-inline:4%}

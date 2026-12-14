@@ -1,4 +1,5 @@
 'use client';
+import {WorldImage} from './WorldInk';
 import {useLayoutEffect,useRef,type ReactNode} from 'react';
 import type {GameState} from '../../game/types';
 import {storyGoal} from '../../game/campaign';
@@ -38,7 +39,7 @@ export default function AdventureEnd({game,caption,reading,onReplay,onAdventures
   <div className="ae-layout">
    <div className={`ae-visual${view&&story?' ae-road':''}`}>
     {view&&story?<RouteMap view={view} places={story.locations} animate={!reducedMotion} motion={!reducedMotion}/>
-     :<><img className="ae-scene" src={scene} alt="" aria-hidden="true"/><div className="ae-wash" aria-hidden="true"/>
+     :<><WorldImage worldColor={story?.worldColor} className="ae-scene" src={scene} alt="" aria-hidden="true"/><div className="ae-wash" aria-hidden="true"/>
       <div className={`ae-figure${figure.legacy?'':' ae-tower'}`} aria-hidden="true"><GuideImage profile={narrator} alt=""/></div></>}
    </div>
    <section className="ae-panel" aria-label="Adventure recap">

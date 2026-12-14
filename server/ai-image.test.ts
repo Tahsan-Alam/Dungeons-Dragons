@@ -51,6 +51,7 @@ test('OpenAI takes one bundled reference and a bounded request, caches a receipt
  assert.equal((await sharp(await style.arrayBuffer()).metadata()).width,512);
  assert.equal((await store.get(result.images[0]))?.contentType,'image/jpeg');
  assert.deepEqual((await memory.read()).entries['paint:master:master-0001'].usage,{input:150,output:256});
+ assert.equal((await memory.read()).entries['paint:master:master-0001'].settled,17_760);
  await paintPicture(request,deps);
  assert.equal(calls[1].get('size'),'768x1024');
  assert.match(String(calls[1].get('prompt')),/lighthouse keeper/);
@@ -103,7 +104,7 @@ test('painting needs the owner to switch it on and a daily allowance',()=>{
  assert.equal(imagesConfigured({...env,AI_ENABLE_IMAGES:'yes'}),false);
  assert.equal(imagesConfigured({...env,FAL_LORA_URL:'https://example.com/lora.safetensors'}),false);
  assert.equal(imagesConfigured(env),true);
- assert.equal(imagesPerPlayerDay({}),4);assert.equal(imagesPerPlayerDay({AI_IMAGES_PER_PLAYER_DAY:'40'}),12);assert.equal(imagesPerPlayerDay({AI_IMAGES_PER_PLAYER_DAY:'-1'}),0);
+ assert.equal(imagesPerPlayerDay({}),null);assert.equal(imagesPerPlayerDay({AI_IMAGES_PER_PLAYER_DAY:'40'}),12);assert.equal(imagesPerPlayerDay({AI_IMAGES_PER_PLAYER_DAY:'-1'}),0);
 });
 
 test('an unconfigured server never calls the painter',async()=>{

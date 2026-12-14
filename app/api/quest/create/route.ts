@@ -2,8 +2,8 @@ import {env} from 'cloudflare:workers';
 import {body,handle,throttle} from '../../../../server/http';
 import {RoomError} from '../../../../server/rooms';
 import {aiAccessState,paidAvailable} from '../../../../server/ai-access';
-import {aiCaps,aiOutputTokens} from '../../../../server/ai-config';
-import {BudgetLedger,D1Ledger,MemoryLedger} from '../../../../server/ai-ledger';
+import {aiOutputTokens} from '../../../../server/ai-config';
+import {requestLedger} from '../../../../server/player-budget.ts';
 import {GameAI,type DraftIssue} from '../../../../server/ai-service';
 import {gameMasterPolicy} from '../../../../game/game-master';
 import {parseCreationRequest,requestedChapterStructures} from '../../../../game/creation';
@@ -12,7 +12,7 @@ const draftErrors:Record<DraftIssue,string>={
  unavailable:'The AI storyteller is unavailable. Try again later or choose the built-in storyteller.',
  incomplete:'The storyteller couldn’t finish this proposal. Try a shorter brief or ask for one change.',
  too_large:'This draft is too large for one request. Shorten the brief or ask for a smaller change.',
- allowance:'The shared AI allowance is busy or used up. Try later or choose the built-in storyteller.',
+ allowance:'The player or site allowance is busy or used up. Try later or choose the built-in storyteller.',
  invalid_draft:'The proposal didn’t pass the game’s checks. Try describing one change at a time.',
  in_progress:'The storyteller is still working on that request.',
 };
@@ -31,7 +31,7 @@ export async function POST(request:Request){
    if(!access.enabled)throw new RoomError(access.remembered?'AI is switched off for this device. Enable it in AI settings, then send your message again.':'Unlock AI in settings, then send your message again. Your draft is unchanged.',403,access.remembered?'AI_DISABLED':'AI_PASSWORD_REQUIRED');
   }
   const allowed=input.enabled;
-  const ai=new GameAI({mode:env.AI_MODE,enabled:allowed?env.AI_ENABLE_PAID:'DISABLED',key:env.OPENAI_API_KEY,outputTokens:aiOutputTokens(env)},new BudgetLedger(env.DB?new D1Ledger(env.DB):new MemoryLedger(),aiCaps(env)));
+  const ai=new GameAI({mode:env.AI_MODE,enabled:allowed?env.AI_ENABLE_PAID:'DISABLED',key:env.OPENAI_API_KEY,outputTokens:aiOutputTokens(env)},await requestLedger(request,env,'openai'));
   let message=draftErrors.unavailable;
   const result=await ai.createDraft(input,issue=>{
    message=issue==='invalid_draft'&&requestedChapterStructures(input).length

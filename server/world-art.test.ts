@@ -5,6 +5,7 @@ import {MemoryImageStore} from './ai-image.ts';
 import {MAX_NEW_CREATURES,MemoryAssetLibrary,parseWorldArtRequest,prepareWorldArt,rejectWorldAsset,type WorldArtRequest} from './world-art.ts';
 import type {StoryBlueprint} from '../game/creation.ts';
 import {COLOUR_RULE} from '../game/world-art.ts';
+import {worldPresentation} from '../game/creation.ts';
 
 const env={FAL_KEY:'fal-test-only',FAL_LORA_URL:'https://v3b.fal.media/files/b/lora/pytorch_lora_weights.safetensors',AI_ENABLE_IMAGES:'I_ACCEPT_PAID_IMAGES'};
 const story:StoryBlueprint={title:'The Glass Harbour',synopsis:'A harbour of glass towers where the tide sings.',timeline:'After the storm',world:'Veyra',
@@ -56,6 +57,27 @@ test('with World art on, the missing scene and creatures are painted in the fixe
  assert.equal(rows.length,1+MAX_NEW_CREATURES);
  assert.ok(rows.find(r=>r.kind==='creature'&&r.tags.includes('wolf')&&r.tags.includes('glass')));
  assert.ok(rows.every(r=>r.personality==='severe'));
+});
+
+test('a world-wide palette reaches every painting despite a separate landscape and specific creature plans',async()=>{
+ const fal=fakeFal(),{deps:d,library}=deps(fal);
+ const plan={...story,landscape:'A harbour of glass towers.'};
+ const pink=worldPresentation(plan,'Make the world entirely pink');
+ const first=await prepareWorldArt(request({story:pink}),d);
+ assert.equal(first.painted,1+MAX_NEW_CREATURES);
+ assert.match(fal.prompts[0],/A harbour of glass towers.*shades of pink throughout the entire landscape/);
+ for(const prompt of fal.prompts.slice(1))assert.match(prompt,/shades of pink throughout the creature.*plain white background/);
+ const original=await library.list();
+ assert.ok(original.every(asset=>asset.tags.includes('palette:pink')));
+ // The same illustration can be recoloured locally, without mutating its library
+ // entry or leaking the pink paint into a later tale with ordinary colours.
+ const purple=await prepareWorldArt(request({generate:false,story:{...plan,worldColor:'purple'}}),d);
+ assert.equal(purple.reused,first.painted);
+ assert.deepEqual(purple.art,first.art);
+ const plain=await prepareWorldArt(request({generate:false,story:plan}),d);
+ assert.equal(plain.reused,0);
+ assert.deepEqual(await library.list(),original);
+ assert.equal(fal.prompts.length,first.painted);
 });
 
 test('a later world like it reuses the library at no cost',async()=>{

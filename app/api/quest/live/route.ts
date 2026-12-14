@@ -1,7 +1,6 @@
 import {env,waitUntil} from 'cloudflare:workers';
 import {aiAccessState,aiFeatureEnabled,paidAvailable} from '../../../../server/ai-access';
-import {aiCaps} from '../../../../server/ai-config';
-import {BudgetLedger,D1Ledger} from '../../../../server/ai-ledger';
+import {requestLedger} from '../../../../server/player-budget.ts';
 import {json,throttle} from '../../../../server/http';
 import {attachLiveRelay} from '../../../../server/live-relay';
 
@@ -20,6 +19,6 @@ export async function GET(request:Request){
  if(!upgrade){try{await throttle(request,'read');}catch{return json({error:'Please wait a moment before checking voice again.'},429);}return json({ready:true});}
  try{await throttle(request,'creator');}catch{return json({error:'Please wait a moment before starting voice again.'},429);}
  const pair=new WebSocketPair();
- attachLiveRelay(pair[1],{key:env.OPENAI_API_KEY!,ledger:new BudgetLedger(new D1Ledger(env.DB!),aiCaps(env)),background:waitUntil});
+ attachLiveRelay(pair[1],{key:env.OPENAI_API_KEY!,ledger:await requestLedger(request,env,'openai'),background:waitUntil});
  return new Response(null,{status:101,webSocket:pair[0]});
 }

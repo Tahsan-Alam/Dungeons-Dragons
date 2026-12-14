@@ -44,7 +44,7 @@ dictation-to-text-box feature.
 - At most 32 delegated proposals, 240 non-audio controls, and bounded PCM,
   transcript, event, wire and context sizes per connection.
 - The existing durable D1 ledger reserves before contacting OpenAI and shares
-  creator, daily, monthly and concurrent-request limits with text generation.
+  the player’s OpenAI allowance and the site limits with text generation.
 - Reservations are conservative spend allowances and are never automatically
   refunded. They are not claimed to be provider invoices. `session.closed`
   records valid final `usage.seconds`; missing final usage is marked unconfirmed.
@@ -56,8 +56,7 @@ billed by the second. These reservations include startup/closure and a safety
 margin. The relay does not enable hosted Responses delegation or provider tools.
 The app's `guide` request is separately reserved through its existing text AI
 path. Account billing and provider controls are independent of these app limits. A remaining
-allowance below the smallest reservation blocks a call. The default $0.40
-campaign allowance can fund a short call instead of rejecting every call.
+allowance below the smallest reservation blocks a call. The server can shorten a call to fit the remaining player and site allowances.
 
 ## Changes and confirmation
 

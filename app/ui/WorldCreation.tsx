@@ -1,7 +1,8 @@
 'use client';
+import {WorldImage} from './WorldInk';
 import {useEffect,useRef,useState} from 'react';
 import {Mic,MicOff,PhoneOff,Volume2,VolumeX} from 'lucide-react';
-import {parseStory,WORLD_PROMPT_LIMIT,type StoryBlueprint,type NarratorProfile} from '../../game/creation';
+import {parseStory,worldPresentation,WORLD_PROMPT_LIMIT,type StoryBlueprint,type NarratorProfile} from '../../game/creation';
 import {asksGameMasterOrigin,GAME_MASTER_ORIGIN_REDIRECT,GAME_MASTER_TITLE,GAME_MASTER_PERSONALITIES,gameMasterName,type GameMasterPersonality} from '../../game/game-master';
 import {INSPIRATIONS,nextRoll} from '../../game/creator-rolls';
 import {GameMasterPortrait} from './GameMasterArt';
@@ -98,7 +99,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
    if(reroll&&shown&&parsed.title===shown.title&&parsed.synopsis===shown.synopsis){
     creation.setError('That idea matched the last world. Roll again for a different one.');update({roll});return null;
    }
-   update({proposalKind:result.source==='openai'?'AI proposal':'Built-in proposal',proposal:parsed,...(!current?{brief:said,roll}:{})});
+   update({proposalKind:result.source==='openai'?'AI proposal':'Built-in proposal',proposal:worldPresentation(parsed,said,current),brief:current?[brief,said].filter(Boolean).join(' ').slice(-WORLD_PROMPT_LIMIT):said,...(!current?{roll}:{})});
   }
   if(!fromVoice&&!live.speakerMuted)void live.speak(result.reply);
   return {reply:result.reply};
@@ -150,11 +151,12 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
     {lines.length>1?<details className="world-history"><summary>Conversation</summary><ol>{lines.map((entry,index)=><li key={index}><strong>{entry.role==='player'?'You':speaker}</strong><p>{entry.text}</p></li>)}</ol></details>:null}
    </section>
    <section ref={review} tabIndex={-1} className="realm-panel world-review" aria-label={shown?`World preview, ${shown.title}`:'World preview'}>
-    {shown?<><img className={`world-preview-art${preview.painted?' painted':''}`} src={preview.src} alt=""/>
+    {shown?<><WorldImage worldColor={shown.worldColor} className={`world-preview-art${preview.painted?' painted':''}`} src={preview.src} alt=""/>
      <div className="world-preview-body">
       <p className="realm-eyebrow">{proposal?proposalKind:'Approved world'} · {shown.biome}</p>
       <h2>{shown.title}</h2><p>{shown.world} · {shown.timeline}</p><p>{shown.synopsis}</p>
       {shown.landscape?<p>{shown.landscape}</p>:null}
+      {shown.worldColor||shown.soundTheme?<p className="world-art-source">{[shown.worldColor&&`Palette · ${shown.worldColor}`,shown.soundTheme&&`Sounds · ${shown.soundTheme}`].filter(Boolean).join('  /  ')}</p>:null}
       <h3>Places</h3><ol>{shown.locations.map((place,index)=><li key={index}>{place}</li>)}</ol>
       <RequestedStructures structures={shown.structures}/>
       {shown.encounters?.length?<><h3>Encounters</h3><ul>{shown.encounters.map(entry=><li key={entry.chapter}>

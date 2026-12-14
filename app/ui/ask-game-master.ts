@@ -12,7 +12,7 @@ type Assistance={reply?:string;source?:'openai'|'fixture';audio?:string|null;ver
 async function assist(session:Session,version:number,input:{audio:true}|{text:string;guidance:true}|{text:string;idea:true},signal?:AbortSignal):Promise<Assistance>{
  const response=await fetch(`/api/rooms/${session.code}/assist`,{method:'POST',
   headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.token}`},
-  body:JSON.stringify({version,...input}),signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(20_000)])});
+  body:JSON.stringify({version,...input}),signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout('audio' in input?65_000:20_000)])});
  if(!response.ok)throw new Error('Guidance unavailable');
  const data:Assistance=await response.json();
  if(data.version!==version)throw new Error('This turn has changed');

@@ -2,6 +2,23 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {setImmediate} from 'node:timers/promises';
 import {sound} from './engine.ts';
+import {worldSong,worldEffect,SCORE_RATE} from './world-score.ts';
+import {WORLD_SOUND_THEMES} from '../../../game/world-sound.ts';
+
+test('world instruments produce distinct, bounded action and character cues and a seamless dance loop',()=>{
+ for(const theme of WORLD_SOUND_THEMES){
+  const attack=worldEffect(theme,'swing',1),voice=worldEffect(theme,'v-imp',1);
+  assert.notDeepEqual(attack,voice);
+  assert.deepEqual(attack,worldEffect(theme,'swing',1));
+  const song=worldSong(theme,'reach-day');
+  assert.ok(song.length>=30*SCORE_RATE&&song.length<45*SCORE_RATE);
+  assert.ok(song[0]===0&&song.at(-1)===0);
+  for(const clip of [song,attack,voice]){
+   assert.ok(clip.every(s=>Math.abs(s)<.8));
+   assert.ok(clip.some(s=>Math.abs(s)>.15));
+  }
+ }
+});
 
 test('muted buses skip downloads and obsolete music never starts after a fast screen change',async t=>{
  const requests:{url:string;signal:AbortSignal;complete:()=>void}[]=[];
@@ -10,7 +27,8 @@ test('muted buses skip downloads and obsolete music never starts after a fast sc
   currentTime=0;
   async resume(){}
   createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},setTargetAtTime(){}}};}
-  createBufferSource(){return {buffer:{id:-1},connect(){},disconnect(){},start(){started.push(this.buffer.id)},stop(){}};}
+  createBufferSource(){return {buffer:{id:-1},playbackRate:{value:1},connect(){},disconnect(){},start(){started.push(this.buffer.id)},stop(){}};}
+  createBuffer(_channels:number,size:number){return {id:size,getChannelData:()=>new Float32Array(size)};}
   async decodeAudioData(bytes:ArrayBuffer){return {id:new Uint8Array(bytes)[0],duration:1};}
  }
  const browser=Object.assign(new EventTarget(),{AudioContext:AudioGraph});
@@ -54,4 +72,22 @@ test('muted buses skip downloads and obsolete music never starts after a fast sc
  await setImmediate();
  assert.deepEqual(started.sort(),[3,4]);
  sound.setMusic(null);sound.setAmbience([]);
+ // A world request works independently of paid generation and the music switch.
+ started.length=0;
+ sound.setLevels(levels,{...on,music:false});
+ sound.setMusic('reach-day','fart');
+ sound.preload(['v-imp']);sound.play('v-imp',{variation:1});
+ await setImmediate();
+ assert.deepEqual(started,[worldEffect('fart','v-imp',1).length]);
+ sound.setLevels(levels,{...on,effects:false});
+ sound.play('guard');
+ await setImmediate();
+ assert.equal(started.length,2);
+ assert.ok(started[1]>SCORE_RATE*30);
+ assert.equal(requests.length,9);
+ // Reusing a region in an ordinary world releases the themed loop.
+ sound.setLevels(levels,on);
+ sound.setMusic('reach-day');sound.play('v-imp',{variation:1});
+ assert.deepEqual(requests.slice(9).map(x=>x.url),['/audio/music/reach-day.mp3','/audio/sfx/v-imp-1.mp3']);
+ sound.setMusic(null);
 });

@@ -98,17 +98,17 @@ export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise
  catch{return {art,reused,painted:0,note:'The painter couldn’t check the description just now, so the closest existing art is used.'};}
 
  type Job={kind:AssetKind;name?:string;shape?:CreatureShape;said?:string;prompt:string;size:{width:number;height:number};slot:string};
- const jobs:Job[]=[];
- if(selection.missing.scene)jobs.push({kind:'scene',said:scene,prompt:worldScenePrompt(scene,request.personality),size:SCENE_SIZE,slot:'scene'});
+ const jobs:Job[]=[],color=request.story.worldColor;
+ if(selection.missing.scene)jobs.push({kind:'scene',said:scene,prompt:worldScenePrompt(scene,request.personality,color),size:SCENE_SIZE,slot:'scene'});
  for(const [i,name] of selection.missing.creatures.slice(0,MAX_NEW_CREATURES).entries())
   {const said=creatureRequest(request.brief,request.story,name);
-   jobs.push({kind:'creature',name,said,shape:creatureShape(`${name}. ${said}`),prompt:worldCreaturePrompt(name,said,request.personality),size:CREATURE_SIZE,slot:`creature-${i}`});}
+   jobs.push({kind:'creature',name,said,shape:creatureShape(`${name}. ${said}`),prompt:worldCreaturePrompt(name,said,request.personality,color),size:CREATURE_SIZE,slot:`creature-${i}`});}
  const allowed:Job[]=[];for(const job of jobs){if(!await deps.allow())break;allowed.push(job);}
  const day=new Date(now).toISOString().slice(0,10);
  const results=await Promise.allSettled(allowed.map(async job=>{
   const id=await paintAsset({kind:job.kind,prompt:job.prompt,...job.size,key:`world-art:${request.requestId}:${job.slot}`,scope:`world-art:${day}`,loraScale:job.kind==='scene'?WORLD_LORA_SCALE.scene:WORLD_LORA_SCALE.creature},deps);
   // The painting is used even if filing it for later worlds fails.
-  await deps.library.add({id,kind:job.kind,tags:libraryTags(job.kind,artWords(job.said??''),job.name,job.shape),personality:request.personality,subject:job.kind==='scene'?scene:`${job.name}: ${job.said}`},now).catch(()=>{});
+  await deps.library.add({id,kind:job.kind,tags:libraryTags(job.kind,artWords(job.said??''),job.name,job.shape,color),personality:request.personality,subject:job.kind==='scene'?scene:`${job.name}: ${job.said}`},now).catch(()=>{});
   return {job,id};
  }));
  let painted=0;

@@ -5,11 +5,17 @@ import { D1RateLimiter } from './rate-limit.ts';
 import type { RateCategory } from './rate-limit.ts';
 import {GameAI} from './ai-service.ts';
 import {BudgetLedger,D1Ledger} from './ai-ledger.ts';
+import {requestLedger} from './player-budget.ts';
+import {aiAccessAllowed,aiFeatureEnabled} from './ai-access.ts';
 import {aiCaps,aiOutputTokens} from './ai-config.ts';
 
-export function service(allowPaid=false,allowAudio=true) {
+export async function playerService(request:Request){
+  const ledger=await aiAccessAllowed(request,env)?await requestLedger(request,env,'openai'):undefined;
+  return service(ledger,aiFeatureEnabled(request,'voice'));
+}
+export function service(ledger?:BudgetLedger,allowAudio=true) {
   if(!env.DB)throw new RoomError('Online rooms are temporarily unavailable. Solo adventures still work.',503,'DATABASE_UNAVAILABLE');
-  const ai=new GameAI({mode:env.AI_MODE,enabled:allowPaid?env.AI_ENABLE_PAID:'DISABLED',key:env.OPENAI_API_KEY,audio:allowAudio?env.AI_ENABLE_AUDIO:undefined,planner:env.AI_PLANNER_MODEL,outputTokens:aiOutputTokens(env),speechVoices:env.AI_SPEECH_VOICES},new BudgetLedger(new D1Ledger(env.DB),aiCaps(env)));
+  const ai=new GameAI({mode:env.AI_MODE,enabled:ledger?env.AI_ENABLE_PAID:'DISABLED',key:env.OPENAI_API_KEY,audio:allowAudio?env.AI_ENABLE_AUDIO:undefined,planner:env.AI_PLANNER_MODEL,outputTokens:aiOutputTokens(env),speechVoices:env.AI_SPEECH_VOICES},ledger??new BudgetLedger(new D1Ledger(env.DB),aiCaps(env)));
   return new RoomService(new D1RoomStore(env.DB),Date.now,ai);
 }
 export async function throttle(request:Request,category:RateCategory,token?:string) {

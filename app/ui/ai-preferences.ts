@@ -7,10 +7,10 @@ export type AIAccess={
  imageProvider?:'openai'|'fal'|null;
  configured:{adventures:boolean;voice:boolean;speech:boolean;portraits:boolean;worldArt:boolean;effects:boolean};
  passwordRequired:boolean;available:boolean;remembered:boolean;enabled:boolean;unlocked:boolean;
- voiceEnabled:boolean;paintEnabled:boolean;audioAvailable:boolean;imagesAvailable:boolean;imagesPerDay:number;
+ voiceEnabled:boolean;paintEnabled:boolean;audioAvailable:boolean;imagesAvailable:boolean;imagesPerDay:number|null;
  /** Paid world art: switched on by this player (off by default), and whether painting can actually run here. */
- worldArtEnabled:boolean;worldArtAvailable:boolean;worldImagesPerDay:number;
- limits:{campaign:number;day:number;month:number};
+ worldArtEnabled:boolean;worldArtAvailable:boolean;worldImagesPerDay:number|null;
+ limits:{campaign?:number;day:number;month:number;playerDay?:{openai:number;fal:number}};
 };
 
 /** A failed read must revoke the last UI confirmation. Never retry a write or
@@ -22,7 +22,7 @@ export async function readAIStatus(signal:AbortSignal,request=fetch):Promise<AIA
   const data=await response.json() as AIAccess;
   if(typeof data?.available!=='boolean'||typeof data.enabled!=='boolean'||typeof data.unlocked!=='boolean'||
      typeof data.configured?.adventures!=='boolean'||(data.available&&
-     ![data.limits?.campaign,data.limits?.day,data.limits?.month].every(Number.isFinite)))return null;
+     ![data.limits?.day,data.limits?.month,...(data.limits?.playerDay?[data.limits.playerDay.openai,data.limits.playerDay.fal]:[data.limits?.campaign])].every(Number.isFinite)))return null;
   return data;
  }catch{return null;}
 }
