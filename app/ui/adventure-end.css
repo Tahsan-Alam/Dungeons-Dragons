@@ -7,7 +7,7 @@
 .ae-visual{position:relative;min-height:420px;border:1px solid #435263;border-radius:3px;overflow:hidden;background:#10151a}
 .ae-scene{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ae-wash{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,11,16,.2),rgba(8,11,16,.7))}
-.adventure-end.lost .ae-scene{filter:saturate(.5) brightness(.75)}
+.adventure-end.lost .ae-scene{--scene-light:saturate(.5) brightness(.75);filter:var(--scene-light)}
 .ae-figure{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);height:70%;aspect-ratio:400/520;display:flex;align-items:flex-end;justify-content:center}
 .ae-tower.ae-figure{aspect-ratio:1;max-width:82%;max-height:82%;height:auto;width:min(78%,64dvh);top:50%;bottom:auto;transform:translate(-50%,-50%)}
 .ae-tower.ae-figure img{border:1px solid #af8750;border-radius:4px;box-shadow:0 0 0 5px #0b101699,0 0 0 6px #9672479e}

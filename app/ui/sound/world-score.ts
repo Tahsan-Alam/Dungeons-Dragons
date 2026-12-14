@@ -1,0 +1,82 @@
+import {hashSound} from '../../../game/sound-pack.ts';
+import type {WorldSoundTheme} from '../../../game/world-sound.ts';
+import type {CueName,MusicName} from './catalog.ts';
+
+/** Short mono samples stay local, work offline and never consume game RNG. */
+export const SCORE_RATE=24000;
+type Instrument=WorldSoundTheme|'pluck';
+const turn=Math.PI*2;
+
+function note(voice:Instrument,hz:number,duration:number,glide=false){
+ const length=Math.round(duration*SCORE_RATE),samples=new Float32Array(length);
+ const step=hz*turn/SCORE_RATE;
+ let phase=0,seed=length,air=0;
+ for(let i=0;i<length;i++){
+  const t=i/SCORE_RATE,x=i/length;
+  const envelope=Math.min(1,t*220,(length-i)/240);
+  let sample:number;
+  if(voice==='fart'){
+   // Irregular flapping, a raspy overtone and a breathy tail. Effects
+   // slide down in pitch while the bass line stays near each written note.
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   air=.91*air+.09*(seed/2147483648-1);
+   const pressure=.16*Math.sin(turn*13*t)+.09*Math.sin(turn*31*t)+.58*air;
+   phase+=step*(1+pressure)*(glide?1.1-.6*x:1);
+   const flap=(.55+.45*Math.sin(.5*phase))*(.76+.24*Math.sin(turn*(7+hz*.04)*t));
+   const buzz=Math.tanh(2.9*Math.sin(phase)+.9*Math.sin(3*phase)+air);
+   sample=(flap*(buzz+.24*Math.sin(5*phase))+.22*air)*(1-x*x)*.68;
+  }else if(voice==='bubble'){
+   phase+=step*(1+x*(glide?3:.55));
+   sample=Math.sin(phase)*Math.exp(-4*x);
+  }else if(voice==='bell'){
+   phase+=step;
+   sample=(.7*Math.sin(phase)+.3*Math.sin(2.71*phase))*Math.exp(-4*x);
+  }else{
+   phase+=step;
+   sample=(.6*Math.sin(phase)+.3*Math.sin(2*phase)+.1*Math.sin(3*phase))*Math.exp(-4*x);
+  }
+  samples[i]=envelope*sample;
+ }
+ return samples;
+}
+
+export function worldEffect(theme:WorldSoundTheme,cue:CueName,variation:number){
+ const hash=hashSound(cue+'-'+variation);
+ const short=cue.startsWith('step-'),long=cue.startsWith('v-')||cue.startsWith('keeper-')||cue==='gateway';
+ const duration=short?.1:long?.48:.19+(hash%13)/100;
+ const hz={fart:68,bell:480,bubble:240}[theme]*(1+((hash>>>8)%80)/100)*(cue.startsWith('keeper-')?.6:cue.startsWith('v-')?1.55:1);
+ const samples=note(theme,hz,duration,true);
+ for(let i=0;i<samples.length;i++)samples[i]*=.72;
+ return samples;
+}
+
+/** A little call-and-response dance. The requested sound plays the bass
+ * part against a plucked melody. The last release ends before the loop. */
+export function worldSong(theme:WorldSoundTheme,music:MusicName){
+ const urgent=music==='keeper'||music==='peril',night=music.endsWith('-dusk');
+ const beat=60/(urgent?126:night?86:102);
+ const root=music.startsWith('saltreach')?82.41:music.startsWith('reach')?65.41:73.42;
+ const pitch=(semitones:number)=>root*2**(semitones/12);
+ const bass=[0,5,7,0,0,10,7,0, 5,7,10,0,5,0,7,0];
+ const melody=[7,10,12,10, 9,5,7,0, 2,5,7,2, 3,0,0,-1,
+               7,10,12,15, 14,10,12,7, 5,2,7,10, 12,7,0,-1,
+               5,9,12,-1, 14,10,7,-1, 10,12,14,15, 12,7,3,0,
+               5,9,12,9, 7,3,0,-1, 2,5,7,10, 12,7,0,-1];
+ const samples=new Float32Array(Math.round(melody.length*beat*SCORE_RATE));
+ // Synthesize each note only once, including across the two phrases.
+ const notes=new Map<string,Float32Array>();
+ function play(at:number,length:number,voice:Instrument,hz:number,level:number){
+  const key=voice+'-'+hz+'-'+length;
+  let clip=notes.get(key);
+  if(!clip){clip=note(voice,hz,length*beat);notes.set(key,clip);}
+  const offset=Math.round(at*beat*SCORE_RATE);
+  for(let j=0;j<clip.length;j++)samples[offset+j]+=level*clip[j];
+ }
+ for(let i=0;i<melody.length;i++){
+  if(melody[i]!==-1)play(i,.94,'pluck',pitch(melody[i]+24),.22);
+  const low=bass[Math.floor(i/4)]+(i%4===2?7:0);
+  if(i%2===0)play(i,.74,theme,pitch(low)*({fart:1,bubble:2,bell:4}[theme]),.28);
+  else if(i<melody.length-1)play(i+.5,.44,'pluck',pitch(low+12),.17);
+ }
+ return samples;
+}

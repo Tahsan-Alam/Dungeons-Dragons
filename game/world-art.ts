@@ -2,6 +2,7 @@ import type {Biome} from './types.ts';
 import {REALM_ENEMY_ART,type RealmEnemyArt} from './realm-encounters.ts';
 import type {GameMasterPersonality} from './game-master.ts';
 import type {StoryBlueprint} from './creation.ts';
+import type {WorldColor} from './world-color.ts';
 
 /**
  * World art: the pictures a created world is shown with — one scene for its region (chapter openings, Ask, the world
@@ -115,7 +116,10 @@ export interface WorldArtSelection {
 }
 /** The best art for a world from the library and the curated catalogue. Pure and deterministic. */
 export function selectWorldArt(input:{brief:string;story:StoryBlueprint;personality:GameMasterPersonality;library:LibraryAsset[]}):WorldArtSelection{
- const {brief,story,personality,library}=input,words=worldWords(brief,story),fallback=SCENE_FOR_REGION[story.biome];
+ const {brief,story,personality}=input,words=worldWords(brief,story),fallback=SCENE_FOR_REGION[story.biome];
+ // A tinted world can recolour any matching painting locally. Other worlds
+ // should never inherit a deliberately monochrome scene or creature by accident.
+ const library=story.worldColor?input.library:input.library.filter(asset=>!asset.tags.some(tag=>tag.startsWith('palette:')));
  const place=artWords(sceneDescription(brief,story)||sceneSubject(brief,story));
  const scenes=library.filter(asset=>{
   if(asset.kind!=='scene')return false;
@@ -218,18 +222,20 @@ export function sceneSubject(brief:string,story:StoryBlueprint){
 const SCENE_FRAME='a wide landscape establishing view of the place, no characters, no creatures, no people, no text, no border, no frame, no signature';
 const CREATURE_FRAME='full body, the whole creature inside the frame, centered, plain white background, no ground, no scenery, no text, no border, no signature';
 /** The prompt for a world's scene: the player's place first, then the framing, then the colour and light rule and the personality's mood. */
-export function worldScenePrompt(subject:string,personality:GameMasterPersonality){
- return `${STYLE_TRIGGER}, ${styleSafeSubject(subject,320)}, ${SCENE_FRAME}, ${COLOUR_RULE}, ${PERSONALITY_ART[personality].mood}`;
+export function worldScenePrompt(subject:string,personality:GameMasterPersonality,color?:WorldColor){
+ const palette=color?`use shades of ${color} throughout the entire landscape including sky, ground, water, foliage and buildings`:'';
+ return [STYLE_TRIGGER,styleSafeSubject(subject,320),palette,SCENE_FRAME,COLOUR_RULE,PERSONALITY_ART[personality].mood].filter(Boolean).join(', ');
 }
 /** The prompt for one creature: the player's description of it first, its body shape stated plainly, the framing the
     cut-out needs, then the colour and light rule and the personality's mood. */
-export function worldCreaturePrompt(name:string,request:string,personality:GameMasterPersonality){
+export function worldCreaturePrompt(name:string,request:string,personality:GameMasterPersonality,color?:WorldColor){
  const shape=creatureShape(`${name}. ${request}`),said=styleSafeSubject(request,300);
- return [STYLE_TRIGGER,`a fantasy creature called ${styleSafeSubject(name,60)}`,said,shape?SHAPE_BODY[shape]:'',CREATURE_FRAME,COLOUR_RULE,PERSONALITY_ART[personality].mood].filter(Boolean).join(', ');
+ const palette=color?`use shades of ${color} throughout the creature, keep the background pure white`:'';
+ return [STYLE_TRIGGER,`a fantasy creature called ${styleSafeSubject(name,60)}`,said,palette,shape?SHAPE_BODY[shape]:'',CREATURE_FRAME,COLOUR_RULE,PERSONALITY_ART[personality].mood].filter(Boolean).join(', ');
 }
 /** The words a new painting is filed under in the library, so later worlds can find it; a creature also carries its shape. */
-export function libraryTags(kind:AssetKind,words:string[],name?:string,shape?:CreatureShape){
- return [...new Set([...(shape?[`shape:${shape}`]:[]),...(name?artWords(name):[]),...words])].slice(0,kind==='scene'?24:16);
+export function libraryTags(kind:AssetKind,words:string[],name?:string,shape?:CreatureShape,color?:WorldColor){
+ return [...new Set([...(color?[`palette:${color}`]:[]),...(shape?[`shape:${shape}`]:[]),...(name?artWords(name):[]),...words])].slice(0,kind==='scene'?24:16);
 }
 
 /** Validates world art from a save, a room or a request; anything unknown is refused, never passed through. */

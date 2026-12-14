@@ -1,5 +1,6 @@
 import type {GameState,GroundMark,SetPieceProp,Tile} from './types.ts';
-import {builtInTale,chapterPlace,LONG_PLACES_EDITION} from './lore.ts';
+import {hash} from './seed.ts';
+import {builtInTale,chapterPlace,LONG_PLACES_EDITION,CUSTOM_PLACES_EDITION} from './lore.ts';
 import type {TaleId} from './presets.ts';
 
 /* Authored first chapters of the three built-in tales, from the approved World page samples (design canvas,
@@ -258,11 +259,51 @@ export function groundOf(game:GameState,tile:Tile):{kind:Tile['kind'];base?:Grou
  return {kind:tile.kind,base:isGroundMark(tile.decoration)?tile.decoration:undefined};
 }
 
+// Choose from the same validated boards the tales use. A setting's names
+// get first pick, then the landscape and a stable shuffle of its region.
+// Do not consume combat dice or change the story's biome, enemies or goals.
+const places=[
+ [/\b(?:observator\w*|planetarium|orrery|star chamber|astral|telescope)\b/i,LONG_PIECES.crown[4]],
+ [/\b(?:library|archives?|reading hall|books?|stacks|scriptorium)\b/i,LONG_PIECES.crown[3]],
+ [/\b(?:shipwreck\w*|wreck\w*|beach|cove|sandbar|lagoon|strand)\b/i,LONG_PIECES.salt[4]],
+ [/\b(?:stairs?|terraces?|steps|staircase)\b/i,LONG_PIECES.salt[3]],
+ [/\b(?:markets?|bazaar|plaza|festival|square|shops?|streets?)\b/i,SET_PIECES.lantern],
+ [/\b(?:forge|workshops?|glassworks|foundry|factory|mill|glassmakers?)\b/i,LATER_PIECES.salt![1]],
+ [/\b(?:vaults?|catacombs?|dungeon|crypt|tunnels?|sewers?)\b/i,LATER_PIECES.salt![2]],
+ [/\b(?:pier|harbou?r|quay|docks?|sea|islands?|port|marina|wharf|ocean)\b/i,SET_PIECES.salt],
+ [/\b(?:river\w*|stream|bridge\w*|crossing|ford|rapids|waterfalls?)\b/i,LONG_PIECES.lantern[3]],
+ [/\b(?:wells?|moonwell|springs?|pools?|oasis|clearing|pond|glade)\b/i,LONG_PIECES.lantern[4]],
+ [/\b(?:shrines?|sanctuary|temple|altar|sacred|sanctum)\b/i,LATER_PIECES.lantern![2]],
+ [/\b(?:ridge\w*|cliffs?|heights|pass|mountains?|peaks?|summit|canyon|gorge|switchback)\b/i,LATER_PIECES.crown![1]],
+ [/\b(?:castle|citadel|palace|court|treasury|fort\w*|keep|throne|bastion)\b/i,LATER_PIECES.crown![2]],
+ [/\b(?:arch\w*|ruins?|rubble|fallen gate)\b/i,SET_PIECES.crown],
+ [/\b(?:grove|woods|woodland|thicket|forest\w*|jungle)\b/i,LATER_PIECES.lantern![1]],
+] as const;
+function customPlace(game:GameState){
+ const story=game.options.creation?.story;
+ if(!story?.encounters||(game.lore??0)<CUSTOM_PLACES_EDITION)return;
+ const group={woodland:'lantern',coast:'salt',ruins:'crown'} as const;
+ const region=group[story.biome];
+ const pool=[SET_PIECES[region],...Object.values(LATER_PIECES[region]!),...Object.values(LONG_PIECES[region])];
+ const seed=[game.options.seed,story.title,story.world].join('|');
+ const chosen=new Set<SetPiece>();
+ let piece:SetPiece|undefined;
+ for(let i=0;i<=game.scene;i++){
+  const place=story.locations[i]??'';
+  const background=i===0?[story.landscape,story.world,story.title].join(' '):'';
+  const match=(text:string)=>places.find(([cue,layout])=>cue.test(text)&&!chosen.has(layout))?.[1];
+  const remaining=pool.filter(layout=>!chosen.has(layout));
+  piece=match(place)??match(background)??remaining[hash(seed+'|'+i)%remaining.length];
+  chosen.add(piece);
+ }
+ return piece;
+}
+
 /** The authored layout for this chapter, if it has one. Chapter I of each built-in tale from lore edition 1; the
     later chapters from the edition each tale's were authored in (LATER_PIECES_SINCE), so older saves keep their generated maps. */
 export function setPieceFor(game:GameState):SetPiece|undefined {
  const tale=builtInTale(game.options.creation?.story),lore=game.lore??0;
- if(!tale)return undefined;
+ if(!tale)return customPlace(game);
  const place=chapterPlace(game);
  if(place===0)return lore>=1?SET_PIECES[tale]:undefined;
  if(place>=3)return lore>=LONG_PLACES_EDITION?LONG_PIECES[tale][place as 3|4]:undefined;

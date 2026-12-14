@@ -5,6 +5,8 @@
 import {CUES,MUSIC_ONCE,ambienceUrl,cueUrl,musicUrl,type AmbienceName,type Bed,type Bus,type Cue,type CueName,type MusicName} from './catalog.ts';
 
 import {validGeneratedUrl,limitAudio} from './generated-audio.ts';
+import {SCORE_RATE,worldEffect,worldSong} from './world-score.ts';
+import type {WorldSoundTheme} from '../../../game/world-sound.ts';
 
 export interface SoundLevels {music:number;ambience:number;effects:number;interface:number}
 export interface PlayOptions {/** Seconds from now. */delay?:number;gain?:number;/** Playback rate before the cue's own pitch spread. */rate?:number;/** Which variation (1-based); random otherwise. */variation?:number}
@@ -12,6 +14,8 @@ export interface PlayOptions {/** Seconds from now. */delay?:number;gain?:number
 const FADE=1.6;
 
 class SoundEngine{
+ private theme?:WorldSoundTheme;
+ private localEffects=new Map<string,AudioBuffer>();
  private generated=new Map<string,AudioBuffer>();
  private generatedEpoch=0;
  private effectEpoch=0;
@@ -25,7 +29,7 @@ class SoundEngine{
  private lastVariation=new Map<string,number>();
  private music:{name:MusicName;source:AudioBufferSourceNode;gain:GainNode}|null=null;
  private wantedMusic:MusicName|null=null;
- private requestedMusic:MusicName|null=null;
+ private requestedMusic:string|null=null;
  private beds=new Map<AmbienceName,{source:AudioBufferSourceNode;gain:GainNode;level:number}>();
  private wantedBeds:Bed[]=[];
  private wantedGulls=false;
@@ -126,9 +130,28 @@ class SoundEngine{
  /** Fetch cues ahead of the moment they are needed (a chapter's voices, the dice). */
  preload(names:readonly CueName[]){
   if(!this.ctx)return;
-  for(const name of names)if(this.audible(CUES[name].bus))for(let v=1;v<=CUES[name].variations;v++)void this.load(cueUrl(name,v));
+  for(const name of names){
+   const cue=CUES[name];
+   if(!this.audible(cue.bus)||(this.theme&&cue.bus==='effects'))continue;
+   for(let v=1;v<=cue.variations;v++)void this.load(cueUrl(name,v));
+  }
  }
 
+ private render(samples:Float32Array){
+  const buffer=this.ctx!.createBuffer(1,samples.length,SCORE_RATE);
+  buffer.getChannelData(0).set(samples);
+  return buffer;
+ }
+ private themedEffect(name:CueName,variation:number){
+  if(!this.theme||CUES[name].bus!=='effects')return;
+  const key=name+'-'+variation;
+  let buffer=this.localEffects.get(key);
+  if(!buffer){
+   buffer=this.render(worldEffect(this.theme,name,variation));
+   this.localEffects.set(key,buffer);
+  }
+  return buffer;
+ }
  clearGenerated(){this.generatedEpoch++;this.generated.clear();}
  installGenerated(clips:Partial<Record<CueName,string>>){
   if(!this.ctx||!this.audible('effects'))return;
@@ -157,38 +180,49 @@ class SoundEngine{
    this.lastVariation.set(name,variation);
   }
   const at=ctx.currentTime+(options.delay??0),epoch=this.effectEpoch;
-  const loaded=this.generated.get(name);
-  const pending=loaded?Promise.resolve(loaded):this.load(cueUrl(name,variation));
-  void pending.then(buffer=>{
+  // A provider can capture the action but miss the requested timbre. Keep
+  // the world's instrument audible and layer the generated detail underneath.
+  const accent=this.themedEffect(name,variation),generated=this.generated.get(name);
+  const playBuffer=(buffer:AudioBuffer|null|undefined,mix=1)=>{
    if(!buffer||!this.ctx||epoch!==this.effectEpoch||document.hidden||!this.on[cue.bus]||this.levels[cue.bus]<=0||this.ctx.currentTime>at+.25)return;
    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
    source.buffer=buffer;
    const spread=cue.pitch??0;source.playbackRate.value=(options.rate??1)*(1+(Math.random()*2-1)*spread);
-   gain.gain.value=cue.gain*(options.gain??1);
+   gain.gain.value=cue.gain*(options.gain??1)*mix;
    source.connect(gain);gain.connect(this.buses[cue.bus]!);
    this.effects.add(source);
    source.onended=()=>{this.effects.delete(source);source.disconnect();gain.disconnect()};
    source.start(Math.max(at,this.ctx.currentTime));
-  });
+  };
+  if(accent)playBuffer(accent,generated ? .72 : 1);
+  if(generated)playBuffer(generated,accent ? .36 : 1);
+  if(!accent&&!generated)void this.load(cueUrl(name,variation)).then(buffer=>playBuffer(buffer));
  }
 
- setMusic(name:MusicName|null){
+ /** Music and effects share the world's instruments but keep independent levels. */
+ setMusic(name:MusicName|null,theme?:WorldSoundTheme){
+  if(theme!==this.theme){
+   this.theme=theme;this.localEffects.clear();this.clearGenerated();this.cancelEffects();
+  }
   this.wantedMusic=name;this.syncMusic();
  }
  private syncMusic(){
   if(!this.ctx)return;
   const name=this.audible('music')?this.wantedMusic:null;
-  if(this.requestedMusic===name&&(!name||this.buffers.has(musicUrl(name))))return;
-  if(this.requestedMusic)this.release(musicUrl(this.requestedMusic));
-  this.requestedMusic=name;
+  const theme=name&&!MUSIC_ONCE.has(name)?this.theme:undefined;
+  const key=name?(theme?theme+'/'+name:musicUrl(name)):null;
+  if(this.requestedMusic===key&&(!key||theme||this.buffers.has(key)))return;
+  if(this.requestedMusic)this.release(this.requestedMusic);
+  this.requestedMusic=key;
   const ctx=this.ctx,old=this.music;this.music=null;
   if(old){old.gain.gain.setTargetAtTime(0,ctx.currentTime,FADE/4);try{old.source.stop(ctx.currentTime+FADE*1.5)}catch{/* Already stopped. */}}
-  if(!name)return;
+  if(!name||!key)return;
   // Only plain values cross into the callback: a closure that mentions the outgoing track keeps it (and, through its
   // own handlers, every track before it) decoded in memory for as long as the new one plays.
   const fadeIn=old?FADE*.4:0;
-  void this.load(musicUrl(name)).then(buffer=>{
-   if(!buffer||this.requestedMusic!==name||!this.ctx||this.music)return;
+  const pending=theme?Promise.resolve(this.render(worldSong(theme,name))):this.load(key);
+  void pending.then(buffer=>{
+   if(!buffer||this.requestedMusic!==key||!this.ctx||this.music)return;
    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
    source.buffer=buffer;source.loop=!MUSIC_ONCE.has(name);
    gain.gain.setValueAtTime(0,this.ctx.currentTime);gain.gain.setTargetAtTime(name==='title'?.6:1,this.ctx.currentTime+fadeIn,FADE/4);

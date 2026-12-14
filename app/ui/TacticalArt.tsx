@@ -137,13 +137,13 @@ export const TacticalTerrain=memo(function TacticalTerrain({game,grid}:{game:Gam
 });
 
 /** A figure on the tactical map: a round token cut from the character's own painting, ringed in their colour. */
-export function TacticalToken({actor,biome,ring}:{actor:Actor;biome:Biome;ring:string}){
+export function TacticalToken({actor,biome,ring,ink}:{actor:Actor;biome:Biome;ring:string;ink?:string}){
  const id=`token-${actor.id.replace(/[^a-zA-Z0-9_-]/g,'')}`;
  return <g className={`tactical-token${actor.enemy?' foe':''}`}>
   <circle cx={3} cy={4} r={20} fill={P.ink} opacity=".28"/>
   <circle r={20} fill={P.stoneDeep}/>
   <clipPath id={id}><circle r={17.5}/></clipPath>
-  <g clipPath={`url(#${id})`}><svg x={-17.5} y={-17.5} width={35} height={35} overflow="hidden"><ActorPortrait actor={actor} biome={biome}/></svg></g>
+  <g clipPath={`url(#${id})`} filter={actor.enemy?ink:undefined}><svg x={-17.5} y={-17.5} width={35} height={35} overflow="hidden"><ActorPortrait actor={actor} biome={biome}/></svg></g>
   <circle r={18.6} fill="none" stroke={ring} strokeWidth={3}/>
   <circle r={20.4} fill="none" stroke={P.ink} strokeOpacity=".45" strokeWidth={1}/>
  </g>;

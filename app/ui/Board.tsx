@@ -6,6 +6,7 @@ import {canUsePassage,getReachable,getValidTargets,techniqueTargets} from '../..
 import {guidancePosition} from '../../game/guidance';
 import {movePreview} from './move-preview';
 import {Icon} from './Art';
+import {useWorldInk} from './WorldInk';
 import {SlidersHorizontal} from 'lucide-react';
 import {StatusMark} from './HeroPose';
 import {heroGestures,type Gesture} from './hero-poses';
@@ -212,6 +213,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
   window.addEventListener('pointerup',release);window.addEventListener('pointercancel',release);window.addEventListener('blur',cancel);
   return()=>{window.removeEventListener('pointerup',release);window.removeEventListener('pointercancel',release);window.removeEventListener('blur',cancel)};
  },[releasePointer]);
+ const color=game.options.creation?.story.worldColor,ink=useWorldInk(color);
  function renderActor(a:Actor){
   const effects=actorEffects(game,a);
   const height=viewMode==='2.5d'?-spriteTop(a,game.options.biome):20;
@@ -221,7 +223,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  {preview?.targets.some(t=>t.id===a.id)?<ellipse className="actor-target-ring" cy={depth?5:0} rx={depth?27:28} ry={depth?15:28} stroke={P.route} strokeWidth={3} strokeDasharray="7 3"/>:
  !preview&&!a.defeated&&(targeted||attackable)?<ellipse className={`actor-target-ring ${targeted?'pulse':''}`} cy={depth?5:0} rx={depth?27:28} ry={depth?15:28} stroke={P.target} strokeWidth={targeted?3:2} strokeDasharray={targeted?undefined:'4 4'}/>:null}
  {!a.defeated&&a.id===game.activeActorId?<path d={`M-4 ${top-8}h8l-4 5Z`} fill={P.marker}/>:null}
- <g className={hit?`actor-body ${hit.kind}`:'actor-body'} style={hit?{animationDelay:`${hit.delay}ms`}:undefined}>{depth?<g transform={`translate(${layout.shift} 0) scale(${layout.scale})`} opacity={a.defeated&&!keeperYields(a.keeper)?.3:undefined}><ActorSprite actor={a} biome={game.options.biome} pose={{walking:speed!=='skip'&&!!motion.depthPositions[a.id],gesture:speed==='skip'?undefined:gestures.findLast(g=>g.actorId===a.id),speed,active:a.id===game.activeActorId}}/></g>:<g transform={a.defeated?'scale(.8)':undefined}><TacticalToken actor={a} biome={game.options.biome} ring={a.enemy?P.enemyHealth:a.color}/></g>}</g>
+ <g className={hit?`actor-body ${hit.kind}`:'actor-body'} style={hit?{animationDelay:`${hit.delay}ms`}:undefined}>{depth?<g filter={a.enemy?ink.filter:undefined} transform={`translate(${layout.shift} 0) scale(${layout.scale})`} opacity={a.defeated&&!keeperYields(a.keeper)?.3:undefined}><ActorSprite actor={a} biome={game.options.biome} pose={{walking:speed!=='skip'&&!!motion.depthPositions[a.id],gesture:speed==='skip'?undefined:gestures.findLast(g=>g.actorId===a.id),speed,active:a.id===game.activeActorId}}/></g>:<g transform={a.defeated?'scale(.8)':undefined}><TacticalToken ink={ink.filter} actor={a} biome={game.options.biome} ring={a.enemy?P.enemyHealth:a.color}/></g>}</g>
  {!a.defeated?<><rect x="-16" y={depth?20:25} width="32" height="4" rx="2" fill={P.healthTrack} opacity=".2"/><rect x="-16" y={depth?20:25} width={32*Math.max(0,a.hp/a.maxHp)} height="4" rx="2" fill={a.enemy?P.enemyHealth:{ok:P.health,low:'var(--warning)',critical:'var(--danger)',down:'var(--danger)'}[healthLevel(a.hp,a.maxHp)]}/></>:null}
  <StatusMark actor={a} top={top} protectedBy={effects.some(effect=>effect.label==='Protected')}/>
  {!a.defeated&&a.hp>0&&marked.get(a.id)?<g className="actor-marked" transform={`translate(-20 ${top+14})`}><circle r="7" fill="#3a1f1a" stroke="#f3946a" strokeWidth="2"/><path d="M-4 0h8M0 -4v8" stroke="#f3946a" strokeWidth="1.8" strokeLinecap="round"/>{marked.get(a.id)!>1?<text x="9" y="-5" fontSize="10" fontWeight="700" fill="#f3946a" stroke="#1d1411" strokeWidth="2.5" paintOrder="stroke">×{marked.get(a.id)}</text>:null}</g>:null}
@@ -253,13 +255,14 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  ].sort((a,b)=>a.depth-b.depth||a.x-b.x||a.order-b.order):[],[viewMode,scenery,game.actors,game.exit,game.chest,motion.depthPositions,inside,passages]);
  return <div className="board-container" data-board-view={viewMode}>
  {caption?<div className="board-caption"><span>{caption}</span></div>:null}
- <div className={`board-viewport ${dragging?'dragging':''}`}>
+ <div data-world-color={color} style={ink.background?{background:ink.background}:undefined} className={`board-viewport ${dragging?'dragging':''}`}>
  <svg ref={svg} className={`game-board board-view-${viewMode==='2.5d'?'depth':'flat'}`} viewBox={`0 0 ${w} ${h}`} aria-label={`${boardName(game)} board. ${myTurn?'Select a highlighted tile to move, or select a character.':'Select a character to inspect it.'}`} role="group" tabIndex={keyboardTile?-1:0}
  onPointerDown={e=>{if(e.button!==0&&e.button!==1)return;setCameraOpen(false);setSmoothCamera(false);if(e.pointerType==='touch')setPreviewTile(null);pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.current.size===2){cameraTouched.current=true;const [a,b]=[...pointers.current.values()];pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom,midX:(a.x+b.x)/2,midY:(a.y+b.y)/2,px:pan.x,py:pan.y};suppressClick.current=Date.now()+250;setDragging(true);svg.current?.setPointerCapture(e.pointerId)}else if(pointers.current.size===1){drag.current={x:e.clientX,y:e.clientY,px:pan.x,py:pan.y,move:false}}}}
  onPointerMove={e=>{if(!pointers.current.has(e.pointerId))return;pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});const bounds=svg.current?.getBoundingClientRect();const scale=Math.max(w/(bounds?.width||w),h/(bounds?.height||h));if(pinch.current&&pointers.current.size>=2){const[a,b]=[...pointers.current.values()],p=pinch.current,nextZoom=clampZoom(p.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,p.distance)),centerX=(bounds?.left||0)+(bounds?.width||w)/2,centerY=(bounds?.top||0)+(bounds?.height||h)/2;setZoom(nextZoom);setPan(clampPan(anchoredBoardPan({x:p.px,y:p.py},p.zoom,nextZoom,{x:(p.midX-centerX)*scale,y:(p.midY-centerY)*scale},{x:((a.x+b.x)/2-centerX)*scale,y:((a.y+b.y)/2-centerY)*scale}),nextZoom));suppressClick.current=Date.now()+250;return}if(!drag.current)return;const dx=e.clientX-drag.current.x,dy=e.clientY-drag.current.y;if(Math.abs(dx)+Math.abs(dy)>6){cameraTouched.current=true;drag.current.move=true;setDragging(true);svg.current?.setPointerCapture(e.pointerId);setPan(clampPan({x:drag.current.px+dx*scale,y:drag.current.py+dy*scale}))}}}
  onPointerUp={e=>releasePointer(e.pointerId)} onPointerCancel={e=>releasePointer(e.pointerId)}>
  <g className={`board-camera ${smoothCamera&&!dragging&&!reducedMotion?'camera-smooth':''}`} style={{transitionDuration:`${cameraDuration}ms`,transform:`translate(${w/2+pan.x}px, ${h/2+pan.y}px) scale(${zoom}) translate(${-w/2}px, ${-h/2}px)`}}>
- <BoardTerrain game={game} grid={grid} projection={projection}/>
+ {ink.definition}
+ <g data-world-color={color} filter={ink.filter}><BoardTerrain game={game} grid={grid} projection={projection}/></g>
  <g className="board-ground-overlay" transform={projection.groundTransform||undefined}>
  <FieldMarks game={game} scene={viewMode==='2.5d'}/>
  <GoalMarks game={game}/>
@@ -269,7 +272,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
  {route&&route.length>1?<g className="board-route" aria-hidden="true"><polyline className="board-route-line" points={route.map(p=>`${p.x*50+25},${p.y*50+25}`).join(' ')} fill="none" stroke={P.route} strokeWidth="3.5"/><circle className="board-route-destination" cx={route.at(-1)!.x*50+25} cy={route.at(-1)!.y*50+25} r="9" fill={P.grass} stroke={P.route}/></g>:null}
  <WaystoneMark game={game} focusId={focusId} scene={viewMode==='2.5d'}/>
  <LandmarkMark game={game} scene={viewMode==='2.5d'}/>
- {viewMode==='2d'&&!inside?<><g role="img" aria-label="Gateway" transform={`translate(${game.exit.x*50+25} ${game.exit.y*50+25})`}><TacticalGateway active={game.chest.opened}/></g><g role="img" aria-label="Chest" transform={`translate(${game.chest.x*50+25} ${game.chest.y*50+25})`}><TacticalChest opened={game.chest.opened}/></g></>:null}
+ {viewMode==='2d'&&!inside?<><g filter={ink.filter} role="img" aria-label="Gateway" transform={`translate(${game.exit.x*50+25} ${game.exit.y*50+25})`}><TacticalGateway active={game.chest.opened}/></g><g filter={ink.filter} role="img" aria-label="Chest" transform={`translate(${game.chest.x*50+25} ${game.chest.y*50+25})`}><TacticalChest opened={game.chest.opened}/></g></>:null}
  <rect className="tile-hit" width={game.width*50} height={game.height*50} fill="transparent" aria-hidden="true"/>
  {hitTiles.map(t=>{const tileKey=`${t.x},${t.y}`,canMove=reachableKeys.has(tileKey);return <rect key={`hit${tileKey}`} data-board-tile={tileKey} x={t.x*50} y={t.y*50} width="50" height="50" fill="transparent" className={`tile-hit ${canMove?'reachable':''}`} role={canMove?'button':undefined} aria-label={canMove?`Move to ${t.x}, ${t.y}`:undefined} aria-describedby={canMove?keyboardHelpId:undefined} tabIndex={canMove?(keyboardTile?.x===t.x&&keyboardTile.y===t.y?0:-1):undefined} onPointerEnter={e=>{if(e.pointerType!=='touch'&&canMove)setPreviewTile({x:t.x,y:t.y})}} onPointerLeave={e=>{if(document.activeElement!==e.currentTarget)setPreviewTile(null)}} onFocus={e=>{
   if(!canMove)return;
@@ -282,7 +285,7 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
   }else if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!motion.isMoving()&&canMove)onTile(t.x,t.y)}
  }}/>})}
  </g>
- {viewMode==='2.5d'?depthItems.map(item=><g key={item.key} data-depth={item.depth}>{item.kind==='prop'?<DepthProp tile={item.tile} projection={projection} faded={item.faded} lit={nightLit.has(`${item.tile.x},${item.tile.y}`)}/>:item.kind==='gateway'?<DepthGateway {...game.exit} active={game.chest.opened} projection={projection}/>:item.kind==='chest'?<DepthChest {...game.chest} projection={projection}/>:item.kind==='passage'?renderPassage(item.passage):renderActor(item.actor)}</g>):<>{passages.map(renderPassage)}{[...game.actors].sort((a,b)=>a.y-b.y||Number(b.defeated)-Number(a.defeated)).map(renderActor)}</>}
+ {viewMode==='2.5d'?depthItems.map(item=><g key={item.key} data-depth={item.depth} filter={item.kind==='actor'?undefined:ink.filter}>{item.kind==='prop'?<DepthProp tile={item.tile} projection={projection} faded={item.faded} lit={nightLit.has(`${item.tile.x},${item.tile.y}`)}/>:item.kind==='gateway'?<DepthGateway {...game.exit} active={game.chest.opened} projection={projection}/>:item.kind==='chest'?<DepthChest {...game.chest} projection={projection}/>:item.kind==='passage'?renderPassage(item.passage):renderActor(item.actor)}</g>):<><g filter={ink.filter}>{passages.map(renderPassage)}</g>{[...game.actors].sort((a,b)=>a.y-b.y||Number(b.defeated)-Number(a.defeated)).map(renderActor)}</>}
  {feedback.length?<g className="board-feedback" aria-hidden="true">{feedback.map(item=>{const point=projection.tileCenter(item.x,item.y);return <g key={item.key} transform={`translate(${point.x} ${point.y-36})`}><text className={`board-float ${item.kind}`} textAnchor="middle" style={{animationDelay:`${item.delay}ms`}}>{item.text}</text></g>})}</g>:null}
  </g></svg>
  {observer?<BoardThought svg={svg} game={game} hero={observer} reducedMotion={reducedMotion}/>:null}

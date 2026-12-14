@@ -4,6 +4,7 @@ import {hash} from '../../game/seed';
 import {localActors} from '../../game/travel';
 import {currentRoom} from '../../game/structure-board';
 import {worldLight} from './world-light';
+import {useWorldInk} from './WorldInk';
 
 const groundColors={woodland:'#638965',coast:'#c8ae78',ruins:'#908899'};
 const inks=[
@@ -15,6 +16,7 @@ const inks=[
  * or additional bytes in a save, even with a long list of adventures. */
 export default memo(function SaveMap({game,id}:{game:GameState;id:string}){
  // Separate adventures on the same starting map keep distinctive ink even before anyone moves.
+ const ink=useWorldInk(game.options.creation?.story.worldColor);
  const [wall,road]=inks[hash(id)%inks.length];
  const ground=groundColors[game.options.biome]??groundColors.woodland;
  let trees='',stones='';
@@ -26,7 +28,8 @@ export default memo(function SaveMap({game,id}:{game:GameState;id:string}){
   tiles.set(color,(tiles.get(color)??'')+`M${t.x} ${t.y}h1v1h-1Z`);
  }
  return <svg className="adv-thumb" aria-hidden="true" data-light={worldLight(game)} viewBox={`0 0 ${game.width} ${game.height}`} preserveAspectRatio="none">
-  <g shapeRendering="crispEdges">{[...tiles].map(([color,d])=><path key={color} fill={color} d={d}/>)}</g>
+  {ink.definition}
+  <g shapeRendering="crispEdges" filter={ink.filter}>{[...tiles].map(([color,d])=><path key={color} fill={color} d={d}/>)}</g>
   <path d={trees} fill={road} opacity=".46"/><path d={stones} fill="#f6e2c5" opacity=".42"/>
   <rect width="100%" height="100%" fill="var(--sky-tint)"/>
   {!currentRoom(game)?<rect x={game.exit.x} y={game.exit.y} width={1} height={1} fill="#ffdd82" stroke="#47351b" strokeWidth={.16}/>:null}

@@ -3,10 +3,38 @@ import assert from 'node:assert/strict';
 import {planSounds,parseSoundRecipe,recipeForGame} from './sound-pack.ts';
 import {createGame} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
+import {parseStory,worldPresentation} from './creation.ts';
+import {worldSoundTheme} from './world-sound.ts';
+import {GAME_MASTERS,HEROES,TALES} from './presets.ts';
 import {existsSync} from 'node:fs';
 import {SfxService} from '../server/sfx-service.ts';
 import {MemorySfxMedia,MemorySfxStore} from '../server/sfx-store.ts';
 import {BudgetLedger,MemoryLedger} from '../server/ai-ledger.ts';
+
+test('explicit sound directions survive the approved world, game and chapter recipe without sharing private text',()=>{
+ const brief='A meadow called Whimsy. Make all the sounds effects farts.';
+ const story=parseStory(JSON.parse(JSON.stringify(worldPresentation(TALES[0].story,brief))))!;
+ assert.equal(story.soundTheme,'fart');
+ const hero={...HEROES[0].profile,name:'Avery',heroClass:'knight' as const};
+ const creation={story,narrator:GAME_MASTERS[0].profile,hero};
+ const game=createGame([{id:'you',...hero,bot:false}],{...DEFAULT_OPTIONS,creation});
+ const recipe=recipeForGame(game,['v-imp']);
+ assert.equal(recipe.soundTheme,'fart');
+ assert.deepEqual(parseSoundRecipe(recipe),recipe);
+ assert.equal(parseSoundRecipe({...recipe,soundTheme:'provider instructions'}),null);
+ const themed=planSounds(recipe),plain=planSounds({...recipe,soundTheme:undefined});
+ assert.deepEqual(themed.map(s=>s.cue),plain.map(s=>s.cue));
+ assert.ok(themed.some(s=>s.cue==='swing')&&themed.some(s=>s.cue==='v-imp'));
+ assert.ok(themed.every(s=>s.duration===2&&s.prompt.includes('fart')&&!/Whimsy|Avery/.test(s.prompt)));
+ assert.ok(plain.every(s=>!s.prompt.includes('fart')));
+});
+
+test('world audio requests distinguish sound directions from scenery and exclusions',()=>{
+ for(const text of ['Make every sound effect a fart','All SFX should sound like silly farts','Use fart noises','make the sounds flatulent'])assert.equal(worldSoundTheme(text),'fart');
+ for(const text of ['A bubbling spring below a bell tower','No fart sounds','The sound of footsteps in a bell tower','A farting ogre'])assert.equal(worldSoundTheme(text),undefined);
+ assert.equal(worldSoundTheme('Make all the noises chimes'),'bell');
+ assert.equal(worldSoundTheme('Fart effects? Use bubble sounds.'),'bubble');
+});
 
 test('chapter plans are bounded, deterministic, presentation-independent and do not advance game RNG',()=>{
  const game=createGame([{id:'you',name:'Hero',heroClass:'mage',color:'#aaa',bot:false}],DEFAULT_OPTIONS),before=structuredClone(game);
