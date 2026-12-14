@@ -72,16 +72,21 @@ export default function AISettings({generatedEffects,onGeneratedEffects}:{genera
   <MenuRow name="AI voice" id={`${id}-voice`} why={configured?.voice?'Talk to the Game Master in the world creator. Calls send microphone audio to OpenAI.'+(configured.speech?' AI readings are optional during play.':''):'Your device can read captions when it supports speech.'}>
    {configured?.voice?<OnOff label="AI voice" describedBy={`${id}-voice`} disabled={!on||busy} on={access?.voiceEnabled??false} onChange={enabled=>void change({action:'feature',feature:'voice',enabled})}/>:<FeatureStatus access={access}/>}
   </MenuRow>
-  <MenuRow name="Character painting" id={`${id}-painting`} why={configured?.portraits?`${painter} paints a portrait when you generate a hero or Game Master. Both share up to ${access?.imagesPerDay} pictures a day.`:'Use the game’s portraits or draw your own hero.'}>
+  <MenuRow name="Character painting" id={`${id}-painting`} why={configured?.portraits?`${painter} paints a portrait when you generate a hero or Game Master. ${access?.imagesPerDay?`Up to ${access.imagesPerDay} pictures a day.`:'Each new image uses your daily allowance.'}`:'Use the game’s portraits or draw your own hero.'}>
    {configured?.portraits?<OnOff label="Character painting" describedBy={`${id}-painting`} disabled={!on||busy} on={access?.paintEnabled??false} onChange={enabled=>void change({action:'feature',feature:'paint',enabled})}/>:<FeatureStatus access={access}/>}
   </MenuRow>
-  <MenuRow name="World art" id={`${id}-world-art`} why={configured?.worldArt?`${painter} paints missing scenes and creatures on approval. Up to ${access?.worldImagesPerDay} pictures a day.`:'Worlds use scenes and creatures from the game’s collection.'}>
+  <MenuRow name="World art" id={`${id}-world-art`} why={configured?.worldArt?`${painter} paints missing scenes and creatures on approval. ${access?.worldImagesPerDay?`Up to ${access.worldImagesPerDay} pictures a day.`:'Reusing artwork is free.'}`:'Worlds use scenes and creatures from the game’s collection.'}>
    {configured?.worldArt?<OnOff label="World art" describedBy={`${id}-world-art`} disabled={!on||busy} on={access?.worldArtEnabled??false} onChange={enabled=>void change({action:'feature',feature:'world',enabled})}/>:<FeatureStatus access={access}/>}
   </MenuRow>
   <MenuRow name="Generated effects" id={`${id}-effects`} why={configured?.effects?'Ask fal to prepare custom sounds as chapters open. Recorded sounds play in the meantime.':'The game uses its recorded sounds.'}>
    {configured?.effects?<OnOff label="Generated effects" describedBy={`${id}-effects`} disabled={!on||busy} on={generatedEffects} onChange={onGeneratedEffects}/>:<FeatureStatus access={access}/>}
   </MenuRow>
-  {access?.available?<MenuRow name="Shared limits" why="The game reserves part of the shared allowance before each request. These are spending caps."><span className="ai-limits"><span><b>{dollars(access.limits.month)}</b> a month</span><span><b>{dollars(access.limits.day)}</b> a day</span><span><b>{dollars(access.limits.campaign)}</b> a tale</span></span></MenuRow>:null}
+  {access?.available&&access.limits.playerDay?<MenuRow name="Daily limits" why="The site pays for these requests. All quests in this browser share the limits until midnight UTC.">
+   <span className="ai-limits"><span><b>{dollars(access.limits.playerDay.openai)}</b> OpenAI</span><span><b>{dollars(access.limits.playerDay.fal)}</b> FAL</span></span>
+  </MenuRow>:null}
+  {access?.available?<MenuRow name="Shared limits" why="These limits cover everyone. If either runs out, you can keep playing with built-in content.">
+   <span className="ai-limits"><span><b>{dollars(access.limits.day)}</b> a day</span><span><b>{dollars(access.limits.month)}</b> a month</span></span>
+  </MenuRow>:null}
  </div>;
 }
 

@@ -1,7 +1,9 @@
 import {SPEECH_VERSION} from './ai-speech.ts';
 
 // Microdollars, not floating-point dollars. Reservations are never refunded automatically.
-export interface Receipt {campaign:string;day:string;month:string;reserved:number;status:'pending'|'done';cacheBytes?:number;result?:unknown;usage?:{input:number;output:number};diagnostic?:{outcome:string;httpStatus?:number};}
+export interface Receipt {campaign:string;day:string;month:string;reserved:number;payer?:string;status:'pending'|'done';cacheBytes?:number;result?:unknown;usage?:{input:number;output:number};diagnostic?:{outcome:string;httpStatus?:number};}
+/** Bound by the server before entering a model adapter. Old receipts have no payer. */
+export interface DailyAllowance {payer:string;limit:number}
 export interface Ledger {revision:number;entries:Record<string,Receipt>;}
 export interface LedgerStore {read():Promise<Ledger>;cas(previous:number,next:Ledger):Promise<boolean>;}
 export class MemoryLedger implements LedgerStore {
@@ -44,8 +46,8 @@ function fitReservation(next:Ledger){
  return false;
 }
 export class BudgetLedger {
- private store:LedgerStore;private caps:Caps;private now:()=>number;
- constructor(store:LedgerStore,caps:Caps=DEFAULT_CAPS,now=Date.now){this.store=store;this.caps=caps;this.now=now;}
+ private store:LedgerStore;private caps:Caps;private now:()=>number;private daily?:DailyAllowance;
+ constructor(store:LedgerStore,caps:Caps=DEFAULT_CAPS,now=Date.now,daily?:DailyAllowance){this.store=store;this.caps=caps;this.now=now;this.daily=daily;}
  async cached(key:string){const r=(await this.store.read()).entries[key];return r?.status==='done'?r.result:null;}
  async reserve(key:string,campaign:string,reserved:number,cacheBytes=32_000):Promise<'reserved'|'blocked'|Receipt>{
   if(!Number.isSafeInteger(cacheBytes)||cacheBytes<0||cacheBytes>LEDGER_BYTES||!Number.isSafeInteger(reserved)||reserved<=0||Object.values(this.caps).some(n=>!Number.isSafeInteger(n)||n<1))return 'blocked';
@@ -53,10 +55,21 @@ export class BudgetLedger {
    const state=await this.store.read();if(state.entries[key])return state.entries[key];
    const day=new Date(this.now()).toISOString().slice(0,10),month=day.slice(0,7),entries=Object.values(state.entries);
    if(entries.length>=8000||entries.filter(r=>r.status==='pending').length>=this.caps.concurrency)return 'blocked';
+   // Count pending and completed work across every adventure and tab. Check
+   // against the same revision as the shared caps so two calls cannot race.
+   if(this.daily){
+    const {payer,limit}=this.daily;
+    if(!payer||!Number.isSafeInteger(limit)||limit<1)return 'blocked';
+    const spent=entries.reduce((sum,r)=>r.payer===payer&&r.day===day?sum+r.reserved:sum,0);
+    if(reserved>limit-spent)return 'blocked';
+   }
    for(const [scope,limit] of [['campaign',this.caps.campaign],['day',this.caps.day],['month',this.caps.month]] as const){
+    // The player allowance replaces the per-adventure pool. Standalone jobs
+    // without a player still have their original campaign cap.
+    if(this.daily&&scope==='campaign')continue;
     const value={campaign,day,month}[scope];if(entries.filter(r=>r[scope]===value).reduce((sum,r)=>sum+r.reserved,0)+reserved>limit)return 'blocked';
    }
-   const next=structuredClone(state);next.revision++;next.entries[key]={campaign,day,month,reserved,status:'pending',cacheBytes};
+   const next=structuredClone(state);next.revision++;next.entries[key]={campaign,day,month,reserved,status:'pending',cacheBytes,...(this.daily?{payer:this.daily.payer}:{})};
    if(!fitReservation(next))return 'blocked';
    if(await this.store.cas(state.revision,next))return 'reserved';
   }return 'blocked';

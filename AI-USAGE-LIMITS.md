@@ -1,18 +1,23 @@
 ﻿# AI usage limits
 
-Updated November 11, 2026. These are application limits, independent of the OpenAI account's billing, credit balance, provider quotas and spending controls. Amounts count conservative reservations, including failed or uncertain attempts, rather than verified invoices. Existing receipts are retained; raising a ceiling does not reset usage. Day and month scopes use UTC.
-
 ## Spending
 
-The hosted environment was read before this change. Its values are explicit overrides, separate from fixture/development defaults. The new environment revision requires publication of the corresponding code before it takes effect.
+The game reserves money before each paid request. These figures are conservative estimates. The provider invoices, account budgets and token rates are separate. Changing a limit keeps existing receipts.
 
-| Scope | Previous hosted limit | New hosted limit | Environment setting (microdollars) |
-| --- | ---: | ---: | --- |
-| Adventure or creation scope | $0.50 | $2.00 | `AI_CAMPAIGN_MICRO_USD=2000000` |
-| Entire site per UTC day | $2.00 | $8.00 | `AI_DAY_MICRO_USD=8000000` |
-| Entire site per UTC month | $25.00 | $25.00 (unchanged) | `AI_MONTH_MICRO_USD=25000000` |
+| Scope | Maximum | What counts |
+| --- | ---: | --- |
+| OpenAI per guest per UTC day | $5 | Story, guidance, portraits, world art, live voice and readings |
+| FAL per guest per UTC day | $2 | Generated effects and any images explicitly routed to fal |
+| Site per UTC day | $8 | Everyone and both providers combined |
+| Site per UTC month | $25 | Everyone and both providers combined |
 
-The hard configuration ceilings now match these new hosted values. Defaults when overrides are absent also increase fourfold: $0.10 to $0.40 per scope, $0.25 to $1/day, and $1 to $4/month. A pre-game creation scope and a started adventure have separate per-scope accounting; they still share the same site-wide day/month ledger.
+The server applies both player and site limits to each new reservation. A player can run out of site allowance before using their full daily amount. Starting another quest, changing rooms or switching tabs does not reset the player allowance. Daily limits reset at midnight UTC. Monthly limits reset on the first of the month at midnight UTC.
+
+The game uses a random, HTTP-only browser cookie for guests. The ledger stores a hash scoped to the provider. Players on the same Wi-Fi can have separate allowances. Without cookies, requests share a fallback based on the connection. Switching browsers, using another device or clearing cookies can create a fresh guest identity. A reliable cross-device personal cap would require identity verification. Keep the site limits in place.
+
+In multiplayer the guest who triggers a request uses their allowance. The host prepares party sounds. Loading saved art, clips or other cached results does not create another reservation. Older receipts still count for the site, even when they have no guest identifier. Pending, failed and uncertain paid attempts retain their reservations.
+
+`PLAYER_DAY` in `server/player-budget.ts` sets the two guest amounts in microdollars. `AI_DAY_MICRO_USD` and `AI_MONTH_MICRO_USD` configure site limits, with local defaults of $1/day and $4/month. Player requests replace the old per-adventure allowance. The legacy `AI_CAMPAIGN_MICRO_USD` amount still applies to standalone ledger calls without a player. Zero or invalid settings still block spending.
 
 ## Requests and generated speech
 
@@ -55,17 +60,13 @@ The ledger remains bounded to 600,000 serialized bytes; that storage safeguard c
 
 ## Painted Game Masters and heroes
 
-World art (World art switch, off by default) has its own per-player allowance, `AI_WORLD_IMAGES_PER_PLAYER_DAY` (default 8 paintings, at most 30), counted per connection, and paints at most a scene and three creatures per world. Each painting reserves $0.04 in the same ledger, so the campaign, day and month caps bound it with everything else. Reusing a library painting costs nothing.
-
-
-Added November 26, 2026.
+Each new image counts toward the selected provider's daily allowance. There is no separate picture count by default. An owner can optionally set `AI_IMAGES_PER_PLAYER_DAY` for characters (up to 12) or `AI_WORLD_IMAGES_PER_PLAYER_DAY` for world art (up to 30). Zero disables that type. World art is opt-in and can paint one scene and up to three creatures per world.
 
 | Limit | Value |
 | --- | ---: |
-| Pictures per player per UTC day (`AI_IMAGES_PER_PLAYER_DAY`) | 4 shared between Game Masters and heroes, at most 12 |
 | Pictures per try | 1 at 768 × 1024 for a hero or 896 × 896 for a Game Master |
 | Ledger reservation per try | $0.04 for either provider |
 | Player description | 3 to 200 characters for Game Masters, 3 to 240 for heroes |
 | Stored picture size | 1.2 MB |
 
-Each try counts against the shared campaign/day/month ledger like text and speech. Failed or flagged tries keep their reservation and are never retried automatically.
+Each try counts against the player and site allowances like text and speech. Failed or flagged tries keep their reservation and are never retried automatically.

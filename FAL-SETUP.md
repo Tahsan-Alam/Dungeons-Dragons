@@ -45,7 +45,7 @@ Game settings → AI Features → Generated effects becomes available when the s
 
 ## Queue, spending and failures
 
-The model is `fal-ai/mmaudio-v2/text-to-audio`, through `queue.fal.run`. See [model schema](https://fal.ai/models/fal-ai/mmaudio-v2/text-to-audio/llms.txt) and [queue contract](https://fal.ai/docs/documentation/model-apis/inference/queue). At the last checked rate of $0.001 per output second, a two-second clip reserves $0.004 with the project's 2x margin. Existing `AI_CAMPAIGN_MICRO_USD`, `AI_DAY_MICRO_USD` and `AI_MONTH_MICRO_USD` ceilings are not raised; daily/monthly allowance is shared with text and images. Scope names are `fal-audio:solo-<adventure>` or `fal-audio:room-<code>`.
+The model is `fal-ai/mmaudio-v2/text-to-audio`, through `queue.fal.run`. See [model schema](https://fal.ai/models/fal-ai/mmaudio-v2/text-to-audio/llms.txt) and [queue contract](https://fal.ai/docs/documentation/model-apis/inference/queue). At the last checked rate of $0.001 per output second, a two-second clip reserves $0.004 with the project's 2x margin. Each browser has a $2 FAL allowance per UTC day. Both providers share the site day and month ceilings. Scope names are `fal-audio:solo-<adventure>` or `fal-audio:room-<code>`.
 
 A hash of the model, template version and sound specification identifies each asset. Durable reservations suppress concurrent or repeated submissions, including across party members and service restarts. Shared template assets can be reused across packs. Each preparation request performs at most two queue actions; status polling has a per-asset lease.
 

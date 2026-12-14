@@ -33,7 +33,7 @@ AI_DAY_MICRO_USD=1000000
 AI_MONTH_MICRO_USD=4000000
 ```
 
-Restart after changing this file. These example limits allow $0.40 per creation/campaign scope, $1 per UTC day and $4 per UTC month **for this checkout**. Voice can use shorter funded windows at this campaign allowance; longer calls require enough remaining allowance. Leave `AI_ENABLE_AUDIO=DISABLED` for text-only development. `AI_MODE=fixture` turns paid work off. Never put credentials in browser code, Git, screenshots or chat.
+Restart after changing this file. This checkout shares $1 per UTC day and $4 per UTC month. Each guest can reserve up to $5 for OpenAI and $2 for FAL each day, subject to those shared limits. The campaign setting only limits standalone calls without a player. Leave `AI_ENABLE_AUDIO=DISABLED` for text-only development. `AI_MODE=fixture` turns paid work off. Never put credentials in browser code, Git, screenshots or chat.
 
 AI settings shows availability and server limits; open mode has no password prompt. Enable AI there if this browser was previously opted out. Create an adventure, send a message and look for “Last reply from AI.” Missing credentials, provider failures or exhausted allowance are reported instead of presenting built-in drafts as live AI.
 

@@ -4,6 +4,7 @@ import {accessConfigured,aiAccessState,aiFeatureCookie,aiFeatureEnabled,paidAvai
 import {RoomError} from '../../../../server/rooms.ts';
 import {falAudioAvailable} from '../../../../server/fal-audio.ts';
 import {aiCaps,aiOutputTokens} from '../../../../server/ai-config.ts';
+import {playerCookie,PLAYER_DAY} from '../../../../server/player-budget.ts';
 import {imageProvider,imagesPerPlayerDay,worldImagesPerPlayerDay} from '../../../../server/ai-image.ts';
 export const dynamic='force-dynamic';
 function status(request:Request,state:{remembered:boolean;enabled:boolean},change?:{feature:AIFeature;enabled:boolean}){
@@ -15,11 +16,12 @@ function status(request:Request,state:{remembered:boolean;enabled:boolean},chang
  const images=!!provider;
  const imagesPerDay=imagesPerPlayerDay(env),worldImagesPerDay=worldImagesPerPlayerDay(env);
  const tokens=aiOutputTokens(env);
+ const {day,month}=aiCaps(env);
  // Configuration is independent of the device switches. This read never
  // contacts a provider, reserves money or claims that a request will succeed.
  const configured={
   adventures:text&&tokens.create>0,voice,speech:voice&&tokens.speech>0,
-  portraits:images&&imagesPerDay>0,worldArt:images&&worldImagesPerDay>0,
+  portraits:images&&imagesPerDay!==0,worldArt:images&&worldImagesPerDay!==0,
   effects:accessConfigured(env)&&!!env.SFX_BUCKET&&falAudioAvailable(env),
  };
  const unlocked=text&&state.enabled;
@@ -28,9 +30,14 @@ function status(request:Request,state:{remembered:boolean;enabled:boolean},chang
   audioAvailable:configured.voice&&state.enabled&&voiceEnabled,
   imagesAvailable:configured.portraits&&state.enabled&&paintEnabled,
   worldArtAvailable:configured.worldArt&&state.enabled&&worldArtEnabled,
-  limits:aiCaps(env)};
+  limits:{day,month,playerDay:PLAYER_DAY}};
 }
-export async function GET(request:Request){return handle(async()=>{await throttle(request,'read');return status(request,await aiAccessState(request,env));});}
+export async function GET(request:Request){
+ const response=await handle(async()=>{await throttle(request,'read');return status(request,await aiAccessState(request,env));});
+ const cookie=playerCookie(request);
+ if(response.ok&&cookie)response.headers.set('Set-Cookie',cookie);
+ return response;
+}
 export async function POST(request:Request){
  let setCookie:string|undefined;
  const response=await handle(async()=>{
@@ -50,5 +57,7 @@ export async function POST(request:Request){
   setCookie=await unlockAI(request,env,input.password);return status(request,{remembered:true,enabled:true});
  });
  if(setCookie)response.headers.set('Set-Cookie',setCookie);
+ const player=playerCookie(request);
+ if(response.ok&&player)response.headers.append('Set-Cookie',player);
  return response;
 }

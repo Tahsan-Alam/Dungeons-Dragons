@@ -1,8 +1,7 @@
 import {env} from 'cloudflare:workers';
 import {body,bearer,handle,json,service,throttle} from '../../../../server/http.ts';
 import {aiAccessState} from '../../../../server/ai-access.ts';
-import {aiCaps} from '../../../../server/ai-config.ts';
-import {BudgetLedger,D1Ledger,MemoryLedger} from '../../../../server/ai-ledger.ts';
+import {requestLedger} from '../../../../server/player-budget.ts';
 import {falAudioAvailable} from '../../../../server/fal-audio.ts';
 import {SfxService} from '../../../../server/sfx-service.ts';
 import {D1SfxStore,MemorySfxStore,R2SfxMedia} from '../../../../server/sfx-store.ts';
@@ -40,7 +39,7 @@ export async function POST(request:Request){
    if(!access.enabled)throw new RoomError('Enable AI access before preparing sounds.',403,'AI_DISABLED');
   }
   const store=env.DB?new D1SfxStore(env.DB):new MemorySfxStore();
-  const ledger=new BudgetLedger(env.DB?new D1Ledger(env.DB):new MemoryLedger(),aiCaps(env));
+  const ledger=await requestLedger(request,env,'fal');
   return new SfxService(store,ledger,env.SFX_BUCKET?new R2SfxMedia(env.SFX_BUCKET):null,env).prepare(scope,recipe,input.generate);
  });
 }

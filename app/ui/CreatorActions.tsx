@@ -20,7 +20,7 @@ export function CreatorActions({creation,onGenerate,access,disabled,kind,onPaint
    {pending?<button className="qs-link" onClick={onCancel??creation.cancel}>Cancel</button>
     :canPaint&&onPaint?<button className="qs-link" disabled={disabled} onClick={onPaint}>{retry?'Retry portrait':'Paint portrait'}</button>:null}
   </div>
-  {canPaint&&available?<p className="qs-note">Includes a new portrait · up to {access.imagesPerDay} per day across heroes and Game Masters.</p>
+  {canPaint&&available?<p className="qs-note">Includes a new portrait · {access.imagesPerDay?`up to ${access.imagesPerDay} per day across heroes and Game Masters.`:'uses your daily allowance.'}</p>
    :kind==='master'&&access!==undefined?<p className="qs-note">Uses a built-in illustration. {canPaint?'Paint a portrait separately.':available?'Character painting is off or unavailable.':''}</p>:null}
   {pending?<p role="status">{creation.pending?'Creating…':'Painting portrait…'}</p>:creation.error?<p role="alert">{creation.error}</p>
    :enabled&&!available&&access!==undefined?<p className="qs-note">Using the built-in generator until the storyteller reconnects.</p>:null}

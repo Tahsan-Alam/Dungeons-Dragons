@@ -314,7 +314,7 @@ async function enableMockAI(page){
     localStorage.setItem('painted-realms.ai-preference-revision','2');
   });
   await page.route('**/api/ai/access',route=>route.fulfill({json:{
-    available:true,enabled:true,unlocked:true,remembered:true,imagesAvailable:true,imagesPerDay:4,
+    available:true,enabled:true,unlocked:true,remembered:true,imagesAvailable:true,imagesPerDay:null,
     configured:{adventures:true},limits:{campaign:1,day:2,month:3},
   }}));
 }
@@ -370,6 +370,14 @@ async function assistedQuest(page,origin){
   await page.getByRole('radio',{name:/Paint a portrait/i}).click();
   assert.equal(await page.locator('[name="paint-description"]').inputValue(),heroBrief);
   assert.equal(paints.length,2,'entering paint mode never spends a painting');
+  const hint=page.locator('.qs-paint-hint');
+  await hint.filter({hasText:'uses your daily allowance'}).waitFor();
+  for(const [width,height] of [[390,844],[1366,820]]){
+    await page.setViewportSize({width,height});
+    await hint.scrollIntoViewIfNeeded();
+    assert.ok(await hint.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
+    if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/ai-portrait-'+width+'.png'});
+  }
   await page.getByRole('radio',{name:/Draw them/i}).click();
   await click(page,/Save story hero/i);
   await click(page,/^World$/);
@@ -399,7 +407,7 @@ async function recoverAI(page, origin) {
     if (online && request.method()==='GET' && request.url().endsWith('/api/ai/access')) {
       return route.fulfill({json:{
         available:true, enabled:true, unlocked:true, remembered:true,
-        configured:{adventures:true}, limits:{campaign:1,day:2,month:3},
+        configured:{adventures:true}, limits:{playerDay:{openai:5000000,fal:2000000},day:8000000,month:25000000},
       }});
     }
     return route.fulfill({status:503,json:{error:'Simulated connection loss'}});
@@ -418,6 +426,14 @@ async function recoverAI(page, origin) {
   online = true;
   await retry.click();
   await page.getByText('Shared limits',{exact:true}).waitFor();
+  await page.getByText('Daily limits',{exact:true}).waitFor();
+  assert.deepEqual(await page.locator('.ai-limits b').allTextContents(),['$5.00','$2.00','$8.00','$25.00']);
+  for(const [width,height] of [[390,844],[1366,820]]){
+    await page.setViewportSize({width,height});
+    await page.locator('.ai-limits').last().scrollIntoViewIfNeeded();
+    assert.ok(await page.locator('.ai-limits').evaluateAll(rows=>rows.every(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1)));
+    if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/ai-budget-'+width+'.png'});
+  }
   await page.keyboard.press('Escape');
   await page.locator('.world-form button[type=submit]:enabled').waitFor();
   assert.equal(await field.inputValue(),draft);

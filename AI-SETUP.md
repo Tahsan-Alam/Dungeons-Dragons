@@ -12,7 +12,7 @@ Keep OPENAI_API_KEY in an ignored root .dev.vars locally or a secret binding on 
 - AI_MODE=openai.
 - AI_ENABLE_PAID=I_ACCEPT_SMALL_API_CHARGES.
 - A server-side OPENAI_API_KEY.
-- Remaining campaign, day and month allowance.
+- Remaining player and site allowances.
 
 Paid voice additionally requires AI_ENABLE_AUDIO=I_ACCEPT_PAID_AUDIO. Keys alone enable no paid work. AI_MODE=fixture disables paid OpenAI requests while retaining adventures and receipts. The fal switches are independent. Tests use mocks/fixtures; npm run check needs no provider key.
 
@@ -33,7 +33,7 @@ OpenAI uses `gpt-image-2.6-flare` with a small style sample from the game's artw
 
 With live adventures and **Character painting** available, **Generate** and **Generate hero** include one new painting. Players can disable character painting in Game settings → AI Features. Presets, browsing, typing and loading a saved portrait never request a new painting. **Paint portrait** changes an existing Game Master's look. When painting fails, players can retry or keep the character with built-in art.
 
-D1 stores pictures in `painted_images`. Each attempt reserves $0.04 in the shared ledger. The daily allowance per connection, `AI_IMAGES_PER_PLAYER_DAY`, covers heroes and Game Masters together (default 4, maximum 12). Tests use fixtures and need no keys.
+D1 stores pictures in `painted_images`. Each attempt reserves $0.04 in the shared ledger. Hero and Game Master portraits draw from the same provider budget. Set `AI_IMAGES_PER_PLAYER_DAY` only for an additional count limit (up to 12). Tests use fixtures and need no keys.
 
 ## World art
 
@@ -41,7 +41,7 @@ Approving a world first checks the `world_assets` library for matching scenes an
 
 The approved brief controls the subject, shape and colors. OpenAI uses an art sample for style. The fal option uses the team's LoRA. The browser grades the colors and checks each creature's cutout and requested silhouette. If it cannot use a figure, the game substitutes curated art and reports the unusable painting to the library.
 
-Each world can request one scene and up to three creatures, reserving $0.04 each or up to $0.16 total. Reuse is free. `AI_WORLD_IMAGES_PER_PLAYER_DAY` sets a separate daily allowance per connection (default 8, maximum 30). Run `npm run local:setup` after pulling to add the library table.
+Each world can request one scene and up to three creatures, reserving $0.04 each or up to $0.16 total. Reuse is free. `AI_WORLD_IMAGES_PER_PLAYER_DAY` optionally sets an extra daily count limit per browser (up to 30). Run `npm run local:setup` after pulling to add the library table.
 
 ## Local database and server
 
@@ -74,11 +74,11 @@ The spending settings are in microdollars, with 1,000,000 equal to one US dollar
 
 ## Structure generation
 
-The game keeps an approved story when the adventure starts. It skips a second campaign rewrite. A plan for optional rooms can be requested separately when needed. Required structures keep their reviewed recipes. The current Game Master profiles fill optional gaps with seeded recipes. AI requests share the campaign, day and month allowances. Fixture mode, unavailable allowance and invalid output have built-in fallbacks. Entering rooms and replaying the adventure use the saved plan.
+The game keeps an approved story when the adventure starts. It skips a second campaign rewrite. A plan for optional rooms can be requested separately when needed. Required structures keep their reviewed recipes. The current Game Master profiles fill optional gaps with seeded recipes. AI requests count toward the player and site allowances. Fixture mode, unavailable allowance and invalid output have built-in fallbacks. Entering rooms and replaying the adventure use the saved plan.
 
 ## Spending boundaries
 
-The hosted configured ceiling remains **$25/month**, with $8/day and $2/campaign. Fresh local defaults are $4/month, $1/day and $0.40/campaign; fixture mode remains the initial setup. All are conservative reservation caps, not billing statements. Invalid/zero caps disable paid work. [AI-USAGE-LIMITS.md](AI-USAGE-LIMITS.md) lists the full inventory.
+Each browser has up to **$5/day for OpenAI** and **$2/day for FAL** across quests. The shared site limits remain $8/day and $25/month. Local defaults are $1/day and $4/month, with fixtures enabled. Player requests no longer have a separate campaign cap. The game tracks estimated reservations. See [AI usage limits](AI-USAGE-LIMITS.md) for guest identity, resets and provider accounting.
 
 The shared ledger keeps recently generated narration clips for reuse. When
 space runs low, the oldest audio is removed first. The receipt and its full

@@ -76,6 +76,10 @@ test('chapter API validates room seats, restricts creation to host, persists job
   assert.equal(submits,0);
   const prepared=await post('/api/audio/prepare',input,host.session.token);assert.equal(prepared.status,200);const manifest=await prepared.json() as {id:string;state:string;clips:Record<string,string>};
   assert.equal(submits,2);assert.equal(manifest.state,'preparing');assert.ok(!JSON.stringify(manifest).includes('worker-sfx-test'));
+  const ledger=await db.prepare('SELECT payload FROM ai_ledger WHERE id=1').first<{payload:string}>();
+  const receipts=Object.values(JSON.parse(ledger!.payload).entries) as {payer:string}[];
+  assert.equal(receipts.length,2);
+  for(const receipt of receipts)assert.match(receipt.payer,/^fal:[a-f0-9]{32}$/);
   // A party member can finish already submitted work without initiating new jobs.
   await db.prepare('UPDATE sfx_assets SET poll_after=0').run();
   const shared=await(await post('/api/audio/prepare',{room:host.room.code,generate:false},member.session.token)).json() as typeof manifest;
