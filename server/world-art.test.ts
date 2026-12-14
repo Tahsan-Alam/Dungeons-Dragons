@@ -127,3 +127,39 @@ test('a blob asked for in the brief is painted as a blob and filed under that sh
  const row=(await library.list()).find(r=>r.kind==='creature')!;
  assert.ok(row.tags.includes('shape:blob'));
 });
+﻿
+test('specific creatures never borrow another cast member’s picture or a stale colour variant',async()=>{
+ const fal=fakeFal(),{deps:d,library}=deps(fal);
+ const world:StoryBlueprint={...story,landscape:'A violet city of stone arches',encounters:[{chapter:1,event:null,enemies:[
+  {name:'Fire Spirit',role:'ranged',art:'mirewisp',appearance:'A floating red flame with two round gold eyes, no wings'},
+  {name:'Ice Spirit',role:'ranged',art:'ink-wisp',appearance:'A blue crystal with four wings'},
+ ]}]};
+ const brief='The Fire Spirit has orange eyes. The Ice Spirit has wings.';
+ const first=await prepareWorldArt(request({brief,story:world}),d);
+ const fire=fal.prompts.find(p=>p.includes('called Fire Spirit'))!;
+ assert.match(fire,/floating red flame with two round gold eyes, no wings/);
+ assert.doesNotMatch(fire,/winged creature|blob shape|orange|crystal|Ice Spirit/);
+ assert.match(fal.prompts[0],/violet city/);
+ assert.doesNotMatch(fal.prompts[0],/eyes|Spirit/);
+ assert.notDeepEqual(first.art.creatures['Fire Spirit'],first.art.creatures['Ice Spirit']);
+ assert.equal(first.painted,3);
+ const next=structuredClone(world);
+ next.encounters![0].enemies[0].appearance='A floating green flame with three gold eyes';
+ const second=await prepareWorldArt(request({brief,story:next,requestId:'changed-0002'}),{...d,library});
+ assert.equal(second.reused,2);assert.equal(second.painted,1);
+ assert.match(fal.prompts.at(-1)!,/green flame with three gold eyes/);
+ assert.deepEqual(second.art.creatures['Ice Spirit'],first.art.creatures['Ice Spirit']);
+ assert.notDeepEqual(second.art.creatures['Fire Spirit'],first.art.creatures['Fire Spirit']);
+});
+
+test('world painter accepts the editor limit and validates appearance as bounded plain text',()=>{
+ const raw={...request(),brief:'x'.repeat(1600)};
+ assert.ok(parseWorldArtRequest(raw));
+ assert.equal(parseWorldArtRequest({...raw,brief:raw.brief+'x'}),null);
+ const invalid=structuredClone(raw);
+ invalid.story.encounters![0].enemies[0].appearance='<script>';
+ assert.equal(parseWorldArtRequest(invalid),null);
+ invalid.story.encounters![0].enemies[0].appearance='x'.repeat(161);
+ assert.equal(parseWorldArtRequest(invalid),null);
+ assert.equal(parseWorldArtRequest({...raw,story:{...story,landscape:'<script>'}}),null);
+});

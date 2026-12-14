@@ -2,6 +2,7 @@
 import {useEffect,useId} from 'react';
 import './tooltip-layer.css';
 
+type TipTarget=HTMLButtonElement|SVGGElement;
 type SavedTitle={present:boolean;value:string};
 const clean=(value:string|null|undefined)=>value?.replace(/\s+/g,' ').trim()||'';
 
@@ -15,38 +16,38 @@ export default function TooltipLayer(){
   if(supportsPopover)tooltip.setAttribute('popover','manual');
   const label=document.createElement('span'),shortcut=document.createElement('span');shortcut.className='app-button-tooltip-shortcut';tooltip.appendChild(label);tooltip.appendChild(shortcut);
   document.body.appendChild(tooltip);
-  const titles=new Map<HTMLButtonElement,SavedTitle>();
-  let hovered:HTMLButtonElement|null=null,focused:HTMLButtonElement|null=null,active:HTMLButtonElement|null=null,candidate:HTMLButtonElement|null=null,dismissed:HTMLButtonElement|null=null;
+  const titles=new Map<TipTarget,SavedTitle>();
+  let hovered:TipTarget|null=null,focused:TipTarget|null=null,active:TipTarget|null=null,candidate:TipTarget|null=null,dismissed:TipTarget|null=null;
   let timer:ReturnType<typeof setTimeout>|null=null,keyboard=true,observing:MutationObserver|null=null;
 
   function buttonAt(target:EventTarget|null){
-   const element=target instanceof Element?target:null,button=element?.closest('button');
+   const element=target instanceof Element?target:null,button=element?.closest('button,g[data-actor-hint][role="button"]');
    // data-tooltip="none": the button's own large label already says it all. On the menu screens (.game-menu) and in the
    // creator (.qs) a button that shows words gets no tooltip unless it asks for one; icon-only buttons keep theirs.
-   if(!(button instanceof HTMLButtonElement)||button.dataset.tooltip==='none'||!button.closest('.app-root,dialog.modal,.toast'))return null;
+   if(!(button instanceof HTMLButtonElement||button instanceof SVGGElement)||button.dataset.tooltip==='none'||!button.closest('.app-root,dialog.modal,.toast'))return null;
    return button.closest('.game-menu,.qs')&&!button.dataset.tooltip&&!button.getAttribute('title')&&!titles.get(button)?.value&&visibleText(button)?null:button;
   }
-  function visibleText(button:HTMLButtonElement){const clone=button.cloneNode(true) as HTMLButtonElement;clone.querySelectorAll('svg,kbd,[aria-hidden="true"],.sr-only').forEach(node=>node.remove());return clean(clone.textContent)}
-  function nativeTitle(button:HTMLButtonElement){
+  function visibleText(button:TipTarget){const clone=button.cloneNode(true) as TipTarget;clone.querySelectorAll('svg,kbd,[aria-hidden="true"],.sr-only').forEach(node=>node.remove());return clean(clone.textContent)}
+  function nativeTitle(button:TipTarget){
    const current=button.getAttribute('title');
    return current!==null&&current!==''?current:titles.get(button)?.value||'';
   }
-  function suppressTitle(button:HTMLButtonElement){
+  function suppressTitle(button:TipTarget){
    const current=button.getAttribute('title');
    if(!titles.has(button))titles.set(button,{present:current!==null,value:current||''});
    else if(current!==null&&current!=='')titles.set(button,{present:true,value:current});
    // An empty title also suppresses titles inherited from surrounding elements.
    if(current!=='')button.setAttribute('title','');
   }
-  function restoreTitle(button:HTMLButtonElement){
+  function restoreTitle(button:TipTarget){
    const saved=titles.get(button);if(!saved)return;
    if(button.getAttribute('title')===''){if(saved.present)button.setAttribute('title',saved.value);else button.removeAttribute('title')}
    titles.delete(button);
   }
   function restoreUnusedTitles(){for(const button of titles.keys())if(!button.isConnected||(button!==hovered&&(button!==focused||!keyboard)))restoreTitle(button)}
-  function content(button:HTMLButtonElement){
+  function content(button:TipTarget){
    const explicit=clean(button.getAttribute('data-tooltip'))||clean(nativeTitle(button))||clean(button.getAttribute('aria-label'));
-   const clone=button.cloneNode(true) as HTMLButtonElement;
+   const clone=button.cloneNode(true) as TipTarget;
    clone.querySelectorAll('svg,kbd,[aria-hidden="true"],.sr-only').forEach(node=>node.remove());
    const text=explicit||clean(clone.textContent);
    const keys=[...new Set([...button.querySelectorAll('kbd')].map(node=>clean(node.textContent)).filter(Boolean))];
@@ -63,7 +64,7 @@ export default function TooltipLayer(){
    if(supportsPopover&&tooltip.matches(':popover-open'))tooltip.hidePopover();
    tooltip.hidden=true;restoreUnusedTitles();
   }
-  function position(button:HTMLButtonElement){
+  function position(button:TipTarget){
    const bounds=button.getBoundingClientRect(),dock=button.closest('.action-dock,.ph-dock')?.getBoundingClientRect(),viewport=window.visualViewport;
    const viewportLeft=viewport?.offsetLeft||0,viewportTop=viewport?.offsetTop||0;
    const viewportRight=viewportLeft+(viewport?.width||window.innerWidth),viewportBottom=viewportTop+(viewport?.height||window.innerHeight);
@@ -85,19 +86,42 @@ export default function TooltipLayer(){
    const size=tooltip.getBoundingClientRect(),anchorTop=dock?.top??bounds.top,anchorBottom=dock?.bottom??bounds.bottom;
    const aboveSpace=anchorTop-top-margin-gap,belowSpace=bottom-margin-anchorBottom-gap;
    const above=aboveSpace>=size.height||(belowSpace<size.height&&aboveSpace>=belowSpace);
-   const x=Math.max(left+margin,Math.min(right-size.width-margin,bounds.left+bounds.width/2-size.width/2));
-   const y=Math.max(top+margin,Math.min(bottom-size.height-margin,above?anchorTop-size.height-gap:anchorBottom+gap));
+   let x=Math.max(left+margin,Math.min(right-size.width-margin,bounds.left+bounds.width/2-size.width/2));
+   let y=Math.max(top+margin,Math.min(bottom-size.height-margin,above?anchorTop-size.height-gap:anchorBottom+gap));
+   if(!dialog&&tooltip.classList.contains('actor-tooltip')&&!dock){
+    const roomRight=right-bounds.right-gap-margin,roomLeft=bounds.left-left-gap-margin;
+    if(Math.max(roomRight,roomLeft)>=size.width){
+     // Put board hints toward the nearer edge to leave the middle of the fight clear.
+     const toRight=roomLeft<size.width||(roomRight>=size.width&&roomRight<roomLeft);
+     x=toRight?bounds.right+gap:bounds.left-gap-size.width;
+     y=Math.max(top+margin,Math.min(bottom-size.height-margin,bounds.top+(bounds.height-size.height)/2));
+    }
+   }
    tooltip.style.left=`${Math.round(dialog?(x-dialogLeft)/scaleX+dialog.scrollLeft:x)}px`;
    tooltip.style.top=`${Math.round(dialog?(y-dialogTop)/scaleY+dialog.scrollTop:y)}px`;
    tooltip.dataset.side=above?'above':'below';
   }
-  function updateContent(button:HTMLButtonElement){
+  function updateContent(button:TipTarget){
+   const rows=button.hasAttribute('data-actor-hint')?button.dataset.tooltip?.split('\n').map(clean).filter(Boolean):null;
+   tooltip.classList.toggle('actor-tooltip',!!rows?.length);
+   if(rows?.length){
+    label.replaceChildren(...rows.map(text=>{
+     const row=document.createElement('span'),split=text.indexOf(' · ');
+     if(split<0)row.textContent=text;
+     else{
+      const title=document.createElement('strong');title.textContent=text.slice(0,split);
+      row.appendChild(title);row.appendChild(document.createTextNode(' · '+text.slice(split+3)));
+     }
+     return row;
+    }));
+    shortcut.hidden=true;shortcut.textContent='';return true;
+   }
    const next=content(button);if(!next.text)return false;
    suppressTitle(button);label.textContent=next.text;
    shortcut.textContent=next.keys?`Shortcut: ${next.keys}`:'';shortcut.hidden=!next.keys;
    return true;
   }
-  function show(button:HTMLButtonElement){
+  function show(button:TipTarget){
    timer=null;
    if(candidate!==button||dismissed===button||!button.isConnected||button.closest('[inert]')||!button.getClientRects().length){hide();return}
    if(!updateContent(button)){hide();return}
@@ -111,13 +135,13 @@ export default function TooltipLayer(){
    observing=new MutationObserver(()=>{if(active!==button)return;if(updateContent(button))position(button);else hide()});
    observing.observe(button,{attributes:true,attributeFilter:['title','data-tooltip','aria-label','disabled','aria-disabled'],childList:true,characterData:true,subtree:true});
   }
-  function request(button:HTMLButtonElement|null,delay=350){
+  function request(button:TipTarget|null,delay=350){
    if(!button||button===dismissed){hide();return}
    if(button===active||button===candidate)return;
    hide();candidate=button;suppressTitle(button);timer=setTimeout(()=>show(button),delay);
   }
   function pointerMove(event:PointerEvent){
-   if(event.pointerType!=='mouse'&&event.pointerType!=='pen')return;
+   if(event.buttons||event.pointerType!=='mouse'&&event.pointerType!=='pen')return;
    const next=buttonAt(event.target);if(next===hovered)return;
    hovered=next;if(dismissed!==focused)dismissed=null;request(next);restoreUnusedTitles();
   }

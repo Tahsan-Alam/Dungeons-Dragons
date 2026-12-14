@@ -27,7 +27,7 @@ export type AssetKind='scene'|'creature';
 /** The body a creature must have, when the player's words (or its name) say so. Enforced in the prompt and by a silhouette check. */
 export type CreatureShape='blob'|'serpent'|'quadruped'|'winged'|'humanoid';
 /** A painting in the library, as the server lists it. Tags are the words it was painted for. */
-export interface LibraryAsset {id:string;kind:AssetKind;tags:string[];personality:GameMasterPersonality|null}
+export interface LibraryAsset {id:string;kind:AssetKind;subject?:string;tags:string[];personality:GameMasterPersonality|null}
 
 const PAINTING_ID=/^[a-f0-9]{32}$/;
 const PERSONALITIES=['steady','compassionate','severe','mischievous'] as const;
@@ -116,13 +116,28 @@ export interface WorldArtSelection {
 /** The best art for a world from the library and the curated catalogue. Pure and deterministic. */
 export function selectWorldArt(input:{brief:string;story:StoryBlueprint;personality:GameMasterPersonality;library:LibraryAsset[]}):WorldArtSelection{
  const {brief,story,personality,library}=input,words=worldWords(brief,story),fallback=SCENE_FOR_REGION[story.biome];
- const scenes=library.filter(asset=>asset.kind==='scene').map(asset=>({asset,score:assetScore(asset,words,personality)}))
+ const place=artWords(sceneDescription(brief,story)||sceneSubject(brief,story));
+ const scenes=library.filter(asset=>{
+  if(asset.kind!=='scene')return false;
+  // Specific art direction must match. A loose description can reuse a
+  // landscape that shares several words about the place itself.
+  if(story.landscape)return asset.subject?.startsWith(story.landscape+'. ');
+  return place.filter(word=>asset.tags.includes(word)).length>=Math.min(3,Math.ceil(place.length/2));
+ }).map(asset=>({asset,score:assetScore(asset,place,personality)}))
   .sort((a,b)=>b.score-a.score||a.asset.id.localeCompare(b.asset.id));
- const bestScene=scenes[0]&&scenes[0].score>=SCENE_MATCH?scenes[0].asset:undefined;
+ const bestScene=scenes[0]&&(story.landscape||scenes[0].score>=SCENE_MATCH)?scenes[0].asset:undefined;
  const creatures:Record<string,CreatureArt>={},missingCreatures:string[]=[];
  for(const {name,art} of plannedCreatures(story)){
-  const shape=creatureShape(`${name}. ${creatureRequest(brief,story,name)}`);
-  const found=library.filter(asset=>asset.kind==='creature'&&creatureMatches(asset,name,shape))
+  const request=creatureRequest(brief,story,name),shape=creatureShape(`${name}. ${request}`);
+  // Legacy tags may also contain every other monster in the world. Check the
+  // original subject, including explicit colours, counts and exclusions.
+  const subject=`${name}: ${request}`;
+  const found=library.filter(asset=>{
+   if(asset.kind!=='creature'||!creatureMatches(asset,name,shape))return false;
+   if(asset.subject===undefined)return !appearanceOf(story,name);
+   if(!request)return asset.subject.startsWith(name+': ');
+   return subject.length<=240&&asset.subject===subject;
+  })
    .sort((a,b)=>assetScore(b,words,personality)-assetScore(a,words,personality)||a.id.localeCompare(b.id))[0];
   if(found)creatures[name]={kind:'painted',id:found.id,fallback:art};
   else{creatures[name]={kind:'curated',key:art};missingCreatures.push(name);}
@@ -134,7 +149,7 @@ export function selectWorldArt(input:{brief:string;story:StoryBlueprint;personal
    colours they name. The game's rule comes second and covers only colour treatment and light (COLOUR_RULE); the browser
    then applies that rule to the finished picture (app/ui/art-grade.ts). Only words about rendering technique, lighting
    effects or medium are removed from the player's text, since those are the game's to decide. */
-const RENDER_WORDS=/\b(photo\w*|photoreal\w*|realistic|realism|hyper[- ]?real\w*|3d|three[- ]d|render\w*|cgi|octane|unreal\s*engine|blender|ray[- ]?trac\w*|hdr|8k|4k|bokeh|depth\s+of\s+field|film\s*grain|lens\s*flare|cinematic(?:\s+lighting)?|volumetric(?:\s+lighting)?|studio\s+lighting|dramatic\s+lighting|rim\s+light\w*|god\s*rays|bloom|oil\s*paint\w*|watercolou?r\w*|acrylic|gouache|impasto|airbrush\w*|sepia|monochrome|black\s+and\s+white|gr[ae]yscale|vaporwave|synthwave)\b/gi;
+const RENDER_WORDS=/\b(photo\w*|photoreal\w*|realistic|realism|hyper[- ]?real\w*|3d|three[- ]d|render\w*|cgi|octane|unreal\s*engine|blender|ray[- ]?trac\w*|hdr|8k|4k|bokeh|depth\s+of\s+field|film\s*grain|lens\s*flare|cinematic(?:\s+lighting)?|volumetric(?:\s+lighting)?|studio\s+lighting|dramatic\s+lighting|rim\s+light\w*|god\s*rays|bloom|oil\s*paint\w*|watercolou?r\w*|acrylic|gouache|impasto|airbrush\w*|sepia|monochrome|gr[ae]yscale|vaporwave|synthwave)\b/gi;
 /** A player's words, cleaned for a painting prompt: no rendering or lighting instructions, no markup, at most `max` characters. */
 export function styleSafeSubject(text:string,max=180){
  return text.replace(/[<>{}[\]\\|`~^]/g,' ').replace(RENDER_WORDS,' ').replace(/\s+/g,' ').replace(/\s+([,.;:!?])/g,'$1').replace(/(?:,\s*){2,}/g,', ').trim().slice(0,max).replace(/[,;:\s]+$/,'');
@@ -149,20 +164,20 @@ export const SHAPE_BODY:Record<CreatureShape,string>={
  blob:'its body is one single rounded blob shape with no legs, no feet, no arms and no hands, not humanoid, not a person, no clothing, holding nothing',
  serpent:'its body is one long limbless serpentine shape with no legs and no arms, not humanoid, not a person, no clothing',
  quadruped:'an animal on four legs with a horizontal body, not standing upright, not humanoid, not a person, no clothing',
- winged:'a winged creature with an animal body, not humanoid, not a person, no clothing',
+ winged:'a winged creature, with the specified body and wings',
  humanoid:'an upright humanoid body',
 };
 // Checked in this order, so the player's explicit words win: "a humanoid slime" stays humanoid, "a slime wolf" a blob.
 const SHAPE_WORDS:[CreatureShape,RegExp][]=[
  ['humanoid',/\b(humanoid|bipedal|two[- ]legged|walks? upright|person|man|woman|knight|soldier|warrior|bandit|goblin|troll|ogre|giant)\b/],
- ['blob',/\b(blob\w*|slime\w*|ooze\w*|jell(?:y|ies)|gelatinous|sphere|spherical|orb|ball|globe|round|rounded|bubble|amoeba|puddle|droplet|mound)\b/],
+ ['blob',/\b(blob\w*|slime\w*|ooze\w*|jell(?:y|ies)|gelatinous|sphere|spherical|orb|ball|globe|round(?:ed)? (?:body|shape|form)|bubble|amoeba|puddle|droplet|mound)\b/],
  ['serpent',/\b(serpent\w*|snake\w*|worm\w*|eel|eels|limbless|slither\w*|naga)\b/],
  ['quadruped',/\b(four[- ]legged|quadruped|hound\w*|wol(?:f|ves)|dog\w*|cat|cats|bear\w*|boar\w*|beast\w*|lizard\w*|horse\w*|stag\w*|fox\w*|tiger\w*|lion\w*)\b/],
  ['winged',/\b(winged|wings?|bird\w*|bats?|moths?|butterfl\w*|flying)\b/],
 ];
 /** The body shape a creature's description asks for, if any. */
 export function creatureShape(text:string):CreatureShape|undefined{
- const lower=text.toLowerCase();
+ const lower=text.toLowerCase().replace(/\b(?:no|not|non|without)[- ]+(?:a |any )?(?:humanoid|human|person|wings?|arms?|legs?|clothing)\b/g,'');
  return SHAPE_WORDS.find(([,pattern])=>pattern.test(lower))?.[0];
 }
 const sentences=(text:string)=>text.split(/(?<=[.!?;])\s+|\n+/).map(s=>s.trim()).filter(Boolean);
@@ -172,11 +187,19 @@ function mentionsCreature(sentence:string,name:string){
  const words=artWords(name),said=artWords(sentence);
  return words.length>0&&(words.every(w=>said.includes(w))||said.includes(words.at(-1)!));
 }
+function appearanceOf(story:StoryBlueprint,name:string){
+ return story.encounters?.flatMap(c=>c.enemies).find(e=>e.name===name&&e.appearance)?.appearance;
+}
 /** Everything the player (and the approved plan) said about one creature: sentences of the brief that name it or a word
     of its name, and plan events that describe it. This is what its painting is made from. */
 export function creatureRequest(brief:string,story:StoryBlueprint,name:string){
- const mentions=(s:string)=>mentionsCreature(s,name);
- const said=sentences(brief).filter(mentions);
+ // The approved description incorporates revisions and resolves pronouns.
+ const approved=appearanceOf(story,name);
+ if(approved)return approved;
+ const others=plannedCreatures(story).filter(c=>c.name!==name);
+ const mentions=(s:string)=>mentionsCreature(s,name)&&(!others.some(c=>s.toLowerCase().includes(c.name.toLowerCase()))||s.toLowerCase().includes(name.toLowerCase()));
+ const lines=sentences(brief);
+ const said=lines.filter((s,i)=>mentions(s)||i>0&&/^(?:it|its|they|their)\b/i.test(s)&&mentions(lines[i-1]));
  const events=(story.encounters??[]).filter(c=>c.enemies.some(e=>e.name===name)).flatMap(c=>c.event?[c.event.description]:[]).filter(mentions);
  const own=[...said,...events];
  // A plan event about the only creature in its chapter describes it even without its name ("a glossy blob…").
@@ -184,10 +207,13 @@ export function creatureRequest(brief:string,story:StoryBlueprint,name:string){
  return [...new Set(own)].join(' ');
 }
 /** What the scene shows: the player's words about the place (not the creatures, which have their own pictures), then the world and its places. */
-export function sceneSubject(brief:string,story:StoryBlueprint){
+function sceneDescription(brief:string,story:StoryBlueprint){
  const creatures=plannedCreatures(story);
- const place=sentences(brief).filter(s=>!creatures.some(c=>mentionsCreature(s,c.name))).join(' ');
- return [place,`${story.world}: ${story.locations.join(', ')}`].filter(Boolean).join('. ');
+ const lines=sentences(brief);
+ return story.landscape??lines.filter((s,i)=>!creatures.some(c=>mentionsCreature(s,c.name)||i>0&&/^(?:it|its|they|their)\b/i.test(s)&&mentionsCreature(lines[i-1],c.name))).join(' ');
+}
+export function sceneSubject(brief:string,story:StoryBlueprint){
+ return [sceneDescription(brief,story),`${story.world}: ${story.locations.join(', ')}`].filter(Boolean).join('. ');
 }
 const SCENE_FRAME='a wide landscape establishing view of the place, no characters, no creatures, no people, no text, no border, no frame, no signature';
 const CREATURE_FRAME='full body, the whole creature inside the frame, centered, plain white background, no ground, no scenery, no text, no border, no signature';

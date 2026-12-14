@@ -11,7 +11,7 @@ import {burstDamage,burstTargets,pushPath,ridgeBonus,THORN_DAMAGE} from '../../g
 import {TEMPER} from '../../game/temper';
 import {attackForecast,powerText} from './attack-roll';
 import {ActorPortrait} from './ActorArt';
-import {intentWords} from './IntentMarks';
+import {actorEffects,intentWords} from './actor-hints';
 import Modal from './Modal';
 import './attack-details.css';
 
@@ -61,6 +61,7 @@ export default function AttackDetails({game,hero,target,onClose}:Props){
     <div><h3>{target.name}</h3><p>{target.hp}/{target.maxHp} HP · AC {basic.ac} · {distance} {distance===1?'tile':'tiles'} away</p>
      {target.keeper&&target.plan?<p>Next move · {KEEPER_PROFILE[target.keeper].moveName}. Watch the marked tiles.</p>:intent?<p>{intent}</p>:null}</div>
    </div>
+   {actorEffects(game,target).map(effect=><p key={effect.label} className="od-note"><strong>{effect.label}</strong> · {effect.detail}</p>)}
    {target.role?<p><strong>{FOE_ROLE[target.role].name}</strong> · {FOE_ROLE[target.role].text}</p>:null}
    {target.temper&&<p className="od-tip"><strong>{TEMPER[target.temper].name}</strong> · {target.reacted?'Reaction spent.':`Once at ${Math.floor(target.maxHp/2)} HP or less. ${TEMPER[target.temper].text}`}</p>}
    <p className="od-formula">{hero.name} {basic.sure?'hits on anything but a natural 1.':<>rolls <strong>d20 + {basic.bonus}</strong> against <strong>AC {basic.ac}</strong>. A natural 1 misses and a natural 20 always hits.</>}</p>

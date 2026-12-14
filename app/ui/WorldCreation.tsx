@@ -9,7 +9,7 @@ import {SCENE_FOR_BIOME,TALES} from '../../game/presets';
 import {requestWorldArt,useWorldScene,worldArtSummary} from './world-art-view';
 import {useCreation} from './useCreation';
 import {useLiveNarrator} from './useLiveNarrator';
-import {adoptLegacyAIUnlock,useAIPreference,useAIAvailability} from './ai-preferences';
+import {adoptLegacyAIUnlock,useAIPreference} from './ai-preferences';
 import LiveTranscript from './LiveTranscript';
 import RequestedStructures from './RequestedStructures';
 import QuestDraftTools,{type DraftControls} from './QuestDraftTools';
@@ -29,11 +29,11 @@ export function restoreWorldDraft(raw:unknown):WorldDraft{
   proposalKind:d.proposalKind==='AI proposal'||d.proposalKind==='Starter world'?d.proposalKind:'Built-in proposal',
   roll:typeof d.roll==='number'&&Number.isInteger(d.roll)&&INSPIRATIONS[d.roll]?d.roll:undefined};
 }
-type Props={controls:DraftControls;scope:string;profile:NarratorProfile;navigation:QuestNavigation;nextLabel:string;draft:WorldDraft;update:(patch:Partial<WorldDraft>)=>void;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void;onAISettings?:()=>void};
+type Props={controls:DraftControls;scope:string;profile:NarratorProfile;navigation:QuestNavigation;nextLabel:string;draft:WorldDraft;update:(patch:Partial<WorldDraft>)=>void;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void};
 
-export default function WorldCreation({controls,scope,profile,navigation,nextLabel,draft,update,personality,initialBrief,approved,onApprove,onBack,onContinue,onAISettings}:Props){
+export default function WorldCreation({controls,scope,profile,navigation,nextLabel,draft,update,personality,initialBrief,approved,onApprove,onBack,onContinue}:Props){
  const [savedAI,setSavedAI]=useAIPreference();
- const access=useAIAvailability(savedAI);
+ const access=controls.access;
  const creation=useCreation(scope);
  const speaker=gameMasterName(profile)??GAME_MASTER_TITLE;
  const lines:Line[]=draft.lines?.length?draft.lines:[{role:'narrator',text:GAME_MASTER_PERSONALITIES[personality].greeting}];
@@ -63,12 +63,12 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
   reviewWorld();
  },[proposal]);
  useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
- useEffect(()=>{if(access)adoptLegacyAIUnlock(access.unlocked);},[access]);
+ useEffect(()=>{if(savedAI&&access)adoptLegacyAIUnlock(access.unlocked);},[access,savedAI]);
 
  const checkingAI=savedAI&&access===undefined;
  const aiBlocked=savedAI&&(!access?.unlocked||!access.configured?.adventures);
  const voiceAvailable=savedAI&&!aiBlocked&&!!access?.audioAvailable;
- const shown=proposal??approved,paintArt=!!access?.worldArtAvailable;
+ const shown=proposal??approved,paintArt=savedAI&&!aiBlocked&&!!access?.worldArtAvailable;
  const preview=useWorldScene(shown??undefined,shown?.biome??'woodland','preview');
  const context=JSON.stringify({focus:'story',personality,world:shown?.world,synopsis:shown?.synopsis.slice(0,400)});
  const live=useLiveNarrator({enabled:voiceAvailable,scope,narrator:profile,context,onRequest:text=>requestRef.current(text)});
@@ -133,19 +133,18 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
    <QuestSteps {...navigation} busy={artWork!=='idle'} onGo={step=>{if(step!==1)leave(()=>navigation.onGo(step));}}/></header>
   <div className="world-columns">
    <section className="realm-panel world-conversation" aria-label="World prompt and conversation">
-    <div className="world-speaker">{profile.guise?<GameMasterPortrait profile={profile} size={56}/>:<span className="gm-unformed" aria-hidden="true">✦</span>}<div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}<span>{GAME_MASTER_PERSONALITIES[personality].label} · {checkingAI?'Checking AI…':aiBlocked?'AI unavailable':savedAI?'AI storyteller':'Built-in storyteller'}</span></div></div>
+    <div className="world-speaker">{profile.guise?<GameMasterPortrait profile={profile} size={56}/>:<span className="gm-unformed" aria-hidden="true">✦</span>}<div><strong>{speaker}</strong>{speaker!==GAME_MASTER_TITLE?<span>{GAME_MASTER_TITLE}</span>:null}{profile.guise?<span>{GAME_MASTER_PERSONALITIES[personality].label}</span>:null}</div></div>
     <p className="world-reply" role="status">{creation.pending?`${speaker} is shaping your world…`:lastReply}</p>
     <form className="world-form" onSubmit={event=>{event.preventDefault();void send();}}>
      <label htmlFor="world-message">{shown?'What would you change?':'Describe your world (optional)'}</label>
      <textarea ref={prompt} id="world-message" maxLength={WORLD_PROMPT_LIMIT} value={message} rows={4} onChange={e=>{latestMessage.current=e.target.value;update({message:e.target.value});}}
-      placeholder={shown?'Ask a question or describe a change to the draft.':'A coastal city named Veyra. Chapter 1 has a tower called the Bellhouse. Monsters: glass wolves. Event: a sudden storm.'}
+      placeholder={shown?'Ask a question or describe a change to the draft.':'A sudden storm traps us in a coastal city guarded by glass wolves…'}
       onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();void send();}}}/>
-     {checkingAI?null:aiBlocked?<p role="status">AI adventures are unavailable here. Use the built-in storyteller or check AI Features. Your message stays here.</p>
+     {checkingAI?null:aiBlocked?<p role="status">The storyteller is unavailable. Your message is still here.</p>
       :creation.error?<p role="alert">{creation.error}</p>:null}
-     <div className="world-actions"><RealmButton type="submit" variant="primary" disabled={creation.pending||aiBlocked||artWork!=='idle'||!!shown&&!message.trim()}>{shown?'Send message':!message.trim()?(savedAI?'Surprise me with AI':'Surprise me'):savedAI?'Create world with AI':'Create world'}</RealmButton>
+     <div className="world-actions"><RealmButton type="submit" variant="primary" disabled={creation.pending||aiBlocked||artWork!=='idle'||!!shown&&!message.trim()}>{shown?'Send message':!message.trim()?'Surprise me':'Create world'}</RealmButton>
       {creation.pending?<button type="button" className="qs-link" onClick={creation.cancel}>Cancel</button>:null}
       {savedAI&&!checkingAI&&!creation.pending&&(aiBlocked||creation.error)?<button type="button" className="qs-link" onClick={()=>{creation.setError('');setSavedAI(false);}}>Use built-in storyteller</button>:null}
-      {!creation.pending&&onAISettings?<button type="button" className="qs-link" onClick={onAISettings}>AI Features</button>:null}
      </div>
     </form>
     {lines.length>1?<details className="world-history"><summary>Conversation</summary><ol>{lines.map((entry,index)=><li key={index}><strong>{entry.role==='player'?'You':speaker}</strong><p>{entry.text}</p></li>)}</ol></details>:null}
@@ -155,10 +154,11 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
      <div className="world-preview-body">
       <p className="realm-eyebrow">{proposal?proposalKind:'Approved world'} · {shown.biome}</p>
       <h2>{shown.title}</h2><p>{shown.world} · {shown.timeline}</p><p>{shown.synopsis}</p>
+      {shown.landscape?<p>{shown.landscape}</p>:null}
       <h3>Places</h3><ol>{shown.locations.map((place,index)=><li key={index}>{place}</li>)}</ol>
       <RequestedStructures structures={shown.structures}/>
       {shown.encounters?.length?<><h3>Encounters</h3><ul>{shown.encounters.map(entry=><li key={entry.chapter}>
-       <strong>Chapter {entry.chapter}</strong>{entry.enemies.length?<p>{entry.enemies.map(enemy=>enemy.name).join(' · ')}</p>:null}
+       <strong>Chapter {entry.chapter}</strong>{entry.enemies.length?<p>{entry.enemies.map(enemy=>enemy.appearance?`${enemy.name} — ${enemy.appearance}`:enemy.name).join(' · ')}</p>:null}
        {entry.event?<p>{entry.event.name} · {entry.event.kind}. {entry.event.description}</p>:null}</li>)}</ul></>:null}
       {shown.allowOptionalStructures===false?<p>Only the structures listed here will appear.</p>:null}
       {!proposal&&shown.art?<p className="world-art-source">{worldArtSummary(shown.art)}</p>:null}
@@ -167,7 +167,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
        <RealmButton disabled={creation.pending||artWork!=='idle'} onClick={revise}>Revise</RealmButton>
        <button type="button" className="qs-link" disabled={creation.pending||artWork!=='idle'} onClick={()=>{version.current++;update({brief:undefined,proposal:undefined});setArtNote('');revise();}}>Discard proposal</button></div>
        <p className="world-art-hint">{paintArt?'Approving can use the shared allowance to paint new scenes and creatures.':'On approval, the server matches your brief and world to existing art for free.'}</p></>:null}
-      {!aiBlocked?<button type="button" className="qs-link world-reroll" disabled={creation.pending||artWork!=='idle'} onClick={()=>void converse(brief,false,true)}>{savedAI?'Reroll world with AI':'Reroll world'}</button>:null}
+      {!aiBlocked?<button type="button" className="qs-link world-reroll" disabled={creation.pending||artWork!=='idle'} onClick={()=>void converse(brief,false,true)}>Reroll world</button>:null}
      </div></>:<><img className="world-preview-art" src={SCENE_FOR_BIOME[tale.biome].scene} alt=""/><div className="world-preview-body">
       <h2>Start with a tale</h2><p>Prefer a ready-made world? Pick one to explore or revise.</p>
       <label className="world-starter">Starter worlds<select value={starter} onChange={event=>update({starter:event.target.value})}>{TALES.map(tale=><option key={tale.id} value={tale.id}>{tale.title}</option>)}</select></label>

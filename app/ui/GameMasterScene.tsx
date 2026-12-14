@@ -3,11 +3,11 @@ import {useOpenCue} from './sound/useCue';
 import {useLayoutEffect,useRef,type ReactNode} from 'react';
 import type {Biome,GameState} from '../../game/types';
 import {GuideImage,gameMasterArt} from './GameMasterArt';
-import {useTheme} from './Theme';
+import {worldLight} from './world-light';
 import {useWorldScene} from './world-art-view';
 import './gm-scene.css';
 
-/** The region behind the Game Master, by day or after dusk (design canvas: World page mood boards). Follows Time of day. */
+/** The region behind the Game Master follows the saved chapter's light. */
 const REGION:Record<Biome,string>={woodland:'lanternwood',ruins:'reach',coast:'saltreach'};
 export const regionScene=(biome:Biome,night:boolean)=>`/art/scenes/region-${REGION[biome]??'lanternwood'}-${night?'dusk':'day'}.svg`;
 
@@ -23,8 +23,8 @@ export default function GameMasterScene({game,label,eyebrow,title,talking=false,
   return()=>{el?.removeEventListener('cancel',cancel);el?.close()};
  },[]);
  const figure=gameMasterArt(game.options.creation?.narrator);
- const night=useTheme().resolvedColorMode==='dark',backdrop=useWorldScene(game.options.creation?.story,game.options.biome,'backdrop',night);
- return <dialog ref={dialog} className={`gm-scene realm ${night?'dusk':'day'} ${className}`} aria-label={label} onKeyDown={onKeyDown}>
+ const light=worldLight(game),night=light==='Night'||light==='Dusk',backdrop=useWorldScene(game.options.creation?.story,game.options.biome,'backdrop',night);
+ return <dialog data-light={light} ref={dialog} className={`gm-scene realm ${night?'dusk':'day'} ${className}`} aria-label={label} onKeyDown={onKeyDown}>
   <img className={`gm-backdrop${backdrop.painted?' painted':''}`} src={backdrop.src} alt="" aria-hidden="true"/>
   <div className="gm-wash" aria-hidden="true"/>
   <div className="gm-stage">

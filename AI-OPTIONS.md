@@ -37,6 +37,8 @@ See [AI-SETUP.md](AI-SETUP.md) for local setup, secure provisioning, explicit op
 
 ## Painted heroes (images)
 
-The player can draw their hero locally or choose **Paint them with AI** where painting is configured. The appearance brief is up to 200 characters, and the hero’s class determines their gear. The server applies the existing style framing, moderation, allowance and image checks. Usable paintings are stored by id in D1 and the client cuts them into the roster frame. The Ever-Speaking One uses the bundled tower illustration.
+Heroes start with a local drawing. **Change them → Paint a portrait** opens an editable copy of the hero brief (up to 240 characters). Game Masters start with a choice of illustrations and can be painted from up to 200 characters. Painting requires a separate click and uses the existing moderation checks and daily allowance. D1 stores the resulting pictures by ID.
 
-The LoRA is trained on FLUX.1 [dev], whose model licence is non-commercial; read [BFL's terms](https://bfl.ai/legal/non-commercial-license-terms) before any commercial release. Players' own heroes are painted the same way (the class sets the gear in the prompt); the picture reaches only that player's hero on the board, and changes no rule.
+World proposals can carry a landscape description and a short description for each creature. These appear in the review before painting and let players correct names, colours, body shapes and other details. The painter uses the approved descriptions, checks for matching earlier work and falls back to the game’s own pictures when custom art is unavailable. No additional model call is needed to extract these details.
+
+The LoRA is trained on FLUX.1 [dev], whose model licence is non-commercial; read [BFL's terms](https://bfl.ai/legal/non-commercial-license-terms) before any commercial release. A hero’s class supplies visual defaults when the player leaves their look open. Each picture belongs to one hero and has no effect on the rules.

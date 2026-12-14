@@ -47,7 +47,7 @@ export default function HeroIdeas({scope,story,narrator,generated,note,setNote,o
     <label htmlFor="hero-direction">What should the heroes have in common? <span>(optional)</span></label>
     <div className="ideas-prompt">
      <textarea rows={2} id="hero-direction" value={note} maxLength={240} disabled={creation.pending} placeholder="A debt to the missing keeper" onChange={event=>setNote(event.target.value)}/>
-     <RealmButton variant="primary" disabled={creation.pending} onClick={()=>void generate()}>{creation.pending?'Writing…':'Suggest three with AI'}</RealmButton>
+     <RealmButton variant="primary" disabled={creation.pending} onClick={()=>void generate()}>{creation.pending?'Writing…':'Suggest three'}</RealmButton>
     </div>
     <p className="qs-note">Uses the shared AI budget. OpenAI receives the approved world, Game Master and this note.</p>
    </div>:enabled?<p className="qs-note">AI suggestions aren’t available right now. You can still choose a built-in hero.</p>:null}

@@ -60,7 +60,7 @@ export default function NarrationControls({game,room,session,caption,preferences
   {game.options.aiEnabled?<small className="gm-note">{record?.source==='openai'?'AI narration':'Built-in narration'}</small>:null}
   <button type="button" className="gm-link" onClick={()=>{stop();setState('idle');onListen(caption);}} disabled={muted}><Icon name="sound" size={15}/>Device voice</button>
   {canGenerate&&state!=='unavailable'?<button type="button" className="gm-link" onClick={()=>void read()} disabled={muted} aria-pressed={reading}>
-   <Icon name={reading?'close':'sound'} size={15}/>{state==='loading'?'Cancel AI reading':state==='playing'?'Stop AI voice':state==='ready'?'Play AI voice':'Read with AI'}
+   <Icon name={reading?'close':'sound'} size={15}/>{state==='loading'?'Cancel reading':state==='playing'?'Stop reading':state==='ready'?'Play voice':'Read aloud'}
   </button>:null}
   <small role="status" className="gm-note">{muted?'Voice volume is muted.':state==='unavailable'?'AI voice is unavailable. Try the device voice.':state==='loading'?'Preparing voice…':canGenerate&&state==='idle'?'AI uses the shared allowance.':''}</small>
  </div>;

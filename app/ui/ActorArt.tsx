@@ -2,6 +2,7 @@
 import {usePaintedTick} from './painted-portrait';
 import {memo} from 'react';
 import type {Actor,Biome} from '../../game/types';
+import {HeroPose,type Pose} from './HeroPose';
 import {HeroArt} from './Art';
 import {ENEMY_ART} from './enemy-art-data';
 import {enemyArtKey,heroDrawing,heroPlacement,enemyPlacement,heroPortraitBox,enemyPortraitBox,paintedCreaturePlacement,paintedCreaturePortraitBox,type Placement} from './actor-art';
@@ -20,14 +21,15 @@ export function actorFigure(actor:Actor,biome:Biome):{src:string;place:Placement
 }
 
 /** An upright figure standing on its tile in the scene view. The image ignores the pointer; a body-sized area takes clicks. */
-export const ActorSprite=memo(function ActorSprite({actor,biome}:{actor:Actor;biome:Biome}){
+export const ActorSprite=memo(function ActorSprite({actor,biome,pose}:{actor:Actor;biome:Biome;pose?:Pose}){
  usePaintedTick();useWorldArtTick(); // A painted hero or creature swaps in once the browser has cut it out.
  const figure=actorFigure(actor,biome);
  if(!figure)return <svg x="-25" y="-45" width="50" height="58" viewBox="0 0 80 90"><HeroArt heroClass={actor.heroClass} color={actor.color} enemy={actor.enemy}/></svg>;
  const {src,place,enemy}=figure,hitTop=Math.max(place.top,-110);
+ const image=<image href={src} x={place.x} y={place.y} width={place.width} height={place.height} preserveAspectRatio="none" pointerEvents="none" transform={enemy?'scale(-1 1)':undefined}/>;
  // Creature art faces right; enemies enter from the far side of the board, so they turn to face the party.
  return <g className="actor-sprite">
-  <image href={src} x={place.x} y={place.y} width={place.width} height={place.height} preserveAspectRatio="none" pointerEvents="none" transform={enemy?'scale(-1 1)':undefined}/>
+  {!enemy&&pose?<HeroPose actor={actor} preset={heroDrawing(actor).preset} pose={pose} place={place}>{image}</HeroPose>:image}
   <rect className="actor-hit" x={-21} y={hitTop} width={42} height={-hitTop+8} fill="transparent"/>
  </g>;
 });

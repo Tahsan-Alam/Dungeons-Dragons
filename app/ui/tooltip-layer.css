@@ -6,6 +6,11 @@
  overflow:hidden;overflow-wrap:anywhere;text-align:left;white-space:normal;
  animation:button-tooltip-in 110ms ease-out both;
 }
+.app-button-tooltip.actor-tooltip{padding:12px 14px;font:500 13px/1.42 Inter,system-ui,sans-serif;background:#101923f7;color:#e3eaf2;border-color:#60798d;box-shadow:0 6px 20px #0004}
+.actor-tooltip>span:first-child{display:grid;gap:6px}
+.actor-tooltip>span:first-child>span:first-child{padding-bottom:6px;border-bottom:1px solid #405368}
+.actor-tooltip strong{color:#f6dbac;font-weight:700}
+.actor-tooltip>span:first-child>span:first-child strong{font-size:14px}
 .app-button-tooltip[hidden]{display:none!important}
 .app-button-tooltip::backdrop{background:transparent;pointer-events:none}
 .app-button-tooltip-shortcut{display:block;margin-top:5px;font:11px/1.4 var(--mono);color:var(--muted);font-weight:400}

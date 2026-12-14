@@ -53,7 +53,7 @@ export default function OwnHeroBench({hero,own,setOwn,replaces}:{hero:HeroPreset
    <label className="qs-own-who"><span className="realm-eyebrow">Who are they? <em>For the story</em></span>
     <textarea name="own-hero-who" value={own.who} maxLength={240} rows={2} placeholder="Optional. For example: a fisher’s daughter who left home to find her brother." onChange={e=>set({who:e.target.value})}/></label>
    {own.name||own.who||own.paintDescription||own.portrait||paintings.length?<button type="button" className="qs-own-chip qs-own-reset" onClick={()=>setOwn({...OWN_HERO_DEFAULT,mode:own.mode})}>Start again with a blank hero</button>:null}
-   <p className="qs-own-note">Your hero plays as a {ownHeroClassName(own.heroClass).toLowerCase()}: the class sets every rule{painting?' and the gear they are painted with':''}. Sealed notes belong to the sixteen heroes, so yours keeps none.</p>
+   <p className="qs-own-note">Your hero plays as a {ownHeroClassName(own.heroClass).toLowerCase()}: the class sets every rule{painting?'. Describe their look above, including anything you want to keep':''}. Sealed notes belong to the sixteen heroes, so yours keeps none.</p>
   </div>
  </div>;
 }

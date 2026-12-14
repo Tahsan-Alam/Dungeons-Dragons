@@ -233,6 +233,8 @@ html[data-color-mode][data-theme] .ph .ph-board .board-tools i{width:1px;height:
 .ph .board-route-cost{max-width:230px;font:600 12px/1.4 Inter,system-ui,sans-serif;background:#101821;color:#e9f4ff;border-color:#6889a1}
 .ph .board-route-cost.danger{color:#ffd7bd;border-color:#ec9166}
 /* Tactics edition: a foe's announced next move in the foe list, its kind on the card, and the free technique. */
+.ph-member-info small.ph-condition{color:#f5d69d;font-size:12px}
+.hs-effects>div+div{margin-top:5px}
 .ph-member-info small.ph-intent{color:#f3946a}
 .ph-target .ph-fact.role{order:5}
 .ph .ph-action.technique small{color:#f0cf86}

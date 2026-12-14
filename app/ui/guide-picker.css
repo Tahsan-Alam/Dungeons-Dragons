@@ -1,0 +1,29 @@
+﻿dialog.modal.guide-picker{width:min(780px,94vw);max-height:90dvh;background:linear-gradient(135deg,#1a2838,#0e1824);color:#f1e6d2;border:1px solid #6b7483;overflow:auto}
+.guide-picker .modal-head h2{color:#f4dfb5;font:600 clamp(19px,3vw,28px)/1.2 var(--realm-serif)}
+.guide-shelf{box-sizing:border-box;width:100%;padding:clamp(12px,3vw,24px);display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:#d1deeb;font:400 14px/1.45 var(--body)}
+.guide-shelf p{margin:0;color:#b7c8da}
+.guide-bar,.guide-bar>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.guide-bar{justify-content:space-between}
+.guide-shelf input[type=search]{min-height:42px;box-sizing:border-box;width:100%;background:#0b141f;border:1px solid #53667c;color:#f3e9d5;padding-inline:12px;font:400 16px var(--body)}
+.guide-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:max-content;gap:10px;max-height:49dvh;overflow:auto;overscroll-behavior:contain;padding:4px;user-select:none}
+.guide-manage,.guide-confirm{display:grid;gap:8px}
+html:root[data-color-mode][data-theme] body .guide-shelf button{
+ display:flex;justify-content:center;align-items:center;gap:6px;min-height:42px;border:1px solid #465974;box-shadow:none;border-radius:2px;
+ padding:7px 12px;font:600 14px var(--body);background:#192637;color:#ede6d9;text-transform:none;letter-spacing:0;transform:none
+}
+html:root[data-color-mode][data-theme] body .guide-shelf button.guide-tile{position:relative;flex-direction:column;min-width:0;min-height:max-content;height:auto;padding:12px 5px;gap:4px}
+.guide-tile img{flex:none;width:clamp(64px,9vw,98px);aspect-ratio:1;object-fit:cover;object-position:50% 30%;border-radius:50%;border:1px solid #bf9a62}
+.guide-tile strong{font:600 16px/1.2 var(--realm-serif);width:100%;overflow-wrap:anywhere}
+.guide-tile span{font-size:12px;color:#b9cadd}
+.guide-tile i{position:absolute;top:6px;right:6px;width:18px;height:18px;display:grid;place-items:center;background:#101b2b;border:1px solid #88a1b8}
+html:root[data-color-mode][data-theme] body .guide-shelf button:is(:hover,:focus-visible):enabled{background:#283d53;border-color:#a3d8ff}
+html:root[data-color-mode][data-theme] body .guide-shelf button:is([aria-checked=true],[aria-pressed=true]){color:#ffe4b4;background:#49351e;border-color:#edc98a}
+html:root[data-color-mode][data-theme] body .guide-shelf .guide-danger{color:#ffb9ac}
+html:root[data-color-mode][data-theme] body .guide-shelf button:disabled{opacity:.55}
+@media(max-width:660px){
+ .guide-shelf{gap:10px}
+ .guide-picker .modal-head{padding:14px}
+ .guide-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:40dvh}
+ html:root[data-color-mode][data-theme] body .guide-shelf .guide-bar button{font-size:13px;padding-inline:8px}
+ .guide-tile span{font-size:11px}
+}

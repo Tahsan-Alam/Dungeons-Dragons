@@ -5,13 +5,13 @@ import {aiAccessState,aiFeatureEnabled,accessConfigured} from '../../../../serve
 import {aiCaps} from '../../../../server/ai-config';
 import {BudgetLedger,D1Ledger} from '../../../../server/ai-ledger';
 import {D1RateLimiter} from '../../../../server/rate-limit';
-import {D1ImageStore,IMAGES_PER_PAINT,imagesConfigured,imagesPerPlayerDay,paintPicture,parsePaintRequest} from '../../../../server/ai-image';
+import {D1ImageStore,IMAGES_PER_PAINT,PAINT_DESCRIPTION_MAX,imagesConfigured,imagesPerPlayerDay,paintPicture,parsePaintRequest} from '../../../../server/ai-image';
 
 /** Paint a hero or a Game Master. The image is stored and returned by id. */
 export async function POST(request:Request){
  return handle(async()=>{
-  const input=parsePaintRequest(await body(request));
-  if(!input)throw new RoomError('Choose a character and describe them in 3 to 200 characters.');
+  const data=await body(request),input=parsePaintRequest(data);
+  if(!input)throw new RoomError(`Choose a character and describe them in 3 to ${data.kind==='master'?200:PAINT_DESCRIPTION_MAX} characters.`);
   if(!aiFeatureEnabled(request,'paint'))throw new RoomError('Character painting is switched off on this device. Enable it in AI Features to paint.',403,'AI_PAINT_DISABLED');
   await throttle(request,'creator');
   if(!accessConfigured(env)||!imagesConfigured(env))throw new RoomError('Painting is not set up on this server. You can still draw them.',503,'PAINT_UNAVAILABLE');

@@ -2,8 +2,8 @@ import {RoomError} from './rooms.ts';
 import type {BudgetLedger} from './ai-ledger.ts';
 import {descriptionFlagged,falPaint,imagesConfigured,type ImageEnv,type ImageStore} from './ai-image.ts';
 import {borrowedName} from '../game/paint-words.ts';
-import {creationText,parseStory,type StoryBlueprint} from '../game/creation.ts';
-import {creatureRequest,creatureShape,libraryTags,isPersonality,plannedCreatures,sceneSubject,selectWorldArt,styleSafeSubject,worldCreaturePrompt,worldScenePrompt,worldWords,
+import {WORLD_PROMPT_LIMIT,creationText,parseStory,type StoryBlueprint} from '../game/creation.ts';
+import {artWords,creatureRequest,creatureShape,libraryTags,isPersonality,plannedCreatures,sceneSubject,selectWorldArt,worldCreaturePrompt,worldScenePrompt,
  type AssetKind,type CreatureShape,type LibraryAsset,type WorldArt} from '../game/world-art.ts';
 import type {GameMasterPersonality} from '../game/game-master.ts';
 
@@ -11,7 +11,7 @@ import type {GameMasterPersonality} from '../game/game-master.ts';
    1. selects from the asset library (earlier paintings) and the curated catalogue — free, always;
    2. only when the player asked for paid World art and the owner configured painting, paints what nothing fits:
       the scene, then up to MAX_NEW_CREATURES creatures, each with the style LoRA and the fixed style frame;
-   3. files every new painting in the library under the world's words, so later worlds can reuse it at no cost.
+   3. files every new painting in the library under its own subject, so later worlds can reuse it at no cost.
    Each painting has its own ledger reservation and counts against the player's daily world-art allowance; anything
    refused, flagged or failed keeps its curated fallback. The browser checks each painting's style before showing it
    and reports one that fails, which takes it out of the library. */
@@ -33,11 +33,11 @@ export interface AssetLibrary {
 export class D1AssetLibrary implements AssetLibrary {
  private db:D1Database;constructor(db:D1Database){this.db=db;}
  async list(){
-  const {results}=await this.db.prepare("SELECT id, kind, tags, personality FROM world_assets WHERE status = 'ready' ORDER BY created_at DESC LIMIT 400").all<{id:string;kind:string;tags:string;personality:string|null}>();
+  const {results}=await this.db.prepare("SELECT id, kind, tags, personality, subject FROM world_assets WHERE status = 'ready' ORDER BY created_at DESC LIMIT 400").all<{id:string;kind:string;tags:string;personality:string|null;subject:string}>();
   return (results??[]).flatMap(row=>{
    let tags:unknown;try{tags=JSON.parse(row.tags)}catch{return []}
    return (row.kind==='scene'||row.kind==='creature')&&Array.isArray(tags)&&tags.every(t=>typeof t==='string')
-    ?[{id:row.id,kind:row.kind as AssetKind,tags:tags as string[],personality:isPersonality(row.personality)?row.personality:null}]:[];
+    ?[{id:row.id,kind:row.kind as AssetKind,subject:row.subject,tags:tags as string[],personality:isPersonality(row.personality)?row.personality:null}]:[];
   });
  }
  async add(asset:LibraryAsset&{subject:string},now:number){
@@ -51,7 +51,7 @@ export class D1AssetLibrary implements AssetLibrary {
 }
 export class MemoryAssetLibrary implements AssetLibrary {
  rows=new Map<string,LibraryAsset&{subject:string;status:'ready'|'rejected'}>();
- async list(){return [...this.rows.values()].filter(r=>r.status==='ready').map(({id,kind,tags,personality})=>({id,kind,tags,personality}));}
+ async list(){return [...this.rows.values()].filter(r=>r.status==='ready').map(({id,kind,tags,personality,subject})=>({id,kind,tags,personality,subject}));}
  async add(asset:LibraryAsset&{subject:string}){if(!this.rows.has(asset.id))this.rows.set(asset.id,{...asset,status:'ready'});}
  async reject(id:string){const row=this.rows.get(id);if(!row||row.status!=='ready')return false;row.status='rejected';return true;}
 }
@@ -60,7 +60,7 @@ export interface WorldArtRequest {brief:string;story:StoryBlueprint;personality:
 /** A world-art request: the brief (may be empty for a starter world), the approved plan, the personality, whether to paint. */
 export function parseWorldArtRequest(v:Record<string,unknown>):WorldArtRequest|null{
  const brief=typeof v.brief==='string'?v.brief.replace(/\s+/g,' ').trim():'';
- if(brief&&!creationText(brief,1200))return null;
+ if(brief&&!creationText(brief,WORLD_PROMPT_LIMIT))return null;
  const story=parseStory(v.story);
  if(!story||!isPersonality(v.personality)||typeof v.generate!=='boolean'||typeof v.requestId!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(v.requestId))return null;
  const {art:_drop,...plan}=story;void _drop;
@@ -89,14 +89,14 @@ export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise
  if(!imagesConfigured(deps.env))return {art,reused,painted:0,note:'Painting is not set up on this server, so the closest existing art is used.'};
  // The player's words reach the painter only after the same checks as hero painting.
  // Moderation sees everything the player wrote; the scene is painted from their words about the place.
- const subject=styleSafeSubject(request.brief||`${request.story.world}, ${request.story.locations.join(', ')}`,1200);
  const scene=sceneSubject(request.brief,request.story);
- const borrowed=borrowedName(`${request.brief} ${plannedCreatures(request.story).map(c=>c.name).join(' ')}`);
+ const creatures=plannedCreatures(request.story).map(({name})=>name+' '+creatureRequest(request.brief,request.story,name));
+ const subject=[request.brief,scene,...creatures].join('\n');
+ const borrowed=borrowedName(subject);
  if(borrowed)return {art,reused,painted:0,note:`“${borrowed}” belongs to another story, so the closest existing art is used.`};
  try{if(await descriptionFlagged(subject,deps.env,deps.fetcher??fetch,deps.signal))return {art,reused,painted:0,note:'That world can’t be painted, so the closest existing art is used.'};}
  catch{return {art,reused,painted:0,note:'The painter couldn’t check the description just now, so the closest existing art is used.'};}
 
- const words=worldWords(request.brief,request.story);
  type Job={kind:AssetKind;name?:string;shape?:CreatureShape;said?:string;prompt:string;size:{width:number;height:number};slot:string};
  const jobs:Job[]=[];
  if(selection.missing.scene)jobs.push({kind:'scene',said:scene,prompt:worldScenePrompt(scene,request.personality),size:SCENE_SIZE,slot:'scene'});
@@ -108,7 +108,7 @@ export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise
  const results=await Promise.allSettled(allowed.map(async job=>{
   const id=await falPaint({prompt:job.prompt,...job.size,key:`world-art:${request.requestId}:${job.slot}`,scope:`world-art:${day}`,loraScale:job.kind==='scene'?WORLD_LORA_SCALE.scene:WORLD_LORA_SCALE.creature},deps);
   // The painting is used even if filing it for later worlds fails.
-  await deps.library.add({id,kind:job.kind,tags:libraryTags(job.kind,words,job.name,job.shape),personality:request.personality,subject:job.kind==='scene'?scene:`${job.name}: ${job.said}`},now).catch(()=>{});
+  await deps.library.add({id,kind:job.kind,tags:libraryTags(job.kind,artWords(job.said??''),job.name,job.shape),personality:request.personality,subject:job.kind==='scene'?scene:`${job.name}: ${job.said}`},now).catch(()=>{});
   return {job,id};
  }));
  let painted=0;

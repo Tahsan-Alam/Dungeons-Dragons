@@ -74,12 +74,29 @@ const hooks=[
  'My shadow disappeared three nights ago.', 'I keep a key that opens the wrong doors.',
  'I recognise the song behind the fog.', 'I’m tracking a thief who leaves silver footprints.',
 ];
+/** Only pin an unambiguous name in a character brief. Let the writer interpret
+ * references to other people, places and pets. */
+export function characterName(brief:string){
+ const cue=/\b(?:called|named|name is)\s+/i.exec(brief);
+ if(!cue||/\b(?:called|named|name is)\s+/i.test(brief.slice(cue.index+cue[0].length)))return;
+ const before=brief.slice(0,cue.index).trim();
+ if(before&&!/\b(?:hero|character|master|storyteller|spirit|clown|mage|rogue|cleric|bard|knight|guardian|druid|ranger|wizard|warrior|elf|dwarf|healer|their|his|her|my)$/i.test(before))return;
+ return nameAfterCue(brief.slice(cue.index+cue[0].length));
+}
+export function nameAfterCue(rest:string){
+ const quoted=/^["“]([^"”<>]{1,28})["”]/u.exec(rest);
+ if(quoted)return quoted[1].trim();
+ const name=rest.split(/[.,;:!?]|\s+(?:with|who|from|in|and|wearing|is|has|that|but|whose|to)\b/i,1)[0].trim();
+ if(!/^[\p{L}][\p{L}’'-]*(?:\s+[\p{L}][\p{L}’'-]*){0,3}$/u.test(name))return;
+ return name?.trim().replace(/\s+/g,' ');
+}
+
 export function rollHero(prompt:string,roll:number,story?:StoryBlueprint):HeroProfile{
  const clue=prompt.replace(/[<>\u0000-\u001f\u007f]/g,' ').trim();
  const seed=hash(clue)+roll;
  const heroClass=HERO_CLASSES.find(id=>new RegExp('\\b'+id+'\\b','i').test(clue))
   ??(/wizard|sorcer/i.test(clue)?'mage':/thief|assassin/i.test(clue)?'rogue':/healer/i.test(clue)?'cleric':HERO_CLASSES[seed%HERO_CLASSES.length]);
- const given=/\b(?:called|named)\s+([\p{L}’-]+)/iu.exec(clue)?.[1];
+ const given=characterName(clue);
  const name=given?.slice(0,24)??(/^[A-Z][a-z]{1,23}$/.test(clue)&&!HERO_CLASSES.some(c=>c===clue.toLowerCase())?clue:undefined)??['Maren','Rook','Kestrel','Orris','Tamsin','Lark','Rue','Bram'][seed%8];
  const background=[clue!==name&&clue&&clue.slice(0,108).replace(/([^.?!])$/,'$1.'),hooks[roll],story&&'My trail leads to '+story.locations[0]+'.'].filter(Boolean).join(' ').slice(0,240);
  return {name,heroClass,color:HERO_COLORS[seed%HERO_COLORS.length],background,personality:[['Bold','Wry','Patient','Curious'][seed%4],['Loyal','Quiet','Restless','Daring'][roll%4]]};

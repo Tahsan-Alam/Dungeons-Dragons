@@ -47,7 +47,7 @@ export default function PaintPanel({description,setDescription,heroClass,paintin
  }
  return <div className="qs-paint">
   <label className="qs-own-who qs-paint-describe"><span className="realm-eyebrow">Describe them</span>
-   <textarea name="paint-description" value={description} maxLength={200} rows={3} placeholder={placeholder} onChange={e=>setDescription(e.target.value)}
+   <textarea name="paint-description" value={description} maxLength={240} rows={3} placeholder={placeholder} onChange={e=>setDescription(e.target.value)}
     onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void paint();}}}/></label>
   <div className="qs-paint-row">
    <button type="button" className="qs-own-chip qs-paint-go" onClick={()=>void paint()} disabled={!available||pending||words.length<3||!!borrowed}>{pending?'Painting…':paintings.length?'Paint another':'Paint them'}</button>
@@ -67,6 +67,6 @@ export function ModeSwitch({mode,setMode,canPaint,drawHint}:{mode:'draw'|'paint'
  if(!canPaint&&mode!=='paint')return null;
  return <div className="qs-mode" role="radiogroup" aria-label="How to make them">
   <button type="button" role="radio" aria-checked={mode==='draw'} className="realm-choice qs-mode-pick" onClick={()=>setMode('draw')}><strong>Draw them</strong><span>{drawHint}</span></button>
-  <button type="button" role="radio" aria-checked={mode==='paint'} className="realm-choice qs-mode-pick" onClick={()=>setMode('paint')}><strong>Paint them with AI</strong><span>Describe them in your own words</span></button>
+  <button type="button" role="radio" aria-checked={mode==='paint'} className="realm-choice qs-mode-pick" onClick={()=>setMode('paint')}><strong>Paint a portrait</strong><span>Describe them in your own words</span></button>
  </div>;
 }

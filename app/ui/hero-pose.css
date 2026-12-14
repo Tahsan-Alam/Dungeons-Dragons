@@ -1,0 +1,45 @@
+﻿/* Boots anchor the idle and guard poses. All motion stays inside the board's
+   positioning and hit feedback transforms. Only the active hero breathes. */
+.hero-pose{--beat:550ms;--lead:32deg;--follow:-38deg}
+.hero-pose[data-speed=fast]{--beat:320ms}
+.hero-pose[data-class=ranger]{--lead:41deg;--follow:26deg}
+.hero-pose[data-class=bard]{--lead:13deg;--follow:28deg}
+.hero-pose[data-class=mage]{--lead:16deg;--follow:-20deg}
+.hero-pose[data-class=guardian]{--lead:-20deg;--follow:-44deg}
+.hero-pose[data-class=rogue]{--lead:22deg;--follow:-20deg}
+.hero-pose[data-class=cleric]{--lead:18deg;--follow:-32deg}
+.hero-pose[data-class=druid]{--lead:35deg;--follow:-16deg}
+.pose-upper{transform-origin:var(--centre) 370px}
+.pose-head{transform-origin:var(--centre) 188px}
+.pose-arm{transform-origin:calc(var(--centre) - 42px) 224px;--angle:var(--lead);--side:1}
+.pose-arm.other{transform-origin:calc(var(--centre) + 42px) 224px;--angle:var(--follow);--side:-1}
+.pose-leg{transform-origin:calc(var(--centre) - 20px) 370px;--side:1}
+.pose-leg.other{transform-origin:calc(var(--centre) + 20px) 370px;--side:-1}
+.hero-pose[data-pose=guard] .pose-upper{transform:translateY(18px) rotate(-6deg)}
+.hero-pose[data-pose=guard] .pose-head{transform:rotate(-9deg)}
+.hero-pose[data-pose=guard] .pose-leg{transform:rotate(calc(var(--side)*13deg))}
+.hero-pose[data-pose=guard] .pose-arm{transform:rotate(calc(var(--side)*-24deg))}
+.hero-pose[data-class=knight][data-pose=guard] .pose-arm.other{transform:rotate(-22deg)}
+.hero-pose[data-pose=down] .pose-leg{transform:translate(0,58px) rotate(-64deg)}
+.hero-pose[data-pose=down] .pose-leg.other{transform:translate(0,48px) rotate(-58deg)}
+.hero-pose[data-pose=down] .pose-upper{transform:translateY(60px) rotate(-18deg)}
+.hero-pose[data-pose=down] .pose-arm.other{transform:rotate(-29deg)}
+.hero-pose[data-pose=down] .pose-head{transform:rotate(-15deg) translateY(14px)}
+.hero-pose[data-pose=down]{opacity:.7}
+.hero-pose[data-pose=down] .pose-painted{transform:translateY(-7px) rotate(32deg)}
+.hero-pose[data-pose=guard] .pose-painted{transform:rotate(-5deg)}
+.hero-pose[data-active][data-pose=idle]:not([data-speed=skip]) .pose-upper{animation:pose-breathe 3.4s ease-in-out infinite}
+.hero-pose[data-pose=step] .pose-leg{animation:pose-stride 340ms ease-in-out infinite}
+.hero-pose[data-pose=step] .pose-upper{animation:pose-bob 170ms ease-in-out infinite}
+.hero-pose:is([data-pose=attack],[data-pose=power],[data-pose=celebrate]) .pose-arm{animation:pose-lift var(--beat) ease-in-out}
+.hero-pose:is([data-pose=attack],[data-pose=power]) .pose-upper{animation:pose-lean var(--beat) ease-in-out}
+.hero-pose[data-pose=celebrate] .pose-arm{--angle:calc(var(--side)*58deg)}
+.hero-pose[data-class=mage][data-pose=celebrate] .pose-arm.other{--angle:-12deg}
+.hero-pose[data-pose=celebrate] .pose-upper{animation:pose-bob var(--beat) ease-in-out}
+.pose-flourish{animation:pose-glint var(--beat) ease-out both}
+@keyframes pose-breathe{50%{transform:translateY(-5px) rotate(1deg)}}
+@keyframes pose-stride{25%{transform:rotate(calc(var(--side)*17deg))}75%{transform:rotate(calc(var(--side)*-17deg))}}
+@keyframes pose-bob{50%{transform:translateY(-12px)}}
+@keyframes pose-lift{40%,55%{transform:rotate(var(--angle))}}
+@keyframes pose-lean{20%{transform:rotate(5deg)}50%{transform:rotate(-11deg)}}
+@keyframes pose-glint{0%,20%{opacity:0}42%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}

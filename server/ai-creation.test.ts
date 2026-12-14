@@ -132,3 +132,44 @@ test('conflicting model prose about the Game Master falls back to objective-focu
  }));
  assert.equal((await ai.createDraft(input)).source,'fixture');
 });
+﻿
+test('explicit names beat model suggestions while a vague idea leaves the name open',async()=>{
+ const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async(_url,options)=>{
+  const {action}=JSON.parse(JSON.parse(String(options?.body)).input);
+  return envelope({reply:'Here we go.',...(action==='master'
+   ?{master:{name:'Puck',guise:'sprite',disposition:'mischievous'}}
+   :{hero:{name:'Rune',heroClass:'mage',background:'A silvery glow.',personality:['Kind'],color:'#edcf75'}})});
+ });
+ const hero={...input,action:'hero' as const,roll:1};
+ const specific=await ai.createDraft({...hero,prompt:'A fire spirit named Ember Vale with three blue eyes.'});
+ assert.equal(specific.source,'openai');
+ assert.equal(specific.hero?.name,'Ember Vale');
+ assert.equal((await ai.createDraft({...hero,prompt:'A mysterious traveller with a cat named Nox'})).hero?.name,'Rune');
+ assert.equal((await ai.createDraft({...input,action:'master',message:'Saffron',prompt:'A funny storyteller'})).master?.name,'Saffron');
+});
+
+test('a single world response carries distinct art directions and later visual edits preserve the encounter',async()=>{
+ const prompt='A blue forest. An enemy called Fire Spirit with amber eyes.';
+ const draft=creationFixture({...input,prompt}).story!;
+ assert.equal(draft.encounters?.[0].enemies[0].name,'Fire Spirit');
+ const request={...input,prompt};
+ const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async(_url,options)=>{
+  const payload=JSON.parse(String(options?.body)),ctx=JSON.parse(payload.input);
+  const revision=ctx.action==='guide';
+  const story={...draft,landscape:'Blue forest',encounters:[{chapter:1,event:null,enemies:[{name:'Ember',role:'ranged',art:'mirewisp',appearance:'A fire spirit with amber eyes'}]}]};
+  if(revision){
+   story.encounters[0].enemies[0]={name:'Fire Spirit',role:'melee',art:'wolf',appearance:'A fire spirit with violet eyes'};
+   return envelope({reply:'Violet it is.',guide:{proposal:{baseVersion:1,narrator:null,hero:null,story}}});
+  }
+  assert.match(JSON.stringify(payload.text.format.schema),/"appearance"/);
+  assert.match(ctx.task,/exact names/);
+  return envelope({reply:'Here is the forest.',story});
+ });
+ const first=await ai.createDraft(request);
+ assert.equal(first.source,'openai');
+ assert.equal(first.story?.encounters?.[0].enemies[0].name,'Fire Spirit');
+ const revised=await ai.createDraft({...request,story:first.story,action:'guide',focus:'story',draftVersion:1,message:'Make its eyes violet.'});
+ assert.equal(revised.source,'openai');
+ assert.deepEqual(revised.guide?.proposal?.story?.encounters?.[0].enemies[0],{name:'Fire Spirit',role:'ranged',art:'mirewisp',appearance:'A fire spirit with violet eyes'});
+ assert.equal(first.story?.encounters?.[0].enemies[0].appearance,'A fire spirit with amber eyes');
+});

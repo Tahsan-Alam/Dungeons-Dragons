@@ -1,4 +1,4 @@
-import {INSPIRATIONS} from './creator-rolls.ts';
+import {nameAfterCue,INSPIRATIONS} from './creator-rolls.ts';
 import {chapterStructureRequests} from './chapter-requests.ts';
 import {GAME_MASTER_PERSONALITIES,revealsGameMasterOrigin,type GameMasterPersonality} from './game-master.ts';
 import {REALM_ENEMY_ART,type RealmChapter,type RealmEnemy} from './realm-encounters.ts';
@@ -22,13 +22,28 @@ function biomeFrom(text: string): Biome | undefined {
   if (/\b(ruin|ruins|desert|mountain|citadel|city|castle|volcano)\b/i.test(text)) return 'ruins';
 }
 
+/** Conservative shortcut for a single explicitly named foe. Never turn a
+ * named player, friend or location into a monster. */
+export function namedFoe(message:string){
+ const cue=/\b(?:(?:enemy|foe|monster|creature|guardian)\s+(?:named|called)|(?:guarded by|hunted by|monsters?:|enemies:)\s+[^.,;!?]{1,60}?\b(?:named|called))\s+/i.exec(message);
+ if(!cue||/\b(?:no|without|remove|omit)\s+(?:an?\s+)?$/i.test(message.slice(0,cue.index)))return;
+  const rest=message.slice(cue.index+cue[0].length);
+  if(/\b(?:called|named)\s+/i.test(rest))return;
+  return nameAfterCue(rest);
+}
+
 function readEnemies(message: string, biome: Biome): RealmEnemy[] {
+  const explicit=namedFoe(message);
+  if(explicit){
+    const spirit=/\b(?:spirit|wisp|elemental)\b/i.test(message);
+    return [{name:explicit,art:spirit?'mirewisp':REGIONS[biome].foes,role:spirit?'ranged':'melee'}];
+  }
   const requested = /\b(?:guarded by|patrolled by|hunted by|monsters?:|enemies:)\s+([^.!?;]+)/i.exec(message)?.[1]?.trim();
   const names = requested?.split(/,|\s+and\s+/i).map(name => name.replace(/^(?:a|an|the|some)\s+/i, '').trim().slice(0, 40)).filter(Boolean) ?? [];
   const unique = names.filter((name, index) => names.findIndex(other => other.toLowerCase() === name.toLowerCase()) === index);
   return unique.slice(0, 3).map(name => {
     const feature = name.replace(/\bwolves\b/gi,'wolf');
-    const art = REALM_ENEMY_ART.find(candidate => new RegExp('\\b'+candidate.replaceAll('-', ' ')+'s?\\b', 'i').test(feature)) ?? REGIONS[biome].foes;
+    const art = REALM_ENEMY_ART.find(candidate => new RegExp('\\b'+candidate.replaceAll('-', ' ')+'s?\\b', 'i').test(feature)) ?? (/\b(?:spirits?|wisps?|elementals?)\b/i.test(name)?'mirewisp':REGIONS[biome].foes);
     return {name, art, role: /archer|mage|wizard|wisp/i.test(name) ? 'ranged' : 'melee'};
   });
 }

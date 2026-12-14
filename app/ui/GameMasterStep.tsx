@@ -1,11 +1,13 @@
 ﻿'use client';
 import {useEffect,useRef,useState} from 'react';
-import {ChevronLeft,ChevronRight} from 'lucide-react';
+import {ChevronLeft,ChevronRight,Shuffle,Library} from 'lucide-react';
 import {GAME_MASTER_NAME_LIMIT,normalizeGameMasterName,GAME_MASTER_PERSONALITIES,gameMasterProfile,type GameMasterPersonality} from '../../game/game-master';
 import {GUIDES,GUIDE_GROUPS,GUISES,nextRoll,pickGuise,type Guise} from '../../game/creator-rolls';
 import {isPortraitId} from '../../game/creation';
 import {addPainting} from '../../game/own-paintings';
 import {borrowedName} from '../../game/paint-words';
+import {GUIDE_LIMIT,readGuides,rememberGuide,writeGuides,type SavedGuide,type GuideEntry} from '../../game/saved-guides';
+import GuidePicker,{presets} from './GuidePicker';
 import MasterEther from './MasterEther';
 import {useTheme} from './Theme';
 import {gameMasterArt,GuideImage} from './GameMasterArt';
@@ -41,27 +43,62 @@ async function loadPortrait(draft:MasterDraft,signal:AbortSignal){
  finally{clearTimeout(timer);signal.removeEventListener('abort',stop);}
 }
 
-export default function GameMasterStep({draft:s,update,scope,onAISettings,summoning,setSummoning}:GeneratorProps&{
- summoning:boolean;setSummoning:(value:boolean)=>void;draft:MasterDraft;update:(patch:Partial<MasterDraft>)=>void;
+export default function GameMasterStep({draft:s,update,scope,access,resume,summoning,setSummoning}:GeneratorProps&{
+ resume?:{name:string;run:()=>void};summoning:boolean;setSummoning:(value:boolean)=>void;draft:MasterDraft;update:(patch:Partial<MasterDraft>)=>void;
 }){
  const creation=useCreation(scope),stage=useRef<HTMLElement>(null);
  const {reducedMotion}=useTheme();
  const job=useRef<AbortController|null>(null);
  const [reveal,setReveal]=useState(false);
+ const [collection,setCollection]=useState<GuideEntry[]|null>(null);
+ const [storageNote,setStorageNote]=useState('');
+ const [storageError,setStorageError]=useState('');
+ const [recentSave,setRecentSave]=useState(false);
  useEffect(()=>()=>job.current?.abort(),[]);
  const name=normalizeGameMasterName(s.gameMasterName);
  const invalid=!!s.gameMasterName.trim()&&!name;
  const ready=s.masterReady&&!summoning;
  const revealing=ready&&reveal&&!reducedMotion;
  const phase=summoning?'summoning':ready?'ready':'idle';
- const edit=(patch:Partial<MasterDraft>)=>{creation.setError('');update(patch);};
+ const edit=(patch:Partial<MasterDraft>)=>{creation.setError('');setRecentSave(false);setStorageNote('');update(patch);};
+ function save(draft:MasterDraft){
+  setStorageNote('');setRecentSave(false);
+  try{
+   const next=rememberGuide(readGuides(),{name:masterName(draft),guise:draft.guise,personality:draft.personality,
+    prompt:draft.masterPrompt,sample:draft.sample,portrait:draft.masterPortrait});
+   if(!next){setStorageNote(`Collection full. Remove a Game Master to save another (limit ${GUIDE_LIMIT}).`);return}
+   writeGuides(next);setRecentSave(true);
+  }catch{setStorageNote('Couldn’t save to this browser. You can still play with this Game Master.')}
+ }
+ function showCollection(){
+  setStorageError('');
+  try{setCollection(readGuides())}catch{setCollection([]);setStorageError('Couldn’t read the collection on this device.')}
+ }
+ function forget(ids:Set<string>){
+  try{
+   const remaining=readGuides().filter(g=>!ids.has(g.id));
+   writeGuides(remaining);setCollection(remaining);setRecentSave(false);setStorageNote('');setStorageError('');
+   return true;
+  }catch{setStorageError('Couldn’t remove those Game Masters. Check browser storage and try again.');return false}
+ }
+ function choose(g:SavedGuide){
+  setCollection(null);setReveal(false);
+  edit({personality:g.personality,chosenMood:true,guise:g.guise,masterPrompt:g.prompt,masterReady:true,
+   gameMasterName:g.name,suggestedName:undefined,sample:g.sample,masterPortrait:g.portrait,
+   masterPaintings:g.portrait?addPainting(s.masterPaintings,g.portrait):s.masterPaintings});
+ }
+ function randomPreset(){
+  const pool=presets.filter(g=>!s.masterReady||g.guise!==s.guise);
+  choose(pool[Math.floor(Math.random()*pool.length)]);
+ }
  function browse(delta:number){
   const count=GUISES.length+s.masterPaintings.length;
   const current=s.masterPortrait?GUISES.length+s.masterPaintings.indexOf(s.masterPortrait):GUISES.indexOf(s.guise);
   const index=(current+delta+count)%count;
   const guise=s.masterReady?GUISES[index]??s.guise:GUIDE_GROUPS[s.personality].at(delta>0?0:-1)!;
   setReveal(false);
-  edit({guise,masterReady:true,sample:undefined,suggestedName:undefined,masterPortrait:s.masterReady?s.masterPaintings[index-GUISES.length]:undefined});
+  const presetName=s.gameMasterName===GUIDES[s.guise][0];
+  edit({guise,...(presetName?{gameMasterName:GUIDES[guise][0]}:{}),masterReady:true,sample:undefined,suggestedName:undefined,masterPortrait:s.masterReady?s.masterPaintings[index-GUISES.length]:undefined});
  }
  async function paint(signal:AbortSignal):Promise<Partial<MasterDraft>>{
   const description=s.masterPrompt.trim()||[s.personality,s.masterReady?s.guise:'storyteller','with an expressive face'].join(' ');
@@ -83,7 +120,7 @@ export default function GameMasterStep({draft:s,update,scope,onAISettings,summon
    traits:s.chosenMood?{personality:[s.personality]}:{},history:[],narrator:masterProfile(s)});
   if(!result?.master)return null;
   const {master}=result, personality=s.chosenMood?s.personality:master.disposition;
-  const guise=s.masterReady&&master.guise===s.guise?pickGuise(personality,roll,s.guise):master.guise;
+  const guise=!s.masterPrompt.trim()&&s.masterReady&&master.guise===s.guise?pickGuise(personality,roll,s.guise):master.guise;
   return {personality,guise,masterPortrait:undefined,masterRoll:roll,suggestedName:name?undefined:master.name,sample:result.reply.slice(0,180)};
  }
  function cancel(){
@@ -107,6 +144,7 @@ export default function GameMasterStep({draft:s,update,scope,onAISettings,summon
    if(signal.aborted)return;
    setReveal(!reducedMotion);
    update({...patch,masterReady:true});
+   save({...s,...patch,masterReady:true});
    stage.current?.scrollIntoView({block:'nearest'});
   }catch(error){
    if(!signal.aborted)creation.setError(error instanceof Error?error.message:'Could not create this Game Master.');
@@ -130,7 +168,7 @@ export default function GameMasterStep({draft:s,update,scope,onAISettings,summon
     {ready?<><strong>{masterName(s)}</strong>
      <blockquote>“{s.sample??GUIDES[s.guise][2]}”</blockquote></>:<>
      <strong>{summoning?'Summoning…':'The Ether'}</strong>
-     <p>{summoning?'Your Game Master is taking shape.':'Generate a Game Master or use the arrows to choose one.'}</p></>}
+     <p>{summoning?'Your Game Master is taking shape.':'Describe your guide or choose a familiar face.'}</p></>}
     {s.masterPaintings.length?<div className="gm-paintings" role="group" aria-label="Your paintings">
      <button className="qs-link" disabled={summoning} aria-pressed={s.masterReady&&!s.masterPortrait} onClick={()=>edit({masterReady:true,masterPortrait:undefined})}>Illustration</button>
      {s.masterPaintings.map((id,i)=><button key={id} className="qs-link" disabled={summoning} aria-pressed={s.masterPortrait===id} onClick={()=>edit({masterReady:true,masterPortrait:id})}>Painting {s.masterPaintings.length-i}</button>)}
@@ -138,25 +176,37 @@ export default function GameMasterStep({draft:s,update,scope,onAISettings,summon
    </figcaption>
   </figure>
   <div className="gm-setup-panel realm-panel">
+   {resume?<button className="qs-link gm-resume" onClick={resume.run}>Resume draft · {resume.name}</button>:null}
+   <div className="gm-pick-actions">
+    <button type="button" className="qs-link" disabled={summoning} aria-haspopup="dialog" onClick={showCollection}><Library size={17}/>Choose Game Master</button>
+    <button type="button" className="qs-link" disabled={summoning} onClick={randomPreset}><Shuffle size={16}/>Random preset</button>
+   </div>
    <label htmlFor="game-master-name">Name <small>(optional)</small>
     <input id="game-master-name" autoComplete="off" maxLength={GAME_MASTER_NAME_LIMIT} value={s.gameMasterName} placeholder={s.masterReady?s.suggestedName??GUIDES[s.guise][0]:'Leave it to chance'}
      disabled={summoning} onChange={event=>edit({gameMasterName:event.target.value,suggestedName:undefined,sample:undefined})} aria-invalid={invalid||undefined}/>
    </label>
    {invalid?<p role="alert">Use a name without angle brackets.</p>:null}
-   <label htmlFor="master-direction">What are they like? <small>(optional)</small>
+   <label htmlFor="master-direction">Looks and personality <small>(optional)</small>
     <textarea id="master-direction" rows={2} maxLength={200} placeholder="A funny, slightly annoying clown in a velvet hat…" value={s.masterPrompt}
      disabled={summoning} onChange={event=>edit({masterPrompt:event.target.value})}/>
    </label>
    <fieldset disabled={summoning}>
     <legend>Personality</legend>
     <div className="gm-setup-options">
-     {CHOICES.map(([id,option])=><button className="realm-choice" key={id} type="button" aria-pressed={s.personality===id}
+     <button type="button" className="realm-choice" aria-pressed={!s.chosenMood} onClick={()=>edit({chosenMood:false,sample:undefined})}>Auto</button>
+     {CHOICES.map(([id,option])=><button className="realm-choice" key={id} type="button" aria-pressed={!!s.chosenMood&&s.personality===id}
       onClick={()=>edit({personality:id,chosenMood:true,sample:undefined})}>{option.label}</button>)}
     </div>
-    <p>{GAME_MASTER_PERSONALITIES[s.personality].description} {s.chosenMood?<button className="qs-link" onClick={()=>update({chosenMood:false})}>Let the dice choose</button>:null}</p>
+    <p>{s.chosenMood?GAME_MASTER_PERSONALITIES[s.personality].description:ready?`Generated personality · ${GAME_MASTER_PERSONALITIES[s.personality].label}`:
+     'Your description shapes their personality. Leave it blank for a surprise.'}</p>
    </fieldset>
    <CreatorActions creation={creation} disabled={invalid||summoning} onCancel={summoning?cancel:undefined}
-    onPaint={()=>summon('paint')} label="Generate" onGenerate={ai=>summon(ai?'ai':'roll')} onAISettings={onAISettings}/>
+    onPaint={()=>summon('paint')} label="Generate" onGenerate={ai=>summon(ai?'ai':'roll')} access={access}/>
+   <div className="gm-save" role="status">
+    {storageNote||(recentSave&&ready?'Saved on this device.':'')}
+    {ready&&!invalid&&!recentSave?<button type="button" className="qs-link" onClick={()=>save(s)}>Save to collection</button>:null}
+   </div>
   </div>
+  {collection?<GuidePicker guides={collection} onPick={choose} onDelete={forget} onRandom={randomPreset} error={storageError} onClose={()=>setCollection(null)}/>:null}
  </div>;
 }
