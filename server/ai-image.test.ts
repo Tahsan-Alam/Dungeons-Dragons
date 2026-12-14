@@ -1,11 +1,68 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BudgetLedger,MemoryLedger} from './ai-ledger.ts';
-import {MemoryImageStore,heroPaintPrompt,imagesConfigured,imagesPerPlayerDay,paintPicture,parsePaintRequest,type HeroPaintRequest} from './ai-image.ts';
+import {MemoryImageStore,heroPaintPrompt,imageProvider,imagesConfigured,imagesPerPlayerDay,paintPicture,parsePaintRequest,type HeroPaintRequest} from './ai-image.ts';
+import {paintingReferences} from '../scripts/painting-references.mjs';
+import sharp from 'sharp';
 
 const env={FAL_KEY:'fal-test-only',FAL_LORA_URL:'https://v3b.fal.media/files/b/lora/pytorch_lora_weights.safetensors',AI_ENABLE_IMAGES:'I_ACCEPT_PAID_IMAGES'};
 const request:HeroPaintRequest={kind:'hero',heroClass:'ranger',description:'a retired lighthouse keeper with a lantern',requestId:'paint-0001'};
 const jpeg=(n:number)=>new Uint8Array([0xff,0xd8,0xff,n,1,2,3]);
+
+const openai={AI_ENABLE_IMAGES:'I_ACCEPT_PAID_IMAGES',AI_MODE:'openai',AI_ENABLE_PAID:'I_ACCEPT_SMALL_API_CHARGES',OPENAI_API_KEY:'openai-test-only'};
+test('OpenAI painting requires explicit switches and never retries with a different provider',async()=>{
+ assert.equal(imageProvider({...openai,AI_ENABLE_PAID:'DISABLED'}),null);
+ assert.equal(imageProvider({...openai,AI_MODE:'fixture'}),null);
+ assert.equal(imageProvider({...openai,AI_ENABLE_IMAGES:undefined}),null);
+ assert.equal(imageProvider({...openai,...env}),'openai');
+ assert.equal(imageProvider({...openai,...env,AI_IMAGE_PROVIDER:'fal'}),'fal');
+ assert.equal(imageProvider({...openai,...env,AI_IMAGE_PROVIDER:'unknown'}),null);
+ assert.equal(imageProvider({...openai,AI_IMAGE_PROVIDER:'fal'}),null);
+});
+
+test('OpenAI takes one bundled reference and a bounded request, caches a receipt and fails closed',async t=>{
+ const samples=await paintingReferences();
+ Object.assign(globalThis,{__PAINT_STYLES__:samples});
+ t.after(()=>{Reflect.deleteProperty(globalThis,'__PAINT_STYLES__')});
+ const memory=new MemoryLedger(),store=new MemoryImageStore(),ledger=new BudgetLedger(memory);
+ const calls:FormData[]=[];
+ let reply:()=>Response=()=>Response.json({data:[{b64_json:'/9j/AAH/2Q=='}],usage:{input_tokens:150,output_tokens:256}});
+ const fetcher:typeof fetch=async(url,init)=>{
+  if(String(url).endsWith('/moderations'))return Response.json({results:[{flagged:false}]});
+  assert.equal(url,'https://api.openai.com/v1/images/edits');
+  assert.equal(new Headers(init?.headers).get('authorization'),'Bearer openai-test-only');
+  assert.ok(init?.body instanceof FormData);
+  calls.push(init.body);
+  return reply();
+ };
+ const deps={env:{...env,...openai},store,ledger,fetcher};
+ const master={kind:'master' as const,description:'A violet fire spirit with three gold eyes',requestId:'master-0001'};
+ const result=await paintPicture(master,deps);
+ assert.deepEqual(await paintPicture(master,deps),result);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].get('model'),'gpt-image-2.6-flare');
+ assert.equal(calls[0].get('n'),'1');
+ assert.equal(calls[0].get('output_format'),'jpeg');
+ assert.equal(calls[0].get('quality'),'low');
+ assert.equal(calls[0].get('size'),'896x896');
+ assert.match(String(calls[0].get('prompt')),/violet fire spirit with three gold eyes/);
+ const style=calls[0].get('image') as File;
+ assert.equal(style.type,'image/webp');
+ assert.equal((await sharp(await style.arrayBuffer()).metadata()).width,512);
+ assert.equal((await store.get(result.images[0]))?.contentType,'image/jpeg');
+ assert.deepEqual((await memory.read()).entries['paint:master:master-0001'].usage,{input:150,output:256});
+ await paintPicture(request,deps);
+ assert.equal(calls[1].get('size'),'768x1024');
+ assert.match(String(calls[1].get('prompt')),/lighthouse keeper/);
+ reply=()=>Response.json({error:{code:'moderation_blocked'}},{status:400});
+ const rejected={...master,requestId:'bad-0001'};
+ await assert.rejects(paintPicture(rejected,deps),{code:'PAINT_REJECTED'});
+ await assert.rejects(paintPicture(rejected,deps),{code:'PAINT_UNAVAILABLE'});
+ assert.equal(calls.length,3);
+ reply=()=>Response.json({data:[{b64_json:'PGh0bWw+'}]});
+ await assert.rejects(paintPicture({...master,requestId:'bad-0002'},deps),{code:'PAINT_EMPTY'});
+ assert.equal(store.rows.size,1);
+});
 
 function fakeFal(options:{nsfw?:boolean[];urls?:string[];status?:number;flagged?:boolean}={}){
  const calls:{url:string;init?:RequestInit}[]=[];

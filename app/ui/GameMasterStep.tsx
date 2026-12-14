@@ -3,9 +3,8 @@ import {useEffect,useRef,useState} from 'react';
 import {ChevronLeft,ChevronRight,Shuffle,Library} from 'lucide-react';
 import {GAME_MASTER_NAME_LIMIT,normalizeGameMasterName,GAME_MASTER_PERSONALITIES,gameMasterProfile,type GameMasterPersonality} from '../../game/game-master';
 import {GUIDES,GUIDE_GROUPS,GUISES,nextRoll,pickGuise,type Guise} from '../../game/creator-rolls';
-import {isPortraitId} from '../../game/creation';
 import {addPainting} from '../../game/own-paintings';
-import {borrowedName} from '../../game/paint-words';
+import {requestPainting} from './request-painting';
 import {GUIDE_LIMIT,readGuides,rememberGuide,writeGuides,type SavedGuide,type GuideEntry} from '../../game/saved-guides';
 import GuidePicker,{presets} from './GuidePicker';
 import MasterEther from './MasterEther';
@@ -54,13 +53,14 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
  const [storageNote,setStorageNote]=useState('');
  const [storageError,setStorageError]=useState('');
  const [recentSave,setRecentSave]=useState(false);
+ const [unpainted,setUnpainted]=useState<Partial<MasterDraft>|null>(null);
  useEffect(()=>()=>job.current?.abort(),[]);
  const name=normalizeGameMasterName(s.gameMasterName);
  const invalid=!!s.gameMasterName.trim()&&!name;
  const ready=s.masterReady&&!summoning;
  const revealing=ready&&reveal&&!reducedMotion;
  const phase=summoning?'summoning':ready?'ready':'idle';
- const edit=(patch:Partial<MasterDraft>)=>{creation.setError('');setRecentSave(false);setStorageNote('');update(patch);};
+ const edit=(patch:Partial<MasterDraft>)=>{creation.setError('');setUnpainted(null);setRecentSave(false);setStorageNote('');update(patch);};
  function save(draft:MasterDraft){
   setStorageNote('');setRecentSave(false);
   try{
@@ -100,19 +100,12 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
   const presetName=s.gameMasterName===GUIDES[s.guise][0];
   edit({guise,...(presetName?{gameMasterName:GUIDES[guise][0]}:{}),masterReady:true,sample:undefined,suggestedName:undefined,masterPortrait:s.masterReady?s.masterPaintings[index-GUISES.length]:undefined});
  }
- async function paint(signal:AbortSignal):Promise<Partial<MasterDraft>>{
-  const description=s.masterPrompt.trim()||[s.personality,s.masterReady?s.guise:'storyteller','with an expressive face'].join(' ');
-  if(borrowedName(description))throw new Error('Describe an original character in your own words.');
-  if(description.length<3||description.length>200)throw new Error('Use 3 to 200 characters for a painting.');
-  const response=await fetch('/api/ai/paint',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({kind:'master',description,requestId:crypto.randomUUID()}),signal:AbortSignal.any([signal,AbortSignal.timeout(90000)])});
-  const data=await response.json() as {images?:string[];error?:string};
-  const id=data.images?.[0];
-  if(!response.ok||!isPortraitId(id))throw new Error(data.error??'The painter could not finish.');
+ async function paint(draft:MasterDraft,signal:AbortSignal):Promise<Partial<MasterDraft>>{
+  const brief=draft.masterPrompt.trim();
+  const description=brief.length>=3?brief:`${brief} ${draft.personality} ${draft.guise} storyteller named ${masterName(draft)} with an expressive face`.trim();
+  const id=await requestPainting({kind:'master'},description,signal);
   const masterPaintings=addPainting(s.masterPaintings,id);
-  // Keep a completed painting available for retry even if its image fails to load.
-  if(!signal.aborted)update({masterPaintings});
-  return {masterPortrait:id,masterPaintings,guise:s.masterReady?s.guise:pickGuise(s.personality,nextRoll())};
+  return {masterPortrait:id,masterPaintings,guise:draft.guise};
  }
  async function generate(enabled:boolean):Promise<Partial<MasterDraft>|null>{
   const roll=nextRoll(s.masterRoll);
@@ -125,6 +118,7 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
  }
  function cancel(){
   job.current?.abort();job.current=null;
+  setUnpainted(null);
   creation.cancel();setSummoning(false);
  }
  async function summon(method:Method){
@@ -135,14 +129,22 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
   const start=performance.now();
   stage.current?.scrollIntoView({block:'nearest'});
   try{
-   const patch=method==='paint'?await paint(signal):await generate(method==='ai');
+   if(method!=='paint')setUnpainted(null);
+   let patch=method==='paint'?unpainted??{}:await generate(method==='ai');
    if(!patch||signal.aborted)return;
+   if((method==='paint'||(method==='ai'&&access?.imagesAvailable))&&!patch.masterPortrait){
+    setUnpainted(patch);
+    const painted=await paint({...s,...patch},signal);
+    if(signal.aborted)return;
+    patch={...patch,...painted};
+    setUnpainted(patch);
+   }
    await loadPortrait({...s,...patch,masterReady:true},signal);
    // A fast local roll gets one build-up. Never add a delay to a long wait.
    const remaining=900-(performance.now()-start);
    if(!reducedMotion&&remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
    if(signal.aborted)return;
-   setReveal(!reducedMotion);
+   setUnpainted(null);setReveal(!reducedMotion);
    update({...patch,masterReady:true});
    save({...s,...patch,masterReady:true});
    stage.current?.scrollIntoView({block:'nearest'});
@@ -158,7 +160,7 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
     <button type="button" aria-label="Previous portrait" disabled={summoning} onClick={()=>browse(-1)}><ChevronLeft/></button>
     <div className="gm-medallion">
      {!ready||revealing?<MasterEther active={summoning} input={s.gameMasterName+s.masterPrompt+s.personality+(s.chosenMood?'!':'')} reducedMotion={reducedMotion}/>:null}
-     {ready?<GuideImage className="gm-setup-art" profile={masterProfile(s)} alt={s.masterPortrait?'Painted Game Master':'Game Master portrait, '+s.guise} onAnimationEnd={()=>setReveal(false)}/>:null}
+     {ready?<GuideImage key={s.masterPortrait} showMissing className="gm-setup-art" profile={masterProfile(s)} alt={s.masterPortrait?'Painted Game Master':'Game Master portrait, '+s.guise} onAnimationEnd={()=>setReveal(false)}/>:null}
      {revealing?<i className="gm-bloom" aria-hidden="true"/>:null}
      <span aria-hidden="true">✦</span>
     </div>
@@ -176,7 +178,7 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
    </figcaption>
   </figure>
   <div className="gm-setup-panel realm-panel">
-   {resume?<button className="qs-link gm-resume" onClick={resume.run}>Resume draft · {resume.name}</button>:null}
+   {resume?<button className="qs-link gm-resume" disabled={summoning} onClick={resume.run}>Resume draft · {resume.name}</button>:null}
    <div className="gm-pick-actions">
     <button type="button" className="qs-link" disabled={summoning} aria-haspopup="dialog" onClick={showCollection}><Library size={17}/>Choose Game Master</button>
     <button type="button" className="qs-link" disabled={summoning} onClick={randomPreset}><Shuffle size={16}/>Random preset</button>
@@ -201,7 +203,8 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
      'Your description shapes their personality. Leave it blank for a surprise.'}</p>
    </fieldset>
    <CreatorActions creation={creation} disabled={invalid||summoning} onCancel={summoning?cancel:undefined}
-    onPaint={()=>summon('paint')} label="Generate" onGenerate={ai=>summon(ai?'ai':'roll')} access={access}/>
+    onPaint={ready||unpainted?()=>summon('paint'):undefined} retry={!!unpainted} kind="master" onGenerate={ai=>summon(ai?'ai':'roll')} access={access}/>
+   {!summoning&&unpainted?.masterRoll!==undefined?<button type="button" className="qs-link" onClick={()=>edit({...unpainted,masterReady:true,masterPortrait:undefined})}>Keep character with built-in art</button>:null}
    <div className="gm-save" role="status">
     {storageNote||(recentSave&&ready?'Saved on this device.':'')}
     {ready&&!invalid&&!recentSave?<button type="button" className="qs-link" onClick={()=>save(s)}>Save to collection</button>:null}

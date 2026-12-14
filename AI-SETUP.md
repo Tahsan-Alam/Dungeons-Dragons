@@ -14,7 +14,7 @@ Keep OPENAI_API_KEY in an ignored root .dev.vars locally or a secret binding on 
 - A server-side OPENAI_API_KEY.
 - Remaining campaign, day and month allowance.
 
-Paid voice additionally requires AI_ENABLE_AUDIO=I_ACCEPT_PAID_AUDIO. Keys alone enable no paid work. AI_MODE=fixture disables new paid work while retaining adventures and receipts. Tests use mocks/fixtures; npm run check needs no provider key.
+Paid voice additionally requires AI_ENABLE_AUDIO=I_ACCEPT_PAID_AUDIO. Keys alone enable no paid work. AI_MODE=fixture disables paid OpenAI requests while retaining adventures and receipts. The fal switches are independent. Tests use mocks/fixtures; npm run check needs no provider key.
 
 AI_ACCESS_MODE=open (also the default when unset) allows visitors to use configured AI without unlocking a device. An old AI_ACCESS_PASSWORD_HASH is ignored in this mode, so existing deployments become password-free when this code is published. Enable AI / Disable AI saves a browser preference in an HttpOnly, SameSite cookie. Disabling prevents new paid work from that browser, not other visitors. Clearing browser data restores default open access. Already-running work may finish.
 
@@ -22,27 +22,26 @@ An optional gate remains: set AI_ACCESS_MODE=password and supply a valid AI_ACCE
 
 ## Painting heroes and Game Masters
 
-Off unless all of these are set (locally in .dev.vars, on the host as secrets):
+With the paid OpenAI setup above, add these server settings to enable images. Keep the existing `OPENAI_API_KEY` server-side. Apply the D1 migrations with `npm run local:setup` for local testing.
 
-- AI_ENABLE_IMAGES=I_ACCEPT_PAID_IMAGES.
-- FAL_KEY: the fal API key (fal.ai → Dashboard → Keys). Server-side only; never in frontend code or Git.
-- FAL_LORA_URL: the trained LoRA's weights URL (the "Diffusers Lora File" link from fal's training result).
-- A D1 binding with the painted_images table (drizzle/0004_painted_images.sql; npm run local:setup applies it).
+```ini
+AI_IMAGE_PROVIDER=openai
+AI_ENABLE_IMAGES=I_ACCEPT_PAID_IMAGES
+```
 
-Players also need AI and **Character painting** switched on for their device. Each explicit **Paint portrait with AI** request uses the same allowance as a hero painting. Local rolls and text suggestions do not request images. Each player gets AI_IMAGES_PER_PLAYER_DAY pictures shared across their heroes and Game Masters per day (default 4, one picture per try; at most 12), counted per connection; every try also reserves $0.04 in the shared ledger, so the campaign/day/month caps still bound total spend. Set a monthly limit in fal's billing settings as well. Tests use a fake fal and need no key.
+OpenAI uses `gpt-image-2.6-flare` with a small style sample from the game's artwork. To use the team's trained fal style instead, select `AI_IMAGE_PROVIDER=fal` and supply both `FAL_KEY` and `FAL_LORA_URL` as private server settings. Both providers require the image switch. When the provider is omitted, paid OpenAI takes priority over a legacy fal configuration. Failed requests never trigger a second provider.
+
+With live adventures and **Character painting** available, **Generate** and **Generate hero** include one new painting. Players can disable character painting in Game settings → AI Features. Presets, browsing, typing and loading a saved portrait never request a new painting. **Paint portrait** changes an existing Game Master's look. When painting fails, players can retry or keep the character with built-in art.
+
+D1 stores pictures in `painted_images`. Each attempt reserves $0.04 in the shared ledger. The daily allowance per connection, `AI_IMAGES_PER_PLAYER_DAY`, covers heroes and Game Masters together (default 4, maximum 12). Tests use fixtures and need no keys.
 
 ## World art
 
-When a player approves a world, the game gives it a scene (chapter openings, Ask, the world preview, set-out and the ending) and a figure for each named creature. `POST /api/ai/world-art` always **selects** first, at no cost: earlier paintings in the asset library (`world_assets`) are matched to the player's brief and the approved plan by their tags, with the Game Master's personality as a tie-breaker, and anything without a good match uses the curated art. It **paints** only when all of these hold: the player switched on **World art** in Game settings → AI Features (off by default), AI is on for the device, and painting is configured (`AI_ENABLE_IMAGES`, `FAL_KEY`, `FAL_LORA_URL`, the same settings as hero painting). It then paints what nothing fits: the scene and at most three creatures per world. Each new painting is filed in the library so later worlds reuse it free.
+Approving a world first checks the `world_assets` library for matching scenes and creatures. The game can always use curated art. Painting missing pieces requires the same server settings as character painting, AI access and the player's **World art** switch in Game settings → AI Features (off by default).
 
-The player's request comes first in every generated picture (world scenes, world creatures and hero paintings): it decides the subject, body shape, features and any colours they name. The game keeps only colour treatment and light consistent: the prompt states that rule after the request, the team LoRA runs at reduced strength (scenes 0.7, creatures 0.55, heroes 0.8) so it carries palette and light rather than body shapes, and the browser applies the rule to the finished picture (a few flat colours, muted saturation, even light; `app/ui/art-grade.ts`). Only words about rendering technique or lighting effects are removed from the player's text. A body shape the player asks for is enforced: the prompt states it plainly ("one single rounded blob shape with no legs… not humanoid"), and when the world is approved the browser measures each creature's silhouette (`app/ui/shape-check.ts`); a creature that does not fit, for example a blob painted as an upright figure, is never kept, uses its curated art and leaves the library. A creature that cannot be cut cleanly from a plain background is handled the same way.
+The approved brief controls the subject, shape and colors. OpenAI uses an art sample for style. The fal option uses the team's LoRA. The browser grades the colors and checks each creature's cutout and requested silhouette. If it cannot use a figure, the game substitutes curated art and reports the unusable painting to the library.
 
-```dotenv
-# World art uses the hero painting settings above, plus its own daily allowance per player (default 8, at most 30):
-AI_WORLD_IMAGES_PER_PLAYER_DAY=8
-```
-
-Each painting reserves $0.04 in the shared ledger (about $0.035 billed), so a fully painted world is at most four paintings, about $0.14–0.16. Run `npm run local:setup` after pulling to add the `world_assets` table; without it worlds still get curated art.
+Each world can request one scene and up to three creatures, reserving $0.04 each or up to $0.16 total. Reuse is free. `AI_WORLD_IMAGES_PER_PLAYER_DAY` sets a separate daily allowance per connection (default 8, maximum 30). Run `npm run local:setup` after pulling to add the library table.
 
 ## Local database and server
 

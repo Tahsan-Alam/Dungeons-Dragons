@@ -4,25 +4,31 @@ import {creationText,isPortraitId} from '../game/creation.ts';
 import {HERO_CLASSES,type HeroClass} from '../game/types.ts';
 import {borrowedName} from '../game/paint-words.ts';
 import {COLOUR_RULE,styleSafeSubject} from '../game/world-art.ts';
+import {openAIPaint} from './openai-paint.ts';
 
-/* Painting a hero or Game Master with the image model (FLUX with the team's style LoRA, hosted on fal).
+/* Painting a hero or Game Master with OpenAI or the team's optional fal LoRA.
    The player describes them in their own words (and, for a hero, picks the class that sets their gear); the server
    wraps that in the style prompt, checks the words, paints one picture per try, reserves
-   the cost in the shared AI ledger, holds each player to a daily allowance, keeps only images that
-   passed fal's safety checker, and stores them so saves, rooms and replays refer to them by id.
+   the cost in the shared AI ledger, holds each player to a daily allowance, and stores images by id.
    Nothing here runs unless the owner configured it (see imagesAvailable and AI-SETUP.md). */
 
-export type ImageEnv={FAL_KEY?:string;FAL_LORA_URL?:string;AI_ENABLE_IMAGES?:string;AI_IMAGES_PER_PLAYER_DAY?:string;AI_WORLD_IMAGES_PER_PLAYER_DAY?:string;OPENAI_API_KEY?:string};
+export type ImageEnv=Pick<Cloudflare.Env,'FAL_KEY'|'FAL_LORA_URL'|'AI_ENABLE_IMAGES'|'AI_IMAGE_PROVIDER'|'AI_IMAGES_PER_PLAYER_DAY'|'AI_WORLD_IMAGES_PER_PLAYER_DAY'|'OPENAI_API_KEY'|'AI_MODE'|'AI_ENABLE_PAID'>;
 /** One picture per try: each of the daily paintings is its own description. */
 export const IMAGES_PER_PAINT=1;
-/** fal bills $0.035 per megapixel, rounded up per image; a 768 × 1024 image is one megapixel. Reserve a little over. */
+/** One bounded, low-quality Flare render or one fal image, including headroom for style inputs. */
 export const PAINT_RESERVE_MICRO_USD=IMAGES_PER_PAINT*40_000;
 export const MAX_IMAGE_BYTES=1_200_000;
 const FAL_ENDPOINT='https://fal.run/fal-ai/flux-lora';
 
-export function imagesConfigured(env:ImageEnv){
- return env.AI_ENABLE_IMAGES==='I_ACCEPT_PAID_IMAGES'&&!!env.FAL_KEY&&/^https:\/\/[a-z0-9.-]*fal\.(media|ai|run)\//.test(env.FAL_LORA_URL??'');
+export function imageProvider(env:ImageEnv){
+ if(env.AI_ENABLE_IMAGES!=='I_ACCEPT_PAID_IMAGES')return null;
+ const openai=env.AI_MODE==='openai'&&env.AI_ENABLE_PAID==='I_ACCEPT_SMALL_API_CHARGES'&&!!env.OPENAI_API_KEY?.trim();
+ const provider=env.AI_IMAGE_PROVIDER??(openai?'openai':'fal');
+ if(provider==='openai'&&openai)return 'openai';
+ if(provider==='fal'&&env.FAL_KEY?.trim()&&/^https:\/\/[a-z0-9.-]*fal\.(media|ai|run)\//.test(env.FAL_LORA_URL??''))return 'fal';
+ return null;
 }
+export const imagesConfigured=(env:ImageEnv)=>imageProvider(env)!==null;
 /** World-art paintings each player may make per UTC day (a world takes up to four); the owner can change it, never past 30. */
 export function worldImagesPerPlayerDay(env:ImageEnv){
  const value=env.AI_WORLD_IMAGES_PER_PLAYER_DAY;
@@ -88,14 +94,16 @@ export async function descriptionFlagged(text:string,env:ImageEnv,fetcher:typeof
  const response=await fetcher('https://api.openai.com/v1/moderations',{method:'POST',signal,headers:{authorization:`Bearer ${env.OPENAI_API_KEY}`,'content-type':'application/json'},body:JSON.stringify({model:'omni-moderation-latest',input:text})});
  if(!response.ok)throw new RoomError('The description could not be checked just now. Try again in a moment.',503,'PAINT_UNAVAILABLE');
  const data=await response.json() as {results?:{flagged?:boolean}[]};
- return !!data.results?.some(r=>r.flagged);
+ if(typeof data.results?.[0]?.flagged!=='boolean')throw new RoomError('The description could not be checked.',503,'PAINT_UNAVAILABLE');
+ return data.results.some(r=>r.flagged);
 }
 
-/** One painting with the team's style LoRA: reserves its cost under `key`, calls fal, keeps it only if fal's safety checker
-    passed it and it came from fal, and stores it by content hash. A key is never painted twice: a repeat returns the
-    stored id, and a failed attempt keeps its reservation (it may have been billed) and is not retried. */
-export async function falPaint(input:{prompt:string;width:number;height:number;key:string;scope:string;loraScale?:number},deps:{env:ImageEnv;ledger:BudgetLedger;store:ImageStore;fetcher?:typeof fetch;now?:number;signal?:AbortSignal}):Promise<string>{
+/** Both providers use one reservation and one content-addressed store. A failed
+    request may have been billed, so never retry or switch providers automatically. */
+export async function paintAsset(input:{kind:'hero'|'master'|'scene'|'creature';prompt:string;width:number;height:number;key:string;scope:string;loraScale?:number},deps:{env:ImageEnv;ledger:BudgetLedger;store:ImageStore;fetcher?:typeof fetch;now?:number;signal?:AbortSignal}):Promise<string>{
  const {env,ledger,store}=deps,fetcher=deps.fetcher??fetch,now=deps.now??Date.now();
+ const provider=imageProvider(env);
+ if(!provider)throw new RoomError('Painting is unavailable.',503,'PAINT_UNAVAILABLE');
  const cached=await ledger.cached(input.key) as {images:string[]}|null;
  if(cached){if(!cached.images.length)throw new RoomError('That painting did not finish. Try again.',503,'PAINT_UNAVAILABLE');return cached.images[0];}
  const reservation=await ledger.reserve(input.key,input.scope,PAINT_RESERVE_MICRO_USD,4_000);
@@ -103,6 +111,13 @@ export async function falPaint(input:{prompt:string;width:number;height:number;k
  if(reservation!=='reserved')throw new RoomError('This painting is already being made. Try again in a moment.',409,'PAINT_PENDING');
  let outcome='failed';
  try{
+  if(provider==='openai'){
+   const {bytes,type,usage}=await openAIPaint(input.kind,input.prompt,env.OPENAI_API_KEY!,fetcher,MAX_IMAGE_BYTES,deps.signal);
+   const id=hex(await crypto.subtle.digest('SHA-256',bytes)).slice(0,32);
+   await store.put(id,type,toBase64(bytes),now);
+   await ledger.finish(input.key,{images:[id]},usage,{outcome:'ok'});
+   return id;
+  }
   const response=await fetcher(FAL_ENDPOINT,{method:'POST',signal:deps.signal,headers:{authorization:`Key ${env.FAL_KEY}`,'content-type':'application/json'},
    body:JSON.stringify({prompt:input.prompt,loras:[{path:env.FAL_LORA_URL,scale:input.loraScale??1.1}],image_size:{width:input.width,height:input.height},num_images:IMAGES_PER_PAINT,num_inference_steps:28,guidance_scale:3.5,enable_safety_checker:true,output_format:'jpeg'})});
   if(!response.ok){outcome=`fal ${response.status}`;throw new RoomError('The painter could not finish. Try again in a moment.',503,'PAINT_UNAVAILABLE');}
@@ -130,7 +145,7 @@ export async function falPaint(input:{prompt:string;width:number;height:number;k
 /** Paints one character (see the file comment for the checks around it). */
 export async function paintPicture(request:PaintRequest,deps:{env:ImageEnv;ledger:BudgetLedger;store:ImageStore;fetcher?:typeof fetch;now?:number;signal?:AbortSignal}):Promise<{images:string[]}>{
  const {env}=deps,fetcher=deps.fetcher??fetch,now=deps.now??Date.now();
- if(!imagesConfigured(env))throw new RoomError('Painting is not set up on this server. You can still draw them.',503,'PAINT_UNAVAILABLE');
+ if(!imagesConfigured(env))throw new RoomError('Painting is unavailable here. You can still use built-in art.',503,'PAINT_UNAVAILABLE');
  const key=request.kind==='master'?`paint:master:${request.requestId}`:`paint:${request.requestId}`;
  const cached=await deps.ledger.cached(key) as {images:string[]}|null;
  if(cached){if(!cached.images.length)throw new RoomError('That painting did not finish. Try again.',503,'PAINT_UNAVAILABLE');return cached;}
@@ -140,10 +155,10 @@ export async function paintPicture(request:PaintRequest,deps:{env:ImageEnv;ledge
  try{
   const prompt=request.kind==='hero'?heroPaintPrompt(request):
    `PRSTYLE, ${styleSafeSubject(request.description,PAINT_DESCRIPTION_MAX)}, one fantasy storyteller in the requested form, centered square portrait, painted storybook illustration, dark navy night sky with golden flecks, no text, no frame, ${COLOUR_RULE}`;
-  const id=await falPaint({prompt,width:request.kind==='hero'?768:896,height:request.kind==='hero'?1024:896,key,scope:`paint:${new Date(now).toISOString().slice(0,10)}`,loraScale:HERO_LORA_SCALE},deps);
+  const id=await paintAsset({kind:request.kind,prompt,width:request.kind==='hero'?768:896,height:request.kind==='hero'?1024:896,key,scope:`paint:${new Date(now).toISOString().slice(0,10)}`,loraScale:HERO_LORA_SCALE},deps);
   return {images:[id]};
  }catch(error){
-  if(error instanceof RoomError&&error.code==='PAINT_ALLOWANCE')throw new RoomError('Today’s painting allowance is used up. You can still draw them.',503,'PAINT_ALLOWANCE');
+  if(error instanceof RoomError&&error.code==='PAINT_ALLOWANCE')throw new RoomError('Today’s painting allowance is used up. You can still use built-in art.',503,'PAINT_ALLOWANCE');
   throw error;
  }
 }

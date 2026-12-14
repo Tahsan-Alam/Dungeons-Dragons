@@ -4,6 +4,7 @@ import {useEffect,useState,useSyncExternalStore} from 'react';
 export const AI_ACCESS_CHANGE='painted-realms-ai-access';
 export const AI_ACCESS_UNCONFIRMED='painted-realms-ai-unconfirmed';
 export type AIAccess={
+ imageProvider?:'openai'|'fal'|null;
  configured:{adventures:boolean;voice:boolean;speech:boolean;portraits:boolean;worldArt:boolean;effects:boolean};
  passwordRequired:boolean;available:boolean;remembered:boolean;enabled:boolean;unlocked:boolean;
  voiceEnabled:boolean;paintEnabled:boolean;audioAvailable:boolean;imagesAvailable:boolean;imagesPerDay:number;

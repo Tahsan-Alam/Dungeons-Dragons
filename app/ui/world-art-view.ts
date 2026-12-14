@@ -17,7 +17,7 @@ import {fitsShape,silhouette} from './shape-check.ts';
 
 /** A painted creature cut into a square frame, ground line near the bottom, like the curated creatures' footing. */
 export const CREATURE_FRAME={W:320,H:320,GROUND:308,TOP:16};
-/** How long approval waits for the server: choosing from the library is quick; painting (in parallel at fal) takes longer.
+/** How long approval waits for the server: choosing from the library is quick; painting (in parallel) takes longer.
     A painting that finishes after the client gives up is still filed in the library for later worlds. */
 export const WORLD_ART_CHOOSE_LIMIT=30_000,WORLD_ART_PAINT_LIMIT=150_000;
 export interface PaintedCreature {art:string}

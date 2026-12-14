@@ -252,7 +252,7 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
  </div>;
  const forward=bench?<RealmButton variant="primary" minWidth={190} disabled={!heroDone} onClick={saveHero}>{heroDone?(editingStory?'Save story hero':'Done'):wait}<Arrow/></RealmButton>
   :s.step===0?<RealmButton variant="primary" minWidth={190} disabled={!ready||!done[0]||summoning} onClick={confirmStep}>{nextLabel}<Arrow/></RealmButton>
-  :s.step===2?<RealmButton variant="primary" minWidth={220} disabled={!heroReady} onClick={confirmStep}>{heroReady?<>Play as {hero.short}</>:wait}<Arrow/></RealmButton>
+  :s.step===2?<RealmButton variant="primary" minWidth={220} disabled={!heroReady||summoning} onClick={confirmStep}>{heroReady?<>Play as {hero.short}</>:wait}<Arrow/></RealmButton>
   :<RealmButton variant="primary" minWidth={240} disabled={busy||!complete||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':aiBlocked?'Review storyteller':<>{mode==='online'?'Gather the Party':'Begin Adventure'}</>}<Arrow/></RealmButton>;
 
  return <main key={revision} className="realm qs" aria-labelledby="qs-title">
@@ -265,8 +265,8 @@ export default function QuestSetup({library,mode,onBack,onStart,busy,quick=false
       setResumeStep(null);
       if(resumeStep!==3||done[1]&&done[2])visit(resumeStep);
      }}}/>
-    :s.step===2?<HeroStep hero={hero} role={role} setRole={role=>update({role})} pick={id=>update({hero:id,heroChosen:true})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
-     generator={<HeroGenerator scope={creationScope} access={access} story={s.world} narrator={narrator} draft={s} update={update} previous={s.storyHero}
+    :s.step===2?<HeroStep generating={summoning} hero={hero} role={role} setRole={role=>update({role})} pick={id=>update({hero:id,heroChosen:true})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
+     generator={<HeroGenerator setBusy={setSummoning} scope={creationScope} access={access} story={s.world} narrator={narrator} draft={s} update={update} previous={s.storyHero}
       onHero={(storyHero,heroRoll)=>{update({hero:'story',heroChosen:true,storyHero,heroRoll});heading.current?.closest('.qs-scroll')?.scrollTo(0,0);}}/>}
      own={{saved:handmade?ownHeroPreset(s.ownHero,handmade,handmadeArt):null,open:openBench,story:savedIdea,
       editStory:()=>{if(s.storyHero)editIdea(s.storyHero)},ideas:s.world?()=>setShowIdeas(true):undefined}}/>
@@ -283,7 +283,7 @@ function storyHeroPreset(...args:Parameters<typeof ownHeroPreset>):HeroPreset{
  return {...hero,id:'story',subclass:'Story hero',epithet:hero.profile.personality.join(' · ')};
 }
 
-export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed=true,own,generator}:{generator?:ReactNode;hero:HeroPreset;role:'All'|Role;setRole:(r:'All'|Role)=>void;pick:(id:string)=>void;sheet:boolean;openSheet:()=>void;taken?:Record<string,string>;sealed?:boolean;
+export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed=true,own,generator,generating=false}:{generating?:boolean;generator?:ReactNode;hero:HeroPreset;role:'All'|Role;setRole:(r:'All'|Role)=>void;pick:(id:string)=>void;sheet:boolean;openSheet:()=>void;taken?:Record<string,string>;sealed?:boolean;
  /** Offers "Your own hero" first in the roster (quest setup only). A blank one opens the workbench; a named one from earlier (saved) comes back on a click. */
  own?:{saved:HeroPreset|null;open:()=>void;story:HeroPreset|null;editStory?:()=>void;ideas?:()=>void}}){
  const mine=hero.id==='own',inspired=hero.id==='story',saved=own?.saved;
@@ -317,14 +317,14 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
  return <div className="qs-hero">
   <div className="qs-roster">
    {generator}
-   {own?.ideas?<button type="button" className="realm-choice qs-ideas" aria-haspopup="dialog" onClick={own.ideas}>
+   {own?.ideas?<button type="button" className="realm-choice qs-ideas" disabled={generating} aria-haspopup="dialog" onClick={own.ideas}>
     <Icon name="spark" size={20}/><span><strong>Heroes from this world</strong><span>Explore three backstories tied to your quest</span></span><Arrow/>
    </button>:null}
    <div className="qs-filters" role="group" aria-label="Filter by role">
     {ROLES.map(r=><button key={r} type="button" aria-pressed={role===r} className={`qs-filter${role===r?' on':''}`} onClick={()=>setRole(r)}>{r}</button>)}
     <span>{own?'16 heroes or your own':'16 heroes'} · two may share a class</span>
    </div>
-   <div className="qs-grid realm-panel" role="radiogroup" aria-label="Heroes">
+   <div className="qs-grid realm-panel" inert={generating} role="radiogroup" aria-label="Heroes">
     {own?<button type="button" role="radio" aria-checked={mine} aria-label={!saved?'Create your own hero':mine?`${saved.name}, your own hero`:`${saved.name}, your hero from before`} className="realm-choice qs-tile qs-tile-own qs-make" onClick={mine||!saved?own.open:()=>pick('own')}>
      {saved?<Portrait art={saved.art} face={saved.face} ratio={HERO_ART_RATIO} width={120} height={58} scale={1.33} eye={0.42}/>:<span className="qs-make-mark" aria-hidden="true">+</span>}
      <span className={`qs-tile-name${mine?' realm-tint':''}`}><strong>{saved?saved.name:'Your own hero'}</strong><span>{!saved?'Create your own':mine?saved.className:'Choose hero'}</span></span>
@@ -342,7 +342,7 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
     </button>;})}
    </div>
   </div>
-  <section className="qs-hero-stage" aria-live="polite">
+  <section className="qs-hero-stage" inert={generating} aria-live="polite">
    {stage}
    <div className="qs-hero-info">
     <h2>{hero.name}</h2><p className="realm-eyebrow">{hero.className} · {hero.subclass} · {hero.role}</p>

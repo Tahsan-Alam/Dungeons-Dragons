@@ -4,14 +4,15 @@ import {accessConfigured,aiAccessState,aiFeatureCookie,aiFeatureEnabled,paidAvai
 import {RoomError} from '../../../../server/rooms.ts';
 import {falAudioAvailable} from '../../../../server/fal-audio.ts';
 import {aiCaps,aiOutputTokens} from '../../../../server/ai-config.ts';
-import {imagesConfigured,imagesPerPlayerDay,worldImagesPerPlayerDay} from '../../../../server/ai-image.ts';
+import {imageProvider,imagesPerPlayerDay,worldImagesPerPlayerDay} from '../../../../server/ai-image.ts';
 export const dynamic='force-dynamic';
 function status(request:Request,state:{remembered:boolean;enabled:boolean},change?:{feature:AIFeature;enabled:boolean}){
  const voiceEnabled=change?.feature==='voice'?change.enabled:aiFeatureEnabled(request,'voice');
  const paintEnabled=change?.feature==='paint'?change.enabled:aiFeatureEnabled(request,'paint');
  const worldArtEnabled=change?.feature==='world'?change.enabled:aiFeatureEnabled(request,'world');
  const text=paidAvailable(env),voice=text&&env.AI_ENABLE_AUDIO==='I_ACCEPT_PAID_AUDIO';
- const images=accessConfigured(env)&&imagesConfigured(env);
+ const provider=accessConfigured(env)?imageProvider(env):null;
+ const images=!!provider;
  const imagesPerDay=imagesPerPlayerDay(env),worldImagesPerDay=worldImagesPerPlayerDay(env);
  const tokens=aiOutputTokens(env);
  // Configuration is independent of the device switches. This read never
@@ -23,7 +24,7 @@ function status(request:Request,state:{remembered:boolean;enabled:boolean},chang
  };
  const unlocked=text&&state.enabled;
  return {available:teamAIAvailable(env),passwordRequired:passwordRequired(env),...state,unlocked,voiceEnabled,paintEnabled,worldArtEnabled,
-  configured,imagesPerDay,worldImagesPerDay,
+  configured,imageProvider:provider,imagesPerDay,worldImagesPerDay,
   audioAvailable:configured.voice&&state.enabled&&voiceEnabled,
   imagesAvailable:configured.portraits&&state.enabled&&paintEnabled,
   worldArtAvailable:configured.worldArt&&state.enabled&&worldArtEnabled,

@@ -3,6 +3,7 @@ import {isPortraitId,type NarratorProfile} from '../../game/creation';
 import {GAME_MASTER_ART,GAME_MASTER_TITLE,gameMasterDisposition,gameMasterName} from '../../game/game-master';
 import {GAME_MASTERS,GAME_MASTER_ART_RATIO} from '../../game/presets';
 import {Portrait} from './RealmKit';
+import {useState} from 'react';
 import './game-master-setup.css';
 
 /** Legacy presets still render in the adventures that already saved them. */
@@ -13,9 +14,12 @@ export function gameMasterArt(profile?: NarratorProfile|null){
  return {art:painted?'/api/ai/image/'+profile.portrait:fallback,legacy,fallback};
 }
 
-export function GuideImage({profile,alt='',...props}:Omit<React.ComponentProps<'img'>,'src'|'onError'>&{profile?:NarratorProfile|null}){
+export function GuideImage({profile,showMissing,alt='',...props}:Omit<React.ComponentProps<'img'>,'src'|'onError'>&{profile?:NarratorProfile|null;showMissing?:boolean}){
  const {art,fallback}=gameMasterArt(profile);
+ const [missing,setMissing]=useState('');
+ if(showMissing&&missing===art)return <small className="gm-missing">Portrait unavailable</small>;
  return <img {...props} alt={alt} src={art} onError={event=>{
+  if(showMissing&&art!==fallback){setMissing(art);return}
   if(event.currentTarget.getAttribute('src')!==fallback)event.currentTarget.src=fallback;
  }}/>;
 }

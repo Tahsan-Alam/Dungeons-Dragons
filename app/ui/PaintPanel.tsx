@@ -6,6 +6,7 @@ import {MAX_PAINTINGS} from '../../game/own-paintings';
 import {Portrait} from './RealmKit';
 import {useAIAvailability} from './ai-preferences';
 import {borrowedName} from '../../game/paint-words';
+import {requestPainting} from './request-painting';
 import {paintedFailed,usePaintedFigure} from './painted-portrait';
 
 export function useImageAccess(){
@@ -37,11 +38,8 @@ export default function PaintPanel({description,setDescription,heroClass,paintin
   const controller=new AbortController();
   active.current=controller;
   try{
-   const response=await fetch('/api/ai/paint',{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({kind:'hero',heroClass,description:words,requestId:crypto.randomUUID()})});
-   const data=await response.json() as {images?:string[];error?:string};
-   if(!response.ok||!data.images?.length)throw new Error(data.error??'The painter could not finish. Try again.');
-   if(!controller.signal.aborted)accept.current(data.images[0]);
+   const id=await requestPainting({kind:'hero',heroClass},words,controller.signal);
+   if(!controller.signal.aborted)accept.current(id);
   }catch(e){setError(e instanceof Error?e.message:'The painter could not finish.');}
   finally{active.current=null;setPending(false);}
  }
