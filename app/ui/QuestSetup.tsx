@@ -75,7 +75,7 @@ function restoreDraft(raw: unknown, defaults: Saved): Saved {
  const masterPaintings=parsePaintings(record.masterPaintings);
  const masterReady=record.masterReady===true||(record.masterReady===undefined&&!!record.step);
  const heroChosen=record.heroChosen===true||(record.heroChosen===undefined&&record.step===3);
- const worldDraft=restoreWorldDraft(record.worldDraft);
+ const worldDraft=restoreWorldDraft(record.worldDraft,!!world);
  const validRoll=(value:unknown)=>typeof value==='number'&&Number.isInteger(value)&&INSPIRATIONS[value]?value:undefined;
  const step=record.v===2&&validStep&&(record.step!==3||world&&!worldDraft.proposal&&masterReady&&heroChosen)?record.step as number:0;
  const length=LENGTHS.find(([value])=>value===record.length)?.[0]??defaults.length;

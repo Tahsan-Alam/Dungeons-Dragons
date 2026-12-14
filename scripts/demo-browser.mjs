@@ -96,8 +96,9 @@ async function draftControls(page,origin){
   await tab('Next portrait');
   const portrait=await page.locator('.gm-setup-art').getAttribute('src');
   await tab('World');
-  const starter=page.getByLabel('Starter worlds');
-  const [tale]=await starter.selectOption({index:1});
+  await tab('Browse starter worlds');
+  await tab('Hollow Reach');
+  await tab('Invent a place');
   const brief='On an island named Veyra';
   await page.locator('#world-message').fill(brief);
   await tab('Hero');
@@ -114,17 +115,20 @@ async function draftControls(page,origin){
   await tab('Game Master');
   await page.locator('.gm-ether').waitFor();
   await click(page,/Resume draft · Linden/i);
-  assert.equal(await starter.inputValue(),tale);
+  await tab('Browse starter worlds');
+  assert.equal(await button('Hollow Reach').getAttribute('aria-pressed'),'true');
+  await tab('Invent a place');
   assert.equal(await page.locator('#world-message').inputValue(),brief);
   await click(page,/^Create world$/i);
   const title=await page.locator('.world-review h2').innerText();
+  await tab('Make changes');
   await page.locator('#world-message').fill('Unsent revision');
   await page.reload();
-  assert.equal(await page.locator('.world-review h2').innerText(),title);
+  assert.equal(await page.locator('.world-edit h2').innerText(),title);
   assert.equal(await page.locator('#world-message').inputValue(),'Unsent revision');
+  await tab('Cancel');
   assert.ok((await page.locator('.world-history').textContent()).includes(brief));
-  await click(page,/^Approve world$/i);
-  await page.getByRole('button',{name:/Review quest/i}).click();
+  await tab('Accept world');
   await tab('Advanced options');
   await page.getByLabel('World seed').fill('keep-my-seed');
   await page.reload();
@@ -139,7 +143,7 @@ async function draftControls(page,origin){
   assert.equal(await page.locator('.world-review h2').innerText(),title);
   await reset('World');
   assert.equal(await page.locator('#world-message').inputValue(),'');
-  await starter.waitFor();
+  await button('Browse starter worlds').waitFor();
   assert.equal(await page.locator('.world-history').count(),0);
   assert.ok(await button('Set Out').isDisabled());
   await tab('Hero');
@@ -265,7 +269,7 @@ async function freeformQuest(page, origin) {
   await click(page,/^Create world$/i);
   const titles=new Set();
   for(let i=0;i<3;i++){
-    if(i)await click(page,/^Reroll world$/i);
+    if(i)await click(page,/^Regenerate$/i);
     const title=await page.locator('.world-review h2').innerText();
     assert.match(title,/Veyra/i);titles.add(title);
   }
@@ -294,8 +298,7 @@ async function freeformQuest(page, origin) {
   await click(page,/^World$/);
   assert.equal(await page.locator('.world-speaker img').getAttribute('src'),portrait);
   assert.equal(await page.locator('.world-review h2').innerText(),[...titles].at(-1));
-  await click(page,/^Approve world$/i);
-  await click(page,/^Review quest$/i);
+  await click(page,/^Accept world$/i);
   assert.equal(await page.locator('.qs-line img').first().getAttribute('src'),portrait);
   await click(page,/Begin adventure/i);
   await page.locator('.gm-opening[open]').waitFor();
@@ -317,6 +320,110 @@ async function enableMockAI(page,speech=false){
     available:true,enabled:true,unlocked:true,remembered:true,imagesAvailable:true,imagesPerDay:null,
     configured:{adventures:true,speech},audioAvailable:speech,limits:{campaign:1,day:2,month:3},
   }}));
+}
+
+async function atlasApproval(page,origin){
+  // The most crowded layout has both live speech controls and optional art.
+  await enableMockAI(page,true);
+  await page.route('**/api/ai/access',route=>route.fulfill({json:{
+    available:true,enabled:true,unlocked:true,remembered:true,configured:{adventures:true,worldArt:true,speech:true},
+    audioAvailable:true,worldArtAvailable:true,limits:{campaign:1,day:2,month:3}
+  }}));
+  const approvals=[];
+  await page.route('**/api/ai/world-art',route=>{
+    approvals.push(route.request().postDataJSON());
+    return route.fulfill({json:{art:{scene:{kind:'curated',key:'reach'},creatures:{}},
+      painted:0,reused:0,note:'The painter is resting.'}});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin);
+  for(const name of [/New quest/i,/Create your own/i,/Next portrait/i,/Continue to world/i,/Browse starter worlds/i])await click(page,name);
+  const cost=page.locator('.world-art-hint');
+  await cost.filter({hasText:/four paintings/}).waitFor();
+  const accept=page.getByRole('button',{name:'Use this world'});
+  const bounds=await cost.boundingBox(),action=await accept.boundingBox();
+  assert.ok(bounds.y>=0&&bounds.y+bounds.height<=action.y);
+  assert.deepEqual(approvals,[]);
+  await accept.click();
+  await page.getByText('The painter is resting.').waitFor();
+  assert.equal(approvals.length,1);
+  assert.equal(approvals[0].generate,true);
+  await click(page,/Continue to hero/i);
+  await page.locator('#hero-brief').waitFor();
+  await page.close();
+  console.log('Atlas previews are free and painting notices precede mobile approval');
+}
+
+async function worldPaths(page,origin){
+  await enableMockAI(page);
+  const requests=[],art=[];
+  const first=deferred(),pending=deferred();
+  await page.route('**/api/quest/create',async route=>{
+    const data=route.request().postDataJSON();
+    requests.push(data);
+    if(requests.length===1){
+      first.resolve();
+      await pending.promise;
+      return route.fulfill({status:503,json:{error:'The storyteller paused.'}});
+    }
+    const story={world:'Sugarveil',title:'The lost moon',biome:'woodland',locations:['Caramel Ford'],timeline:'At dawn',
+      synopsis:'Find the missing moon.',encounters:[],allowOptionalStructures:true};
+    return route.fulfill({json:{source:'openai',reply:'A sweet beginning.',story}});
+  });
+  await page.route('**/api/ai/world-art',route=>{
+    art.push(route.request().postDataJSON());
+    return route.fulfill({json:{art:{scene:{kind:'curated',key:'reach'},creatures:{}},painted:0,reused:0}});
+  });
+  await page.goto(origin);
+  const press=name=>page.getByRole('button',{name,exact:true}).click();
+  for(const step of [/New quest/i,/Create your own/i,/^World$/])await click(page,step);
+  const idea='Keep the black cat in the story.';
+  await page.locator('#world-message').fill(idea);
+  await press('Guide me');
+  await press('A land of sweets');
+  const answer=page.getByLabel('What went wrong?');
+  await answer.fill('The moon has gone missing.');
+  await page.reload();
+  assert.equal(await answer.inputValue(),'The moon has gone missing.');
+  assert.deepEqual(requests,[]);
+  await answer.press('Enter');
+  await first.promise;
+  await page.locator('.world-progress').waitFor();
+  assert.match(requests[0].prompt,/candy kingdom.*moon has gone missing/);
+  assert.equal(requests[0].action,'story');
+  pending.resolve();
+  await page.getByText('The storyteller paused.').waitFor();
+  assert.equal(await answer.inputValue(),'The moon has gone missing.');
+  await press('A missing moon');
+  await page.getByRole('heading',{name:'The lost moon'}).waitFor();
+  assert.equal(requests.length,2);
+  assert.match(requests[1].prompt,/candy kingdom.*missing moon/);
+  await page.locator('.world-preview-art[data-world-theme="candy"]').waitFor();
+  assert.equal(await page.locator('.world-details details[open]').count(),0);
+  await press('Back to your idea');
+  await press('Write freely');
+  assert.equal(await page.locator('#world-message').inputValue(),idea);
+  await press('Browse starter worlds');
+  for(const [pin,title] of [['Saltreach','Salt and Silver'],['Lanternwood','The Lantern Road'],['Hollow Reach','The Hollow Crown']]){
+    await press(pin);
+    assert.equal(await page.locator('.world-atlas .world-stack h2').innerText(),title);
+  }
+  await press('Add a twist');
+  await page.locator('#world-message').fill('A red door.');
+  await press('Cancel');
+  await press('Back to atlas');
+  assert.deepEqual(art,[]);
+  assert.equal(requests.length,2);
+  await press('Use this world');
+  await page.locator('#hero-brief').waitFor();
+  assert.equal(art.length,1);
+  assert.equal(art[0].story.title,'The Hollow Crown');
+  assert.equal(art[0].brief,'');
+  assert.equal(art[0].generate,false);
+  await press('World');
+  assert.equal(await page.locator('.world-review h2').innerText(),'The Hollow Crown');
+  await page.close();
+  console.log('Guided world request, retry, independent drafts, atlas and world-first acceptance passed');
 }
 
 async function worldScenery(page,origin,source='local'){
@@ -351,7 +458,7 @@ async function worldScenery(page,origin,source='local'){
   assert.equal(await page.locator('.world-materials dd').count(),4);
   if(!painted)assert.match(await page.locator('.world-materials').innerText(),/lollipop/i);
   if(process.env.GAME_SCREENSHOTS&&!painted)await page.screenshot({path:'outputs/candy-preview.png'});
-  for(const step of [/Approve world/i,/Continue to hero/i,/Play as /i,/Begin adventure/i])await click(page,step);
+  for(const step of [/Accept world/i,/Play as /i,/Begin adventure/i])await click(page,step);
   await page.locator('.gm-opening .gm-backdrop[data-world-theme="'+motif+'"]').waitFor();
   await click(page,/^Enter /i);
   const viewport=page.locator('.board-viewport[data-world-theme="'+motif+'"]');
@@ -440,7 +547,7 @@ async function worldAndVoice(page,origin){
   assert.match(await preview.evaluate(el=>getComputedStyle(el).filter),/world-ink-/);
   await page.locator('.world-art-source').filter({hasText:/Sounds · fart/}).waitFor();
   if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/world-pink-preview.png'});
-  for(const step of [/Approve world/i,/Continue to hero/i,/Play as /i])await click(page,step);
+  for(const step of [/Accept world/i,/Play as /i])await click(page,step);
   const started=page.waitForResponse(r=>r.request().method()==='POST'&&/\/api\/rooms\/[A-Z]{6}$/.test(r.url()));
   await click(page,/Begin adventure/i);
   const {room}=await (await started).json();
@@ -510,7 +617,7 @@ async function assistedQuest(page,origin){
       ?{master:{name:'Bells',disposition:'mischievous',guise:'jester'}}
       :data.action==='hero'
       ?{hero:{name:'Rose',heroClass:'bard',color:'#edcf75',personality:['Brave'],background:'I sing for lost travelers.'}}
-      :{story:{world:'Dusk',title:'The last dance',biome:'coast',locations:['Jetty'],timeline:'Winter',synopsis:'The waves call your name.'}};
+      :{story:{world:'Dusk',title:'The last dance',biome:'coast',locations:['Jetty'],timeline:'Winter',synopsis:'The waves call your name.',encounters:[],allowOptionalStructures:true}};
     return route.fulfill({json:{source:'openai',reply:'A song for the road.',...response}});
   });
   await page.goto(origin);
@@ -554,7 +661,7 @@ async function assistedQuest(page,origin){
   await click(page,/Save story hero/i);
   await click(page,/^World$/);
   await click(page,/^Surprise me$/i);
-  await page.locator('.world-preview-body h2').waitFor();
+  await page.getByRole('heading',{name:'The last dance'}).waitFor();
   assert.deepEqual(calls.map(c=>c.action),['master','hero','story']);
   assert.equal(calls[1].story,undefined);
   assert.equal(await page.locator('.world-speaker img').getAttribute('src'),'/api/ai/image/'+id);
@@ -1039,7 +1146,7 @@ async function solo(page, origin) {
   await page.goto(origin);
   for (const name of [/New quest/i, /Create your own/i, /Next portrait/i, /Continue to world/i]) await click(page,name);
   await page.locator('#world-message').fill('On the fogbound coast, find Mira in a flooded signal tower. Save a stranded ferry.');
-  for (const name of [/^Create world$/i, /Approve world/i, /Continue to hero/i, /Heroes from this world/i]) await click(page,name);
+  for (const name of [/^Create world$/i, /Accept world/i, /Heroes from this world/i]) await click(page,name);
   const ideas = page.locator('dialog.hero-ideas .idea-card');
   await ideas.first().waitFor();
   assert.equal(await ideas.count(),3);
@@ -1080,7 +1187,7 @@ async function solo(page, origin) {
 async function party(host, guest, phone, origin) {
   await host.goto(origin);
   for (const name of [/Play with friends/i, /Gather party/i, /Next portrait/i, /Continue to world/i,
-    /Preview starter world/i, /Approve world/i, /Continue to hero/i, /Play as /i, /Gather the Party/i]) {
+    /Browse starter worlds/i, /Use this world/i, /Play as /i, /Gather the Party/i]) {
     await click(host,name);
   }
   const code = await host.locator('.camp-code').innerText();
@@ -1458,6 +1565,8 @@ try {
   await draftControls(await player(),origin);
   await guideCollection(await player(),origin);
   await freeformQuest(await player(),origin);
+  await worldPaths(await player(),origin);
+  await atlasApproval(await player(),origin);
   await assistedQuest(await player(),origin);
   if(engine==='chromium'){
     await guideVoice(await player(),origin);
