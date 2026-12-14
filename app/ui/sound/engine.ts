@@ -31,6 +31,7 @@ class SoundEngine{
  private wantedGulls=false;
  private gullTimer:ReturnType<typeof setTimeout>|null=null;
  private ducked=false;
+ private pausedForVideo=false;
  private listening=false;
  unlocked=false;
 
@@ -38,6 +39,7 @@ class SoundEngine{
  listen(){
   if(this.listening||typeof window==='undefined')return;this.listening=true;
   const unlock=(event:Event)=>{
+   if(this.pausedForVideo)return;
    // A first press on Mute must not start the title track before the click takes effect.
    if(('key' in event&&event.key==='Tab')||(typeof Element!=='undefined'&&event.target instanceof Element&&event.target.closest('[data-quiet-start]')))return;
    this.unlock();if(this.unlocked){window.removeEventListener('pointerdown',unlock,true);window.removeEventListener('keydown',unlock,true)}};
@@ -56,12 +58,19 @@ class SoundEngine{
    this.syncMusic();this.syncAmbience();
   }catch{this.ctx=null;this.unlocked=false}
  }
- private applyMaster(){
+ private applyMaster(forceResume=false){
   if(!this.ctx||!this.master)return;
-  const silent=typeof document!=='undefined'&&document.hidden;
+  const silent=this.pausedForVideo||(typeof document!=='undefined'&&document.hidden);
   this.master.gain.setTargetAtTime(silent?0:1,this.ctx.currentTime,.08);
   if(silent)this.cancelEffects();
-  if(!silent&&this.ctx.state==='suspended')void this.ctx.resume().catch(()=>{});
+  if(!silent&&(forceResume||this.ctx.state==='suspended'))void this.ctx.resume().catch(()=>{});
+ }
+ /** Freeze the title track in place without touching the player's saved mix. */
+ pauseForVideo(paused:boolean){
+  this.pausedForVideo=paused;
+  // Queue resume even if the earlier suspend is still pending.
+  this.applyMaster(!paused);
+  if(paused&&this.ctx)void this.ctx.suspend().catch(()=>{});
  }
  private applyLevels(){
   if(!this.ctx)return;
@@ -140,7 +149,7 @@ class SoundEngine{
  }
  play(name:CueName,options:PlayOptions={}){
   const ctx=this.ctx,cue:Cue=CUES[name];
-  if(!ctx||!this.on[cue.bus]||this.levels[cue.bus]<=0||document.hidden)return;
+  if(!ctx||this.pausedForVideo||!this.on[cue.bus]||this.levels[cue.bus]<=0||document.hidden)return;
   let variation=options.variation??1;
   if(options.variation===undefined&&cue.variations>1){
    const last=this.lastVariation.get(name);
