@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {BudgetLedger,MemoryLedger} from './ai-ledger.ts';
-import {payerKey,playerCookie,PLAYER_DAY} from './player-budget.ts';
+import {payerKey,playerCookie,PLAYER_DAY,playerUsage} from './player-budget.ts';
 
 test('guest budgets follow the browser across rooms, not the shared Wi-Fi or request body',async()=>{
  const request=(cookie='',ip='192.0.2.1')=>new Request('https://example.com/api/ai/access',{headers:{cookie,'cf-connecting-ip':ip}});
@@ -45,6 +45,69 @@ test('the former adventure ceiling no longer blocks a player, but all providers 
 });
 
 const caps={campaign:10_000_000,day:50_000_000,month:80_000_000,concurrency:8};
+test('Settings uses the same UTC and payer boundaries as reservations and returns only totals',async()=>{
+ const store=new MemoryLedger(),request=new Request('https://example.com',{headers:{cookie:'__Host-painted-realms-player='+'a'.repeat(32)}});
+ const openai=await payerKey(request,'openai'),fal=await payerKey(request,'fal');
+ let now=Date.parse('2026-11-30T23:59:59Z');
+ const guest=(payer:string)=>new BudgetLedger(store,caps,()=>now,{payer,limit:5_000_000});
+ const first=guest(openai),second=guest(fal);
+ assert.equal(await first.reserve('last month','room',99),'reserved');
+ await first.finish('last month',{});
+ now+=1000;
+ assert.equal(await first.reserve('yesterday','room',300),'reserved');
+ await first.finish('yesterday',{});
+ now+=86_400_000;
+ assert.equal(await first.reserve('first room','room',1000),'reserved');
+ await first.finish('first room',{caption:'private'},{input:100,output:50},{outcome:'accepted'},'gpt-6-luna');
+ assert.equal(await first.reserve('second room','different',125),'reserved');
+ assert.equal(await second.reserve('sound','room',4000),'reserved');
+ await second.finish('sound',{failed:true});
+ assert.equal(await guest('openai:other').reserve('unrelated','room',230),'reserved');
+ const legacy=new BudgetLedger(store,caps,()=>now);
+ assert.equal(await legacy.reserve('legacy','room',100),'reserved');
+ await legacy.finish('legacy',{});
+ const before=await store.read();
+ assert.deepEqual(await playerUsage(request,store,caps,now),{
+  asOf:now,openai:{used:75,held:125,limit:5_000_000},fal:{used:4000,held:0,limit:2_000_000},
+  shared:{day:{used:4175,held:355,limit:caps.day},month:{used:4475,held:355,limit:caps.month}},
+ });
+ assert.equal(await playerUsage(new Request('https://example.com'),store,caps,now),null);
+ assert.deepEqual(await store.read(),before);
+});
+
+test('an accepted request releases unused allowance once across tabs and site totals',async()=>{
+ const store=new MemoryLedger(),limits={...caps,day:11_000,month:11_000};
+ const tab=(payer='openai:a')=>new BudgetLedger(store,limits,Date.now,{payer,limit:10_000});
+ const first=tab(),second=tab();
+ assert.equal(await first.reserve('request','room',10_000),'reserved');
+ assert.equal(await second.reserve('during','room',1),'blocked');
+ const complete=(l:BudgetLedger)=>l.finish('request',{}, {input:101,output:50},{outcome:'accepted'},'gpt-6-luna');
+ await Promise.all([complete(first),complete(second)]);
+ await first.finish('request',{}, {input:1,output:1},{outcome:'accepted'},'gpt-6-luna');
+ const receipt=(await store.read()).entries.request;
+ assert.equal(receipt.reserved,10_000);
+ assert.equal(receipt.settled,76); // Round 75.25 microdollars up.
+ assert.equal(await tab().reserve('new','another room',10_000-76),'reserved');
+ assert.equal(await second.reserve('too much','another room',1),'blocked');
+ assert.equal(await tab('fal:a').reserve('sound','room',1_000),'reserved');
+ assert.equal(await tab('openai:b').reserve('site','room',1),'blocked');
+});
+
+test('missing, invalid or uncertain usage and old unpriced receipts keep their full reservation',async()=>{
+ for(const [usage,accepted,metered] of [
+  [undefined,true,true],[{input:0,output:10},true,true],[{input:10,output:0},true,true],
+  [{input:-1,output:10},true,true],[{input:10,output:1.5},true,true],
+  [{input:10,output:1},false,true],[{input:10,output:1},true,false],
+  [{input:10,output:Number.MAX_SAFE_INTEGER},true,true],
+ ] as const){
+  const store=new MemoryLedger(),ledger=new BudgetLedger(store,caps,Date.now,{payer:'openai:a',limit:100});
+  assert.equal(await ledger.reserve('first','room',100),'reserved');
+  await ledger.finish('first',{},usage,{outcome:accepted?'accepted':'incomplete_response'},metered?'gpt-6-luna':undefined);
+  assert.equal((await store.read()).entries.first.settled,undefined);
+  assert.equal(await ledger.reserve('next','room',1),'blocked');
+ }
+});
+
 test('a daily allowance spans scopes, charges pending requests once and resets at UTC midnight',async()=>{
  const store=new MemoryLedger();
  let time=Date.parse('2026-12-10T23:59:59Z');

@@ -4,6 +4,7 @@ import {asksGameMasterOrigin,GAME_MASTER_IDENTITY,gameMasterPolicy,gameMasterSto
 import {realtimeSpeech,speechDataUrl,validSpeechInput,SpeechFailure,SPEECH_MODEL,SPEECH_VERSION,speechVoiceFor,speechReservation,SPEECH_CACHE_BYTES,SPEECH_AUDIO_BYTES} from './ai-speech.ts';
 import {DEFAULT_OUTPUT_TOKENS,type AIOutputTokens} from './ai-config.ts';
 import {BudgetLedger} from './ai-ledger.ts';
+import {reportedUsage,tokenEstimate} from './ai-pricing.ts';
 import {campaignFixture,parseCampaign,narrationFixture,storyGoal} from '../game/campaign.ts';
 import {guidanceFixture,guidancePosition} from '../game/guidance.ts';
 import type {Campaign,StoryRecord} from '../game/campaign.ts';
@@ -63,7 +64,7 @@ export class GameAI {
   // Reject large input rather than dropping authoritative facts or silently increasing spend.
   const size=new TextEncoder().encode(JSON.stringify(payload)).length;
   if(size>16000)return fail('too_large');
-  const reserved=Math.ceil(((size+2048)*(model==='gpt-6-luna'?0.125:1.25)+payload.max_output_tokens*(model==='gpt-6-luna'?0.5:5))*2);
+  const reserved=tokenEstimate(model,size+2048,maxOutputTokens);
   const limitKey=maxOutputTokens===DEFAULT_OUTPUT_TOKENS[role]?'':`:tokens=${maxOutputTokens}`;
   const key=await digest(`v1:${scope}:${role}:${event}${limitKey}`);
   let receipt;
@@ -94,7 +95,7 @@ export class GameAI {
    }
    outcome='invalid_response';
    const raw=await boundedBody(response,64_000);const data=JSON.parse(new TextDecoder().decode(raw));
-   if(Number.isSafeInteger(data.usage?.input_tokens)&&data.usage.input_tokens>=0&&Number.isSafeInteger(data.usage?.output_tokens)&&data.usage.output_tokens>=0)usage={input:data.usage.input_tokens,output:data.usage.output_tokens};
+   usage=reportedUsage(data.usage);
    if(data.status!=='completed'){outcome=role==='create'?'incomplete_response':'invalid_response';throw new Error('Incomplete response');}
    // Responses may include commentary before the schema-bearing final answer.
    // Never parse a preamble as the result, or accept two competing final answers.
@@ -106,7 +107,8 @@ export class GameAI {
    const parsed=validate(JSON.parse(parts[0].text));if(!parsed){outcome=role==='create'?'schema_validation':'invalid_response';throw new Error('Invalid structured result');}
    result=parsed;outcome='accepted';
   }catch{/* No raw provider errors, prompts or credentials in logs. No paid retry. */}
-  try{await this.ledger.finish(key,result,usage,{outcome,httpStatus});}catch{return fail('unavailable');}
+  const metered=usage&&usage.input<=size+2048&&usage.output<=maxOutputTokens;
+  try{await this.ledger.finish(key,result,usage,{outcome,httpStatus},metered?model:undefined);}catch{return fail('unavailable');}
   if(outcome!=='accepted')return fail(outcome==='schema_validation'?'invalid_draft':outcome==='incomplete_response'?'incomplete':'unavailable');
   return result;
  }
@@ -218,7 +220,7 @@ export class GameAI {
   // browser keeps the audio; the durable receipt prevents another paid attempt.
   // Keep the storage guard so longer clips cannot exceed the ledger row size.
   const audio=speechDataUrl(result);
-  try{await this.ledger.finish(key,audio&&(audition||new TextEncoder().encode(JSON.stringify(result)).length>SPEECH_CACHE_BYTES)?{speechDelivered:true}:result,usage,diagnostic);}catch{return null;}return audio;
+  try{await this.ledger.finish(key,audio&&(audition||new TextEncoder().encode(JSON.stringify(result)).length>SPEECH_CACHE_BYTES)?{speechDelivered:true}:result,usage,diagnostic,audio?SPEECH_MODEL:undefined);}catch{return null;}return audio;
  }
 
 }

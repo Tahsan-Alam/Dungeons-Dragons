@@ -1,5 +1,5 @@
 import {aiCaps} from './ai-config.ts';
-import {BudgetLedger,D1Ledger,MemoryLedger} from './ai-ledger.ts';
+import {BudgetLedger,charge,D1Ledger,MemoryLedger,type Caps,type LedgerStore} from './ai-ledger.ts';
 
 export const PLAYER_DAY={openai:5_000_000,fal:2_000_000} as const;
 type Provider=keyof typeof PLAYER_DAY;
@@ -39,4 +39,25 @@ export async function requestLedger(request:Request,env:Cloudflare.Env,provider:
   ?{payer:await payerKey(request,provider),limit:PLAYER_DAY[provider]}
   :{payer:'',limit:0};
  return new BudgetLedger(store,aiCaps(env),Date.now,allowance);
+}
+
+/** Aggregate from one snapshot, with the same UTC periods and microdollar
+ * charges as reserve(). Never return a payer key, room, request or prompt.
+ * Visitors without a browser cookie must not see a shared network's usage. */
+export async function playerUsage(request:Request,store:LedgerStore,caps:Caps,asOf=Date.now()){
+ if(!browserId(request))return null;
+ const [openai,fal,ledger]=await Promise.all([payerKey(request,'openai'),payerKey(request,'fal'),store.read()]);
+ const day=new Date(asOf).toISOString().slice(0,10),month=day.slice(0,7);
+ const bucket=(limit:number)=>({used:0,held:0,limit});
+ const usage={asOf,openai:bucket(PLAYER_DAY.openai),fal:bucket(PLAYER_DAY.fal),
+  shared:{day:bucket(caps.day),month:bucket(caps.month)}};
+ for(const r of Object.values(ledger.entries)){
+  const key=r.status==='pending'?'held':'used',amount=charge(r);
+  if(r.month===month)usage.shared.month[key]+=amount;
+  if(r.day!==day)continue;
+  usage.shared.day[key]+=amount;
+  if(r.payer===openai)usage.openai[key]+=amount;
+  if(r.payer===fal)usage.fal[key]+=amount;
+ }
+ return usage;
 }

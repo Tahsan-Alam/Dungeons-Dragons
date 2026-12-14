@@ -1,7 +1,13 @@
 import {SPEECH_VERSION} from './ai-speech.ts';
+import {tokenEstimate,type MeteredModel} from './ai-pricing.ts';
 
-// Microdollars, not floating-point dollars. Reservations are never refunded automatically.
-export interface Receipt {campaign:string;day:string;month:string;reserved:number;payer?:string;status:'pending'|'done';cacheBytes?:number;result?:unknown;usage?:{input:number;output:number};diagnostic?:{outcome:string;httpStatus?:number};}
+// Keep the original hold for audit. Older, pending and uncertain receipts
+// have no settlement and continue to count for their entire reservation.
+export interface Receipt {campaign:string;day:string;month:string;reserved:number;settled?:number;payer?:string;status:'pending'|'done';cacheBytes?:number;result?:unknown;usage?:{input:number;output:number};diagnostic?:{outcome:string;httpStatus?:number};}
+export function charge(r:Receipt){
+ const amount=r.settled;
+ return r.status==='done'&&amount!==undefined&&Number.isSafeInteger(amount)&&amount>0?amount:r.reserved;
+}
 /** Bound by the server before entering a model adapter. Old receipts have no payer. */
 export interface DailyAllowance {payer:string;limit:number}
 export interface Ledger {revision:number;entries:Record<string,Receipt>;}
@@ -60,25 +66,33 @@ export class BudgetLedger {
    if(this.daily){
     const {payer,limit}=this.daily;
     if(!payer||!Number.isSafeInteger(limit)||limit<1)return 'blocked';
-    const spent=entries.reduce((sum,r)=>r.payer===payer&&r.day===day?sum+r.reserved:sum,0);
+    const spent=entries.reduce((sum,r)=>r.payer===payer&&r.day===day?sum+charge(r):sum,0);
     if(reserved>limit-spent)return 'blocked';
    }
    for(const [scope,limit] of [['campaign',this.caps.campaign],['day',this.caps.day],['month',this.caps.month]] as const){
     // The player allowance replaces the per-adventure pool. Standalone jobs
     // without a player still have their original campaign cap.
     if(this.daily&&scope==='campaign')continue;
-    const value={campaign,day,month}[scope];if(entries.filter(r=>r[scope]===value).reduce((sum,r)=>sum+r.reserved,0)+reserved>limit)return 'blocked';
+    const value={campaign,day,month}[scope];if(entries.filter(r=>r[scope]===value).reduce((sum,r)=>sum+charge(r),0)+reserved>limit)return 'blocked';
    }
    const next=structuredClone(state);next.revision++;next.entries[key]={campaign,day,month,reserved,status:'pending',cacheBytes,...(this.daily?{payer:this.daily.payer}:{})};
    if(!fitReservation(next))return 'blocked';
    if(await this.store.cas(state.revision,next))return 'reserved';
   }return 'blocked';
  }
- async finish(key:string,result:unknown,usage?:Receipt['usage'],diagnostic?:Receipt['diagnostic']){
+ async finish(key:string,result:unknown,usage?:Receipt['usage'],diagnostic?:Receipt['diagnostic'],model?:MeteredModel){
   for(let attempt=0;attempt<32;attempt++){
    const state=await this.store.read(),receipt=state.entries[key];if(!receipt||receipt.status==='done')return;
    if(bytes(result)>(receipt.cacheBytes??32_000))throw new Error('AI result exceeds reserved storage');
    const next=structuredClone(state);next.revision++;next.entries[key]={...receipt,status:'done',result,usage,diagnostic};
+   // The server adapter supplies the model only for a metered completion.
+   // Settle in this same CAS so retries or two simultaneous finishes cannot
+   // release the difference twice. Never infer usage from a cached result.
+   if(model&&usage&&(diagnostic?.outcome==='accepted'||diagnostic?.outcome==='ok')&&
+      Number.isSafeInteger(usage.input)&&usage.input>0&&Number.isSafeInteger(usage.output)&&usage.output>0){
+    const estimate=tokenEstimate(model,usage.input,usage.output);
+    if(estimate<receipt.reserved)next.entries[key].settled=estimate;
+   }
    if(bytes(next)>LEDGER_BYTES)throw new Error('AI ledger storage exhausted');
    if(await this.store.cas(state.revision,next))return;
   }throw new Error('AI receipt could not be persisted');

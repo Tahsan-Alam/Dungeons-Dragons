@@ -51,6 +51,7 @@ test('OpenAI takes one bundled reference and a bounded request, caches a receipt
  assert.equal((await sharp(await style.arrayBuffer()).metadata()).width,512);
  assert.equal((await store.get(result.images[0]))?.contentType,'image/jpeg');
  assert.deepEqual((await memory.read()).entries['paint:master:master-0001'].usage,{input:150,output:256});
+ assert.equal((await memory.read()).entries['paint:master:master-0001'].settled,17_760);
  await paintPicture(request,deps);
  assert.equal(calls[1].get('size'),'768x1024');
  assert.match(String(calls[1].get('prompt')),/lighthouse keeper/);

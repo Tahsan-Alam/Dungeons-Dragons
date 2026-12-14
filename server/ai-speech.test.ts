@@ -150,7 +150,9 @@ test('a series of ten-second clips evicts only old audio and preserves charges a
  assert.deepEqual(receipts[1].result,{speechDelivered:true});
  assert.deepEqual(receipts[1].usage,{input:100,output:80});
  assert.equal(receipts[1].diagnostic?.outcome,'accepted');
- assert.equal(await ledger.reserve('excess','other',caps.day-12*SPEECH_RESERVATION),'blocked');
+ assert.ok(receipts.slice(1).every(r=>r.settled===3320));
+ assert.equal(await ledger.reserve('excess','other',caps.day-12*3320),'blocked');
+ assert.equal(await ledger.reserve('available','other',caps.day-12*3320-1),'reserved');
 });
 test('a failed reservation cannot discard clips, pending space or unrelated results',async()=>{
  const store=new MemoryLedger(),ledger=new BudgetLedger(store);

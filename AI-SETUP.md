@@ -70,7 +70,7 @@ AI_MONTH_MICRO_USD=4000000
 
 Restart the local server after editing the file. The server caps text settings at 16,384 output tokens and generated speech at 7,200. Use whole numbers. Zero or an invalid token setting disables generation for that role. Voice calls use funded time windows and share the spending caps with text, generated speech, images, and sound effects.
 
-The spending settings are in microdollars, with 1,000,000 equal to one US dollar. Text and generated speech reservations use the configured output budget. A changed output budget uses a separate cache key, so a manual retry may reserve more allowance.
+The spending settings are in microdollars, with 1,000,000 equal to one US dollar. Each text or generated speech request reserves enough for its maximum output. The game counts no separate daily token quota. When a validated OpenAI response includes reliable token counts, the game releases unused allowance. A changed output budget uses a separate cache key, so a manual retry may reserve more allowance.
 
 ## Structure generation
 
@@ -78,11 +78,11 @@ The game keeps an approved story when the adventure starts. It skips a second ca
 
 ## Spending boundaries
 
-Each browser has up to **$5/day for OpenAI** and **$2/day for FAL** across quests. The shared site limits remain $8/day and $25/month. Local defaults are $1/day and $4/month, with fixtures enabled. Player requests no longer have a separate campaign cap. The game tracks estimated reservations. See [AI usage limits](AI-USAGE-LIMITS.md) for guest identity, resets and provider accounting.
+Each browser has up to **$5/day for OpenAI** and **$2/day for FAL** across quests. The shared site limits remain $8/day and $25/month. Local defaults are $1/day and $4/month, with fixtures enabled. Player requests no longer have a separate campaign cap. The game tracks pending reservations and conservative estimates for completed requests. See [AI usage limits](AI-USAGE-LIMITS.md) for guest identity, resets and provider accounting.
 
 The shared ledger keeps recently generated narration clips for reuse. When
-space runs low, the oldest audio is removed first. The receipt and its full
-reservation stay in place, so requesting an evicted clip cannot charge the
+space runs low, the oldest audio is removed first. The receipt and its
+recorded cost stay in place, so requesting an evicted clip cannot charge the
 team again. The written caption and device voice remain available.
 
 Each database has a separate ledger. Local testing does not consume or obey the hosted ledger's $25 cap; agree on a combined budget. A shared billing project does not make separate app ledgers global. Provider billing controls are separate and are not changed by local setup.

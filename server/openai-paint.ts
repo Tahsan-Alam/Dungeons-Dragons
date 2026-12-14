@@ -1,8 +1,9 @@
 import {RoomError} from './rooms.ts';
+import {reportedUsage} from './ai-pricing.ts';
 
 type Subject='master'|'hero'|'scene'|'creature';
 declare const __PAINT_STYLES__:Record<Subject,string>;
-const model='gpt-image-2.6-flare';
+export const PAINT_MODEL='gpt-image-2.6-flare';
 const sizes:Record<Subject,string>={master:'896x896',hero:'768x1024',scene:'1280x720',creature:'832x832'};
 const directions:Record<Subject,string>={
  master:'One expressive head-and-shoulders portrait. Painterly brushwork, eyes near the center, keep the face within a circular crop. No actual circle.',
@@ -15,7 +16,7 @@ export async function openAIPaint(kind:Subject,prompt:string,key:string,fetcher:
  const form=new FormData();
  const reference=Uint8Array.from(atob(__PAINT_STYLES__[kind]),c=>c.charCodeAt(0));
  form.set('image',new Blob([reference],{type:'image/webp'}),'style.webp');
- form.set('model',model);
+ form.set('model',PAINT_MODEL);
  form.set('size',sizes[kind]);
  form.set('quality','low');
  form.set('output_format','jpeg');
@@ -44,7 +45,5 @@ export async function openAIPaint(kind:Subject,prompt:string,key:string,fetcher:
  if(typeof data!=='string'||data.length>4*Math.ceil(maxBytes/3)||!data.startsWith('/9j/'))throw invalid;
  const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
  if(bytes.length>maxBytes||bytes.at(-2)!==255||bytes.at(-1)!==217)throw invalid;
- const usage=result.usage;
- return {bytes,type:'image/jpeg',usage:usage&&Number.isSafeInteger(usage.input_tokens)&&Number.isSafeInteger(usage.output_tokens)
-  ?{input:usage.input_tokens,output:usage.output_tokens}:undefined};
+ return {bytes,type:'image/jpeg',usage:reportedUsage(result.usage)};
 }

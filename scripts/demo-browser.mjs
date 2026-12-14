@@ -459,8 +459,24 @@ async function titleAudio(page,origin){
   const prefs=await page.evaluate(()=>JSON.parse(localStorage.getItem('painted-realms.audio.v1')));
   assert.ok(prefs.musicOn&&prefs.effectsOn&&!prefs.interfaceOn);
   assert.equal(prefs.musicVolume,.35);
+  await page.route('**/api/ai/usage',route=>route.fulfill({json:{asOf:Date.now(),
+    openai:{used:1230000,held:20000,limit:5000000},fal:{used:900000,held:0,limit:2000000},
+    shared:{day:{used:3000000,held:20000,limit:8000000},month:{used:13000000,held:20000,limit:25000000}}}}));
   await click(page,/^Sound settings$/);
   await page.getByRole('tab',{name:'Sound',selected:true}).waitFor();
+  const usage=page.locator('.ai-usage');
+  assert.match(await usage.getByRole('meter',{name:'OpenAI daily usage'}).textContent(),/\$1\.25 \/ \$5\.00/);
+  assert.match(await usage.getByRole('meter',{name:'FAL daily usage'}).textContent(),/\$0\.90 \/ \$2\.00/);
+  assert.match(await usage.locator('.ai-usage-shared').textContent(),/\$4\.98/);
+  for(const [width,height] of screens){
+    await page.setViewportSize({width,height});
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    assert.ok(await usage.evaluate(el=>{
+      const b=el.getBoundingClientRect();
+      return b.left>=0&&b.top>=0&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth+1;
+    }), 'Daily usage readable at '+width);
+    if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/realms-qa/settings-'+width+'.png'});
+  }
   await page.close();
   console.log('First press mute, mix restoration and direct sound settings passed');
 }

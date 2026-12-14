@@ -4,7 +4,7 @@ import {creationText,isPortraitId} from '../game/creation.ts';
 import {HERO_CLASSES,type HeroClass} from '../game/types.ts';
 import {borrowedName} from '../game/paint-words.ts';
 import {COLOUR_RULE,styleSafeSubject} from '../game/world-art.ts';
-import {openAIPaint} from './openai-paint.ts';
+import {openAIPaint,PAINT_MODEL} from './openai-paint.ts';
 
 /* Painting a hero or Game Master with OpenAI or the team's optional fal LoRA.
    The player describes them in their own words (and, for a hero, picks the class that sets their gear); the server
@@ -115,7 +115,7 @@ export async function paintAsset(input:{kind:'hero'|'master'|'scene'|'creature';
    const {bytes,type,usage}=await openAIPaint(input.kind,input.prompt,env.OPENAI_API_KEY!,fetcher,MAX_IMAGE_BYTES,deps.signal);
    const id=hex(await crypto.subtle.digest('SHA-256',bytes)).slice(0,32);
    await store.put(id,type,toBase64(bytes),now);
-   await ledger.finish(input.key,{images:[id]},usage,{outcome:'ok'});
+   await ledger.finish(input.key,{images:[id]},usage,{outcome:'ok'},PAINT_MODEL);
    return id;
   }
   const response=await fetcher(FAL_ENDPOINT,{method:'POST',signal:deps.signal,headers:{authorization:`Key ${env.FAL_KEY}`,'content-type':'application/json'},

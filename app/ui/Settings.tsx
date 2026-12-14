@@ -8,6 +8,7 @@ import type {useAudio} from './useAudio';
 import {ACCENT_NAMES,ACCENT_PALETTES} from './appearance';
 import ControlsSettings from './ControlsSettings';
 import AISettings from './AISettings';
+import AIUsage from './AIUsage';
 import {Chooser,KeyHints,MenuRow,Notches,OnOff,moveBetweenControls} from './MenuKit';
 import {rankVoices,voiceLabel} from './narrator-voice';
 import './settings.css';
@@ -39,7 +40,7 @@ export default function Settings({onClose,onAI,audio,game,initialSection='appear
   const index=(next+ACCENT_NAMES.length)%ACCENT_NAMES.length;
   setAccent(ACCENT_NAMES[index]);gems.current[index]?.focus();
  }
- return <Modal title="Game settings" className="game-menu options-menu" escHint={game?'Back to the table':'Back'} onClose={onClose} wide dismissible={!leaving}><div className="settings-shell"><nav className="settings-navigation" role="tablist" aria-label="Settings sections" aria-orientation="vertical">{SECTIONS.map(([key,label],index)=><button key={key} ref={el=>{tabs.current[index]=el}} id={`${id}-${key}-tab`} role="tab" disabled={leaving} aria-selected={section===key} aria-controls={`${id}-${key}-panel`} tabIndex={section===key?0:-1} onClick={()=>{setSection(key);setLeave(false)}} onKeyDown={event=>{let next:number|undefined;if(['ArrowDown','ArrowRight'].includes(event.key))next=(index+1)%SECTIONS.length;if(['ArrowUp','ArrowLeft'].includes(event.key))next=(index+SECTIONS.length-1)%SECTIONS.length;if(event.key==='Home')next=0;if(event.key==='End')next=SECTIONS.length-1;if(next!==undefined){event.preventDefault();select(next)}}}>{label}</button>)}</nav>
+ return <Modal title="Game settings" className="game-menu options-menu" escHint={game?'Back to the table':'Back'} onClose={onClose} wide dismissible={!leaving}><div className="settings-shell"><AIUsage/><nav className="settings-navigation" role="tablist" aria-label="Settings sections" aria-orientation="vertical">{SECTIONS.map(([key,label],index)=><button key={key} ref={el=>{tabs.current[index]=el}} id={`${id}-${key}-tab`} role="tab" disabled={leaving} aria-selected={section===key} aria-controls={`${id}-${key}-panel`} tabIndex={section===key?0:-1} onClick={()=>{setSection(key);setLeave(false)}} onKeyDown={event=>{let next:number|undefined;if(['ArrowDown','ArrowRight'].includes(event.key))next=(index+1)%SECTIONS.length;if(['ArrowUp','ArrowLeft'].includes(event.key))next=(index+SECTIONS.length-1)%SECTIONS.length;if(event.key==='Home')next=0;if(event.key==='End')next=SECTIONS.length-1;if(next!==undefined){event.preventDefault();select(next)}}}>{label}</button>)}</nav>
  <section key={section} ref={panel} className="settings-content" id={`${id}-${section}-panel`} role="tabpanel" aria-labelledby={`${id}-${section}-tab`} tabIndex={-1} onKeyDown={moveBetweenControls}>
  {section==='ai'?<AISettings generatedEffects={audio.preferences.generatedSfx} onGeneratedEffects={audio.setGeneratedSfx}/>:null}
  {section==='appearance'?<>

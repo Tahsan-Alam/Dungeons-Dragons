@@ -13,9 +13,19 @@ The game reserves money before each paid request. These figures are conservative
 
 The server applies both player and site limits to each new reservation. A player can run out of site allowance before using their full daily amount. Starting another quest, changing rooms or switching tabs does not reset the player allowance. Daily limits reset at midnight UTC. Monthly limits reset on the first of the month at midnight UTC.
 
+Open **Game settings** to see both daily meters across tabs. Each total includes pending reservations, marked by stripes, and shows the daily ceiling for this browser. Hover over a meter for the exact estimate including fractions of a cent. The site balance below covers all players combined. While Settings is visible, balances refresh every 30 seconds, every five seconds for pending work and when the day changes. With cookies blocked, the game hides usage to protect other guests on the same network.
+
 The game uses a random, HTTP-only browser cookie for guests. The ledger stores a hash scoped to the provider. Players on the same Wi-Fi can have separate allowances. Without cookies, requests share a fallback based on the connection. Switching browsers, using another device or clearing cookies can create a fresh guest identity. A reliable cross-device personal cap would require identity verification. Keep the site limits in place.
 
 In multiplayer the guest who triggers a request uses their allowance. The host prepares party sounds. Loading saved art, clips or other cached results does not create another reservation. Older receipts still count for the site, even when they have no guest identifier. Pending, failed and uncertain paid attempts retain their reservations.
+
+### How token charges work
+
+Players have no separate daily token quota. Per-request output limits bound the cost of one response. The server checks the full estimated maximum against each applicable dollar limit before sending a request. A request can therefore be declined if the remaining allowance cannot cover that maximum.
+
+After a successful, validated OpenAI text, speech or image response, the server uses reported token counts to release unused allowance for both the guest and the site. It records the original hold in `reserved` and any lower estimate in `settled` in the same transaction that saves the result. Count `settled ?? reserved` once per receipt. Missing or uncertain usage, older receipts, FAL jobs and duration-based live calls keep their full reservations.
+
+The estimates in [ai-pricing.ts](server/ai-pricing.ts) round up to whole microdollars and include a 2× margin. Text assumes the 30-minute cache write rate for all input. Narration uses text input and prices every output token as audio. Images price all input as image tokens, including the written instructions. Check [Standard pricing](https://developers.openai.com/api/docs/pricing), [Realtime mini](https://developers.openai.com/api/docs/models/gpt-realtime-2.1-mini) and [Image Flare](https://developers.openai.com/api/docs/models/gpt-image-2.6-flare) when changing models.
 
 `PLAYER_DAY` in `server/player-budget.ts` sets the two guest amounts in microdollars. `AI_DAY_MICRO_USD` and `AI_MONTH_MICRO_USD` configure site limits, with local defaults of $1/day and $4/month. Player requests replace the old per-adventure allowance. The legacy `AI_CAMPAIGN_MICRO_USD` amount still applies to standalone ledger calls without a player. Zero or invalid settings still block spending.
 
@@ -36,7 +46,7 @@ In multiplayer the guest who triggers a request uses their allowance. The host p
 | Narrator audition clip | 12 seconds | 48 seconds |
 | Generated-speech stream event count / aggregate wire bytes | 2,000 / 1 MB | 8,000 / 4 MB |
 
-Speech reservations are recalculated from the new output budget: $0.295373 per attempt, previously $0.079373. These are conservative allowances, not invoice amounts. Short clips remain reusable. Auditions and clips exceeding the 321,000-byte reusable cache are delivered once and retained in the browser; their durable delivery receipt prevents another charge for the same request. Replaying such a request cannot recover expired transient audio.
+The default speech reservation is $0.295373 per attempt. A successful reading reporting 100 input and 80 output tokens would use $0.003320 of allowance and release the remainder. Short clips remain reusable. Auditions and clips exceeding the 321,000-byte reusable cache are delivered once and retained in the browser. Their durable delivery receipt prevents another charge for the same request. Replaying such a request cannot recover expired transient audio.
 
 ## Live voice
 
@@ -56,7 +66,7 @@ Reserved live allowances increase fourfold: comments $0.06 to $0.24; full calls 
 
 Room authentication, optional password-mode unlock throttling, game-action limits, validated text lengths, request/individual event sizes, legal game rules, model/voice allowlists, transcript matching, cache/ledger byte limits, connection-start and forced-close timeouts, and playback buffer sizes remain unchanged. They protect protocol validity, responsiveness and storage rather than allocate paid usage. Provider billing, account budgets, purchased credits and model limits are not modified. Automatic retries/reconnects remain disabled.
 
-The ledger remains bounded to 600,000 serialized bytes; that storage safeguard can stop new reservations before the receipt-count or spending ceiling. Pending uncertain receipts continue occupying a concurrency slot until reconciled. No existing receipt is deleted or refunded automatically.
+The ledger remains bounded to 600,000 serialized bytes. That storage safeguard can stop new reservations before the receipt-count or spending ceiling. Pending uncertain receipts continue occupying a concurrency slot until reconciled. No historical receipts are deleted or repriced.
 
 ## Painted Game Masters and heroes
 
