@@ -39,9 +39,9 @@ export default function BoardThought({svg,game,hero,reducedMotion}:{
   function hover(event:PointerEvent){
    const {clientX:x,clientY:y}=event;
    const hit=(r:DOMRect)=>x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+   if(event.buttons||event.pointerType==='touch'||(event.target as Element).closest('.board-actor')){clear();return}
    if(anchor&&hit(anchor))return;
    clear();
-   if(event.buttons||event.pointerType==='touch'||(event.target as Element).closest('.board-actor'))return;
    timer=window.setTimeout(()=>inspect(hit),300);
   }
   function focus(event:FocusEvent){

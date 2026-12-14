@@ -11,7 +11,7 @@ import {burstDamage,burstTargets,pushPath,ridgeBonus,THORN_DAMAGE} from '../../g
 import {TEMPER} from '../../game/temper';
 import {attackForecast,powerText} from './attack-roll';
 import {ActorPortrait} from './ActorArt';
-import {intentWords} from './IntentMarks';
+import {intentWords} from './actor-hints';
 import Modal from './Modal';
 import './attack-details.css';
 

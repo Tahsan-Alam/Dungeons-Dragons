@@ -7,6 +7,9 @@ import {guidancePosition} from '../../game/guidance';
 import {movePreview} from './move-preview';
 import {Icon} from './Art';
 import {SlidersHorizontal} from 'lucide-react';
+import {StatusMark} from './HeroPose';
+import {heroGestures,type Gesture} from './hero-poses';
+import {actorHint,actorEffects} from './actor-hints';
 import BoardThought from './BoardThought';
 import PassageArt from './PassageArt';
 import {boardKey,boardName,currentRoom,passagesFor,type Passage} from '../../game/structure-board';
@@ -75,29 +78,40 @@ function useActorMotion(game:GameState,projection:BoardProjection,focusId:string
 }
 type ShownFeedback=BoardFeedback&{delay:number};
 /** Floating combat results. They read snapshots only and never influence the rules or a replay. */
-function useBoardFeedback(game:GameState,enabled:boolean,resetKey:string|number|undefined,hold:boolean){
+function useBoardFeedback(game:GameState,enabled:boolean,resetKey:string|number|undefined,hold:boolean,speed:'fast'|'watch'|'skip'){
  const previous=useRef<GameState|null>(null),lastReset=useRef(resetKey),waiting=useRef<BoardFeedback[]>([]),timers=useRef(new Set<ReturnType<typeof setTimeout>>());
+ const pendingGestures=useRef<Gesture[]>([]);
+ const[gestures,setGestures]=useState<Gesture[]>([]);
  const[shown,setShown]=useState<ShownFeedback[]>([]);
  useEffect(()=>{
   const before=previous.current;previous.current=game;const reset=lastReset.current!==resetKey;lastReset.current=resetKey;
-  if(!enabled||reset||(before&&before!==game&&isBoardDiscontinuity(before,game))){waiting.current=[];for(const timer of timers.current)clearTimeout(timer);timers.current.clear();setShown(current=>current.length?[]:current);return}
+  if(!enabled||reset||(before&&before!==game&&isBoardDiscontinuity(before,game))){waiting.current=[];pendingGestures.current=[];setGestures(current=>current.length?[]:current);for(const timer of timers.current)clearTimeout(timer);timers.current.clear();setShown(current=>current.length?[]:current);return}
   if(before&&before!==game)waiting.current.push(...collectBoardFeedback(before,game));
+  if(speed==='skip')pendingGestures.current=[];
+  else if(before&&before!==game)pendingGestures.current.push(...heroGestures(before,game));
+  if(!hold&&pendingGestures.current.length){
+   const batch=pendingGestures.current;pendingGestures.current=[];
+   setGestures(batch);
+   const timer=setTimeout(()=>{timers.current.delete(timer);setGestures(current=>current===batch?[]:current)},speed==='fast'?340:570);
+   timers.current.add(timer);
+  }
   // A roll dialog covers the board, so its results appear once the player can see them.
   if(hold||!waiting.current.length)return;
   const ready=visibleFeedback(waiting.current);waiting.current=[];
   const step=Math.min(160,Math.round(900/ready.length)),fresh=ready.map((item,index)=>({...item,delay:index*step}));
   setShown(current=>visibleFeedback([...current,...fresh]));
   const timer=setTimeout(()=>{timers.current.delete(timer);setShown(current=>current.filter(item=>!fresh.includes(item)))},1300+fresh.length*step);timers.current.add(timer);
- },[game,enabled,resetKey,hold]);
+ },[game,enabled,resetKey,hold,speed]);
  useEffect(()=>{const pending=timers.current;return()=>{for(const timer of pending)clearTimeout(timer)}},[]);
- return shown;
+ return {feedback:shown,gestures};
 }
-export default function Board({game:board,actor,tool,onTile,onActor,onPassage,selectedId,myTurn,controlsRef,focusId,caption,onMotionChange,animateMovement=true,motionResetKey,autoFrame=false,holdFeedback=false,children}:{game:GameState;actor?:Actor;tool:Tool;onTile:(x:number,y:number)=>void;onActor:(a:Actor)=>void;onPassage?:(id:number)=>void;selectedId:string;myTurn:boolean;controlsRef?:Ref<BoardControls>;focusId?:string;caption?:string;onMotionChange?:(moving:boolean)=>void;animateMovement?:boolean;motionResetKey?:string|number;autoFrame?:boolean;holdFeedback?:boolean;children?:ReactNode}){
+export default function Board({game:board,actor,tool,onTile,onActor,onPassage,selectedId,myTurn,controlsRef,focusId,caption,onMotionChange,animateMovement=true,motionResetKey,autoFrame=false,holdFeedback=false,turnSpeed='watch',children}:{game:GameState;actor?:Actor;tool:Tool;onTile:(x:number,y:number)=>void;onActor:(a:Actor)=>void;onPassage?:(id:number)=>void;selectedId:string;myTurn:boolean;controlsRef?:Ref<BoardControls>;focusId?:string;caption?:string;onMotionChange?:(moving:boolean)=>void;animateMovement?:boolean;motionResetKey?:string|number;autoFrame?:boolean;holdFeedback?:boolean;turnSpeed?:'watch'|'fast'|'skip';children?:ReactNode}){
  const game=useMemo(()=>({...board,actors:localActors(board)}),[board]);
  const {reducedMotion,viewMode,setViewMode}=useTheme();
  const projection=useMemo(()=>createBoardProjection(viewMode,game.width,game.height),[viewMode,game.width,game.height]);
  const motion=useActorMotion(game,projection,focusId??actor?.id,animateMovement,motionResetKey,reducedMotion,onMotionChange);
- const feedback=useBoardFeedback(game,animateMovement,motionResetKey,holdFeedback);
+ const speed=reducedMotion||!animateMovement?'skip':turnSpeed;
+ const {feedback,gestures}=useBoardFeedback(game,animateMovement,motionResetKey,holdFeedback,speed);
  const struck=useMemo(()=>{const map=new Map<string,{kind:'hit'|'healed';delay:number}>();for(const item of feedback)if(item.kind!=='miss'&&item.kind!=='effect'&&!map.has(item.actorId))map.set(item.actorId,{kind:item.kind==='heal'?'healed':'hit',delay:item.delay});return map},[feedback]);
  const[previewTile,setPreviewTile]=useState<BoardPoint|null>(null),[smoothCamera,setSmoothCamera]=useState(false),[cameraDuration,setCameraDuration]=useState(200);
  const[focusedTile,setFocusedTile]=useState<BoardPoint|null>(null),keyboardHelpId=useId();
@@ -199,17 +213,17 @@ export default function Board({game:board,actor,tool,onTile,onActor,onPassage,se
   return()=>{window.removeEventListener('pointerup',release);window.removeEventListener('pointercancel',release);window.removeEventListener('blur',cancel)};
  },[releasePointer]);
  function renderActor(a:Actor){
+  const effects=actorEffects(game,a);
   const height=viewMode==='2.5d'?-spriteTop(a,game.options.biome):20;
   const layout=viewMode==='2.5d'?figureLayout(a,game.actors,height):{scale:1,shift:0};
-  const rim=nightRim(lights,a.x,a.y),point=projection.tileCenter(a.x,a.y),targeted=targets.has(a.id),attackable=quickTargets.has(a.id),dimmed=targets.size>0&&!targeted&&!a.defeated&&a.id!==actor?.id,hit=struck.get(a.id),depth=viewMode==='2.5d',top=-height*layout.scale;return <g key={a.id} data-x={a.x} data-y={a.y} ref={node=>{if(node)motion.nodes.current.set(a.id,node);else motion.nodes.current.delete(a.id)}} className={`board-actor ${a.hp<=0?'downed':''} ${a.defeated?keeperYields(a.keeper)?'defeated yielded':'defeated':''} ${targeted?'targeted':''} ${attackable?'attackable':''} ${dimmed?'out-of-range':''} ${rim?`night-${rim.tone}`:''}`} style={{transform:`translate(${point.x}px, ${point.y}px)`,...(rim?{'--night-side':rim.side}:{})}} pointerEvents={a.defeated?'none':undefined} role={a.defeated?undefined:'button'} aria-label={`${a.name}, ${a.hp} of ${a.maxHp} health${a.enemy?', enemy':''}${marked.get(a.id)?`, marked by ${marked.get(a.id)} ${marked.get(a.id)===1?'foe':'foes'}`:''}${attackable?', select to attack':targeted?', valid target':''}`} tabIndex={a.defeated?undefined:0} onClick={e=>{e.stopPropagation();if(!motion.isMoving()&&Date.now()>suppressClick.current)onActor(a)}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!motion.isMoving())onActor(a)}}}>
- {attackable?<title>{`Attack ${a.name}`}</title>:null}
+  const rim=nightRim(lights,a.x,a.y),point=projection.tileCenter(a.x,a.y),targeted=targets.has(a.id),attackable=quickTargets.has(a.id),dimmed=targets.size>0&&!targeted&&!a.defeated&&a.id!==actor?.id,hit=struck.get(a.id),depth=viewMode==='2.5d',top=-height*layout.scale;return <g key={a.id} data-x={a.x} data-y={a.y} ref={node=>{if(node)motion.nodes.current.set(a.id,node);else motion.nodes.current.delete(a.id)}} className={`board-actor ${a.hp<=0?'downed':''} ${a.defeated?keeperYields(a.keeper)?'defeated yielded':'defeated':''} ${targeted?'targeted':''} ${attackable?'attackable':''} ${dimmed?'out-of-range':''} ${rim?`night-${rim.tone}`:''}`} style={{transform:`translate(${point.x}px, ${point.y}px)`,...(rim?{'--night-side':rim.side}:{})}} pointerEvents={a.defeated?'none':undefined} data-actor-hint="" data-tooltip={a.defeated?undefined:actorHint(game,a,effects,targeted?'Valid target':attackable?'Select to attack':undefined)} role={a.defeated?undefined:'button'} aria-label={`${a.name}, ${a.hp} of ${a.maxHp} health${a.enemy?', enemy':''}${marked.get(a.id)?`, marked by ${marked.get(a.id)} ${marked.get(a.id)===1?'foe':'foes'}`:''}${attackable?', select to attack':targeted?', valid target':''}`} tabIndex={a.defeated?undefined:0} onClick={e=>{e.stopPropagation();if(!motion.isMoving()&&Date.now()>suppressClick.current)onActor(a)}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!motion.isMoving())onActor(a)}}}>
  {!a.defeated?<ellipse className="actor-floor-marker" cy={depth?5:0} rx={depth?22:24} ry={depth?11:24} fill={targets.has(a.id)?P.target:a.id===game.activeActorId?P.active:a.color} stroke={a.id===selectedId?P.marker:a.enemy?P.enemyHealth:P.health} strokeWidth={a.id===selectedId?2.6:1.2} fillOpacity=".65"/>:null}
  {preview?.targets.some(t=>t.id===a.id)?<ellipse className="actor-target-ring" cy={depth?5:0} rx={depth?27:28} ry={depth?15:28} stroke={P.route} strokeWidth={3} strokeDasharray="7 3"/>:
  !preview&&!a.defeated&&(targeted||attackable)?<ellipse className={`actor-target-ring ${targeted?'pulse':''}`} cy={depth?5:0} rx={depth?27:28} ry={depth?15:28} stroke={P.target} strokeWidth={targeted?3:2} strokeDasharray={targeted?undefined:'4 4'}/>:null}
  {!a.defeated&&a.id===game.activeActorId?<path d={`M-4 ${top-8}h8l-4 5Z`} fill={P.marker}/>:null}
- <g className={hit?`actor-body ${hit.kind}`:'actor-body'} style={hit?{animationDelay:`${hit.delay}ms`}:undefined}>{depth?<g transform={`translate(${layout.shift} 0) scale(${layout.scale})`} opacity={a.defeated&&!keeperYields(a.keeper)?.3:undefined}><ActorSprite actor={a} biome={game.options.biome}/></g>:<g transform={a.defeated?'scale(.8)':undefined}><TacticalToken actor={a} biome={game.options.biome} ring={a.enemy?P.enemyHealth:a.color}/></g>}</g>
+ <g className={hit?`actor-body ${hit.kind}`:'actor-body'} style={hit?{animationDelay:`${hit.delay}ms`}:undefined}>{depth?<g transform={`translate(${layout.shift} 0) scale(${layout.scale})`} opacity={a.defeated&&!keeperYields(a.keeper)?.3:undefined}><ActorSprite actor={a} biome={game.options.biome} pose={{walking:speed!=='skip'&&!!motion.depthPositions[a.id],gesture:speed==='skip'?undefined:gestures.findLast(g=>g.actorId===a.id),speed,active:a.id===game.activeActorId}}/></g>:<g transform={a.defeated?'scale(.8)':undefined}><TacticalToken actor={a} biome={game.options.biome} ring={a.enemy?P.enemyHealth:a.color}/></g>}</g>
  {!a.defeated?<><rect x="-16" y={depth?20:25} width="32" height="4" rx="2" fill={P.healthTrack} opacity=".2"/><rect x="-16" y={depth?20:25} width={32*Math.max(0,a.hp/a.maxHp)} height="4" rx="2" fill={a.enemy?P.enemyHealth:{ok:P.health,low:'var(--warning)',critical:'var(--danger)',down:'var(--danger)'}[healthLevel(a.hp,a.maxHp)]}/></>:null}
- {!a.defeated&&a.guarding?<path transform={`translate(15 ${top+12})`} d="M0 0h10v7l-5 4-5-4Z" fill={P.accent} stroke={P.leafDark}/>:null}
+ <StatusMark actor={a} top={top} protectedBy={effects.some(effect=>effect.label==='Protected')}/>
  {!a.defeated&&a.hp>0&&marked.get(a.id)?<g className="actor-marked" transform={`translate(-20 ${top+14})`}><circle r="7" fill="#3a1f1a" stroke="#f3946a" strokeWidth="2"/><path d="M-4 0h8M0 -4v8" stroke="#f3946a" strokeWidth="1.8" strokeLinecap="round"/>{marked.get(a.id)!>1?<text x="9" y="-5" fontSize="10" fontWeight="700" fill="#f3946a" stroke="#1d1411" strokeWidth="2.5" paintOrder="stroke">×{marked.get(a.id)}</text>:null}</g>:null}
  </g>;
  }

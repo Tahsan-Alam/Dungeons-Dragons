@@ -26,11 +26,3 @@ export function markedBy(game:GameState):Map<string,number>{
  for(const foe of game.actors)if(foe.enemy&&foe.hp>0&&!foe.defeated&&foe.intent?.kind==='strike'&&foe.intent.targetId)counts.set(foe.intent.targetId,(counts.get(foe.intent.targetId)??0)+1);
  return counts;
 }
-
-/** Plain words for a foe's next move, for its card. */
-export function intentWords(game:GameState,foe:Actor):string|null{
- const intent=foe.intent;if(!game.tactics||!intent)return null;
- if(intent.kind==='call')return 'Calls a helper';
- const target=game.actors.find(a=>a.id===intent.targetId);if(!target)return null;
- return intent.kind==='mend'?`Mends ${target.id===foe.id?'itself':target.name}`:`Strikes ${target.name}`;
-}

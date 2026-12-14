@@ -492,6 +492,24 @@ async function quickStart(page, origin) {
   const later=page.getByRole('button',{name:/^Later$/i});
   if(await later.isVisible())await later.click();
   await page.setViewportSize({width:1366,height:820});
+  const hero=page.locator('.board-actor[aria-label^="Corin Vale,"]');
+  const hint=page.locator('.actor-tooltip:visible');
+  await hero.locator('.actor-hit').hover();
+  await hint.filter({hasText:/Power strike.*extra damage/i}).waitFor();
+  assert.ok(await hero.getAttribute('aria-describedby'));
+  assert.equal(await hero.locator('.hero-pose').getAttribute('data-speed'),'skip');
+  await page.keyboard.press('Escape');
+  await hint.waitFor({state:'hidden'});
+  await page.mouse.move(0,0);
+  await page.locator('.ph-member').first().focus();
+  await hint.filter({hasText:/Power strike/i}).waitFor();
+  await page.keyboard.press('Enter');
+  await page.locator('.hero-details .hs-ability').first().waitFor();
+  await hint.waitFor({state:'hidden'});
+  await click(page,/Close dialog/);
+  await page.locator('.ph-action').filter({hasText:'Guard'}).hover();
+  await page.locator('.app-button-tooltip:visible').filter({hasText:/lower die/i}).waitFor();
+  console.log('Hero hover, keyboard inspection, power and guard explanations passed');
   const chest=page.locator('.game-board [aria-label="Chest"]');
   const bubble=page.locator('.board-thought');
   const lookAtChest=async()=>{

@@ -6,6 +6,7 @@ import {COVER,coverFrom} from '../../game/teamwork';
 import {heroDrawing} from './actor-art';
 import {usePaintedTick} from './painted-portrait';
 import {healthLevel} from './readability';
+import {actorEffects} from './actor-hints';
 import {powerText} from './attack-roll';
 import Modal from './Modal';
 import {RuneHistory} from './Waystone';
@@ -21,8 +22,7 @@ export default function HeroDetails({game,hero,mine,onClose,children}:Props){
  const traits=(profile??preset?.profile)?.personality;
  const technique=game.tactics?TECHNIQUE[hero.heroClass]:null;
  const cover=coverFrom(game,hero);
- const guard=game.actors.find(a=>a.id===hero.guardedBy&&a.hp>0&&!a.defeated&&Math.abs(a.x-hero.x)+Math.abs(a.y-hero.y)===1);
- const effects=[hero.defeated?'Defeated':hero.hp<=0?'Down':null,hero.guarding&&'Guarding',cover&&`Cover from ${cover.name} · +${COVER} AC`,guard&&`Protected by ${guard.name}`,hero.inspired&&'Inspired · advantage on the next attack',hero.rooted&&'Rooted · no movement next turn'].filter(Boolean);
+ const effects=actorEffects(game,hero);
  return <Modal title={hero.name} onClose={onClose} wide className="hero-details">
   <div className="hs">
    <div className="hs-art"><img src={drawing.art} alt=""/></div>
@@ -30,7 +30,7 @@ export default function HeroDetails({game,hero,mine,onClose,children}:Props){
     <span className="realm-eyebrow">{preset?`${preset.className} · ${preset.subclass}`:info.name}{hero.bot?' · companion':mine?' · you':''}</span>
     <p className="hs-epithet">{preset?.epithet??info.description}</p>
     <div className="hs-hp"><span>Health</span><span className={`ph-bar health-${healthLevel(hero.hp,hero.maxHp)}`}><span style={{width:`${Math.max(0,hero.hp/hero.maxHp)*100}%`}}/></span><b>{hero.hp}/{hero.maxHp}</b></div>
-    {effects.length?<p className="hs-effects">{effects.join(' · ')}</p>:null}
+    {effects.length?<div className="hs-effects">{effects.map(effect=><div key={effect.label}><strong>{effect.label}</strong> · {effect.detail}</div>)}</div>:null}
     <dl className="hs-stats">
      <div><dt>Armour</dt><dd>{hero.ac+(cover?COVER:0)}</dd></div><div><dt>Speed</dt><dd>{hero.speed} tiles</dd></div><div><dt>Initiative</dt><dd>{hero.initiative}</dd></div>
      <div><dt>Potions</dt><dd>{hero.potions}</dd></div><div><dt>Power uses</dt><dd>{hero.abilityUses}</dd></div><div><dt>Reach</dt><dd>{info.range} {info.range===1?'tile':'tiles'}</dd></div>
