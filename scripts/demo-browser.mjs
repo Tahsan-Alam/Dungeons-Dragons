@@ -373,6 +373,7 @@ async function worldScenery(page,origin,source='local'){
     }else if(painted){
       await viewport.locator('[data-painted-prop="tree"] image').waitFor({state:'attached'});
       assert.equal(await viewport.locator('[data-painted-prop]').count(),4);
+      assert.equal(await viewport.locator('defs use[id$="-tree-1"][transform]').count(),1);
     }
     await viewport.locator('.board-actor [data-foe-theme="'+motif+'"]').first().waitFor();
     assert.equal(await page.locator('vite-error-overlay, nextjs-portal [data-nextjs-dialog-overlay]').count(),0);

@@ -1,3 +1,6 @@
+import {followPaintings,paintKey} from './world-paint-jobs.ts';
+import type {AssetLibrary} from './world-art-library.ts';
+export {D1AssetLibrary,MemoryAssetLibrary,type AssetLibrary} from './world-art-library.ts';
 import {RoomError} from './rooms.ts';
 import type {BudgetLedger} from './ai-ledger.ts';
 import {descriptionFlagged,paintAsset,imagesConfigured,type ImageEnv,type ImageStore} from './ai-image.ts';
@@ -24,38 +27,6 @@ const SCENE_SIZE={width:1280,height:720},CREATURE_SIZE={width:768,height:768},SH
     description decides the body (and the browser applies the colour rule again, app/ui/art-grade.ts). */
 export const WORLD_LORA_SCALE={scene:.7,creature:.55,sheet:.45};
 
-export interface AssetLibrary {
- list():Promise<LibraryAsset[]>;
- add(asset:LibraryAsset&{subject:string},now:number):Promise<void>;
- reject(id:string):Promise<boolean>;
-}
-/** The library in D1 (drizzle/0006_world_assets.sql). Only assets not rejected are listed. */
-export class D1AssetLibrary implements AssetLibrary {
- private db:D1Database;constructor(db:D1Database){this.db=db;}
- async list(){
-  const {results}=await this.db.prepare("SELECT id, kind, tags, personality, subject FROM world_assets WHERE status = 'ready' ORDER BY created_at DESC LIMIT 400").all<{id:string;kind:string;tags:string;personality:string|null;subject:string}>();
-  return (results??[]).flatMap(row=>{
-   let tags:unknown;try{tags=JSON.parse(row.tags)}catch{return []}
-   return (row.kind==='scene'||row.kind==='creature')&&Array.isArray(tags)&&tags.every(t=>typeof t==='string')
-    ?[{id:row.id,kind:row.kind as AssetKind,subject:row.subject,tags:tags as string[],personality:isPersonality(row.personality)?row.personality:null}]:[];
-  });
- }
- async add(asset:LibraryAsset&{subject:string},now:number){
-  await this.db.prepare("INSERT OR IGNORE INTO world_assets (id, kind, tags, personality, subject, status, created_at) VALUES (?, ?, ?, ?, ?, 'ready', ?)")
-   .bind(asset.id,asset.kind,JSON.stringify(asset.tags),asset.personality,asset.subject.slice(0,240),now).run();
- }
- async reject(id:string){
-  const result=await this.db.prepare("UPDATE world_assets SET status = 'rejected' WHERE id = ? AND status = 'ready'").bind(id).run();
-  return (result.meta?.changes??0)>0;
- }
-}
-export class MemoryAssetLibrary implements AssetLibrary {
- rows=new Map<string,LibraryAsset&{subject:string;status:'ready'|'rejected'}>();
- async list(){return [...this.rows.values()].filter(r=>r.status==='ready').map(({id,kind,tags,personality,subject})=>({id,kind,tags,personality,subject}));}
- async add(asset:LibraryAsset&{subject:string}){if(!this.rows.has(asset.id))this.rows.set(asset.id,{...asset,status:'ready'});}
- async reject(id:string){const row=this.rows.get(id);if(!row||row.status!=='ready')return false;row.status='rejected';return true;}
-}
-
 export interface WorldArtRequest {brief:string;story:StoryBlueprint;personality:GameMasterPersonality;generate:boolean;requestId:string}
 /** A world-art request: the brief (may be empty for a starter world), the approved plan, the personality, whether to paint. */
 export function parseWorldArtRequest(v:Record<string,unknown>):WorldArtRequest|null{
@@ -80,11 +51,13 @@ type Deps={env:ImageEnv;ledger:BudgetLedger;store:ImageStore;library:AssetLibrar
 /** Selects, and when asked, paints the art for one world. Never fails for lack of painting: curated art is always there. */
 export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise<WorldArtResult>{
  // An unreadable library (for example, a database not yet migrated) only means nothing earlier can be reused.
- const now=deps.now??Date.now(),library=await deps.library.list().catch(()=>[] as LibraryAsset[]);
- const selection=selectWorldArt({brief:request.brief,story:request.story,personality:request.personality,library});
+ const now=deps.now??Date.now(),library=await deps.library.list(request.story.visualTheme).catch(()=>[] as LibraryAsset[]);
+ const selection=selectWorldArt({brief:request.brief,story:request.story,personality:request.personality,library,seed:request.requestId});
  const art=structuredClone(selection.art);
  const theme=request.story.visualTheme,color=request.story.worldColor;
- const reused=(art.sheet?1:0)+(art.scene.kind==='painted'?1:0)+Object.values(art.creatures).filter(c=>c.kind==='painted').length;
+ const hits=[...(art.sheet?[art.sheet]:[]),...[art.scene,...Object.values(art.creatures)].flatMap(piece=>piece.kind==='painted'?[piece.id]:[])];
+ let reused=hits.length;
+ if(reused)await deps.library.used?.(hits,now).catch(()=>{});
  const needsSheet=!!theme&&!art.sheet;
  const wanted=needsSheet||selection.missing.scene||selection.missing.creatures.length>0;
  if(!request.generate||!wanted)return {art,reused,painted:0};
@@ -108,27 +81,61 @@ export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise
  for(const name of selection.missing.creatures.slice(0,creatureLimit))
   {const said=creatureRequest(request.brief,request.story,name);
    jobs.push({kind:'creature',name,said,shape:creatureShape(`${name}. ${said}`),prompt:worldCreaturePrompt(name,said,request.personality,color,theme),size:CREATURE_SIZE});}
- const allowed:Job[]=[];for(const job of jobs){if(!await deps.allow())break;allowed.push(job);}
+ // Claim the actual painting, not the player, before drawing on anyone's
+ // allowance. Each approval retains its own idempotent four billing slots.
+ const pool=deps.library.jobs,owner=crypto.randomUUID();
+ const keys=await Promise.all(jobs.map(job=>paintKey(job.kind,job.prompt)));
+ // A retry can hit a paid receipt even when the library has no matching row.
+ // Look up the whole approval once before spending any daily image slots.
+ const slots=jobs.map((_,slot)=>`world-art:${request.requestId}:slot-${slot}`);
+ const reserved=await deps.ledger.reservedKeys(slots).catch(()=>null);
+ if(!reserved)return {art,reused,painted:0,note:'The painting allowance is unavailable. Using existing pictures.'};
+ const owned=pool?await pool.acquire(keys,owner,now).catch(()=>null):new Set(keys);
+ if(!owned)return {art,reused,painted:0,note:'The shared art library is unavailable. Using existing pictures.'};
+ const waiting=keys.filter(key=>!owned.has(key));
+ const shared=pool&&waiting.length?followPaintings(pool,waiting,deps.signal):undefined;
  const day=new Date(now).toISOString().slice(0,10);
- const results=await Promise.allSettled(allowed.map(async (job,slot)=>{
-  const id=await paintAsset({kind:job.kind,prompt:job.prompt,...job.size,key:`world-art:${request.requestId}:slot-${slot}`,scope:`world-art:${day}`,loraScale:WORLD_LORA_SCALE[job.kind]},deps);
-  // The painting is used even if filing it for later worlds fails.
-  const tags=libraryTags(job.kind,artWords(job.said),job.name,job.shape,color,theme);
-  await deps.library.add({id,kind:job.kind==='sheet'?'scene':job.kind,tags,personality:request.personality,subject:job.name?`${job.name}: ${job.said}`:job.said},now).catch(()=>{});
-  return {job,id};
+ const allowed=new Set<number>();
+ let short=false;
+ for(const [slot,key] of keys.entries()){
+  if(!owned.has(key))continue;
+  if(reserved.has(slots[slot])){allowed.add(slot);continue;}
+  if(!short&&!deps.signal?.aborted&&await deps.allow().catch(()=>false))allowed.add(slot);
+  else short=true;
+ }
+ const results=await Promise.all(jobs.map(async(job,slot)=>{
+  const key=keys[slot];
+  if(!owned.has(key))return (await shared)?.get(key);
+  let published:string|undefined;
+  try{
+   if(!allowed.has(slot))return;
+   const id=await paintAsset({kind:job.kind,prompt:job.prompt,...job.size,key:slots[slot],cacheOnly:reserved.has(slots[slot]),scope:`world-art:${day}`,loraScale:WORLD_LORA_SCALE[job.kind]},deps);
+   const tags=libraryTags(job.kind,artWords(job.said),job.name,job.shape,color,theme);
+   // An image can still serve this world when filing fails. Only advertise
+   // it to waiters once its library row exists.
+   const filed=await deps.library.add({id,kind:job.kind==='sheet'?'scene':job.kind,tags,personality:request.personality,subject:job.name?`${job.name}: ${job.said}`:job.said},now)
+    .then(()=>true,()=>false);
+   if(filed)published=id;
+   return id;
+  }catch{return;}
+  finally{await pool?.finish(key,owner,published,deps.now??Date.now()).catch(()=>{});}
  }));
  let painted=0;
- for(const result of results){
-  if(result.status!=='fulfilled')continue;
-  const {job,id}=result.value;painted++;
+ const borrowedIds:string[]=[];
+ for(const [index,id] of results.entries()){
+  if(!id)continue;
+  const job=jobs[index];
+  if(owned.has(keys[index])&&!reserved.has(slots[index]))painted++;
+  else {borrowedIds.push(id);reused++;}
   if(job.kind==='sheet')art.sheet=id;
   else if(job.kind==='scene')art.scene={kind:'painted',id,fallback:selection.art.scene.kind==='curated'?selection.art.scene.key:selection.art.scene.fallback};
   else if(job.name){const before=art.creatures[job.name];art.creatures[job.name]={kind:'painted',id,fallback:before.kind==='curated'?before.key:before.fallback};}
  }
- const short=allowed.length<jobs.length,failed=painted<allowed.length;
- const note=short&&!allowed.length?'Today’s world painting allowance is used up, so the closest existing art is used.'
-  :short?'Today’s world painting allowance ran out partway; the rest uses the closest existing art.'
-  :failed?'Some pictures couldn’t be painted, so those use the closest existing art.':undefined;
+ if(borrowedIds.length)await deps.library.used?.(borrowedIds,now).catch(()=>{});
+ if(painted)await deps.library.maintain?.(now).catch(()=>{});
+ const note=short&&!allowed.size?'Today’s world painting allowance is used up, so the closest existing art is used.'
+  :short?'Today’s world painting allowance ran out partway. The rest uses the closest existing art.'
+  :results.some(id=>!id)?'Some pictures couldn’t be painted, so those use the closest existing art.':undefined;
  return {art,reused,painted,...(note?{note}:{})};
 }
 

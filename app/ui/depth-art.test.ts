@@ -83,6 +83,24 @@ test('themed props reuse one local symbol per variation and keep their coordinat
  }
 });
 
+test('a painted forest and its preview reference four images, with repeatable variations and no mirrored chest',()=>{
+ const visualTheme=themes.chooseWorldTheme('Candy world');
+ const sheet={tree:'demo-tree',wall:'demo-wall',rock:'demo-rock',chest:'demo-chest'};
+ const mocks={...shared,'./world-art-view':{useWorldSheet:()=>sheet},'./ThemeArt':load('./ThemeArt.tsx',shared)};
+ const preview=load('./ThemeLandscape.tsx',mocks);
+ const board=load('./WorldScenery.tsx',{...mocks,'./ThemeCreature':load('./ThemeCreature.tsx',{'../../game/seed':{hash}}),
+  '../../game/world-theme':themes,'./SetPieceArt':pieces,'./NightVeil':veil,'../../game/set-pieces':setPieces});
+ for(const element of [React.createElement(preview.ThemeLandscape,{theme:visualTheme}),
+  React.createElement('svg',null,React.createElement(board.WorldScenery,{story:{visualTheme}}))]){
+  const html=renderToStaticMarkup(element);
+  assert.equal(renderToStaticMarkup(element),html);
+  for(const name of Object.values(sheet))assert.equal(html.split('href="'+name+'"').length,2);
+  assert.match(html,/<use [^>]*transform="scale\(-/);
+  assert.match(html,/filter="brightness/);
+  assert.doesNotMatch(html,/<use [^>]*chest[^>]*transform="scale\(-/);
+ }
+});
+
 test('all raised props, chest states and gateway states render through shared projection',()=>{
  const projection=createBoardProjection('2.5d',12,10);
  {

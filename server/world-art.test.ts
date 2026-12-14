@@ -66,7 +66,7 @@ test('a themed board paints one sheet first and shares the four-image cap with t
  const revised={...plan,visualTheme:{...plan.visualTheme!,rock:'mint wafers'}};
  const changed=await prepareWorldArt(request({story:revised,generate:false}),d);
  assert.equal(changed.art.sheet,undefined);
- assert.equal(changed.reused,0,'all four props and the palette are part of the theme match');
+ assert.equal(changed.reused,2,'a new rock changes the sheet and landscape, leaving both figures intact');
 });
 
 test('a single allowance goes to the prop sheet, which can be reused even when painting is off',async()=>{
@@ -155,7 +155,10 @@ test('a world-wide palette reaches every painting despite a separate landscape a
  assert.deepEqual(purple.art,first.art);
  const plain=await prepareWorldArt(request({generate:false,story:plan}),d);
  assert.equal(plain.reused,0);
- assert.deepEqual(await library.list(),original);
+ const later=await library.list();
+ const artOnly=({id,tags,kind,subject,personality}:typeof original[number])=>({id,tags,kind,subject,personality});
+ assert.deepEqual(later.map(artOnly),original.map(artOnly));
+ assert.ok(later.every(row=>row.useCount===2),'one successful reuse, with no changes to the original picture');
  assert.equal(fal.prompts.length,first.painted);
 });
 
@@ -168,6 +171,25 @@ test('a later world like it reuses the library at no cost',async()=>{
  assert.equal(second.reused,1+MAX_NEW_CREATURES);
  // Only the one creature nothing fits is painted now.
  assert.equal(second.painted,1);assert.equal(again.prompts.length,1);assert.match(again.prompts[0],/Salt Crab/);
+});
+
+test('simultaneous approvals share four paintings and only the owner spends an allowance',async()=>{
+ const fal=fakeFal(),{deps:d,library}=deps(fal);
+ let charges=0;
+ const approved={...worldPresentation(story,'A candy-themed world'),landscape:'Peppermint marsh',encounters:story.encounters!.slice(0,1)};
+ const responses=await Promise.all(['same-world-1','same-world-2'].map(requestId=>
+  prepareWorldArt(request({story:approved,requestId}),{...d,allow:async()=>{charges++;return true;}})));
+ assert.equal(charges,4);
+ assert.equal(fal.prompts.length,4);
+ assert.deepEqual(responses[0].art,responses[1].art);
+ assert.deepEqual(responses.map(result=>result.reused).sort(),[0,4]);
+ assert.ok((await library.list()).every(row=>row.useCount===2));
+ const revised={...approved,visualTheme:{...approved.visualTheme!,chest:'a ribboned chocolate box'}};
+ const edited=await prepareWorldArt(request({story:revised,requestId:'new-chest'}),d);
+ assert.equal(edited.reused,3);assert.equal(edited.painted,1);
+ assert.deepEqual(edited.art.scene,responses[0].art.scene);
+ assert.deepEqual(edited.art.creatures,responses[0].art.creatures);
+ assert.notEqual(edited.art.sheet,responses[0].art.sheet);
 });
 
 test('the daily allowance stops painting partway; the rest keeps curated art',async()=>{
@@ -190,11 +212,24 @@ test('borrowed names, an unconfigured server and painter failures fall back to c
  assert.equal(unsafe.painted,0,'pictures the safety checker flags are never used');
 });
 
+test('a retry with a changed subject cannot reuse the wrong painting or take another image slot',async()=>{
+ const fal=fakeFal(),{deps:d}=deps(fal);
+ const first=await prepareWorldArt(request(),d);
+ assert.equal(first.painted,4);
+ let counted=0;
+ const revised=request({story:{...story,landscape:'A silent basalt pier'}});
+ const retry=await prepareWorldArt(revised,{...d,library:new MemoryAssetLibrary(),allow:async()=>{counted++;return true;}});
+ assert.equal(counted,0);assert.equal(retry.painted,0);assert.equal(retry.art.scene.kind,'curated');
+ assert.equal(fal.prompts.length,4);
+});
+
 test('a retried request is never painted twice',async()=>{
  const fal=fakeFal(),{deps:d}=deps(fal);
  const first=await prepareWorldArt(request(),d);
  const library=new MemoryAssetLibrary();
- const second=await prepareWorldArt(request(),{...d,library});
+ let counted=0;
+ const second=await prepareWorldArt(request(),{...d,library,allow:async()=>{counted++;return false;}});
+ assert.equal(counted,0);assert.equal(second.painted,0);assert.equal(second.reused,4);
  assert.deepEqual(second.art,first.art);assert.equal(fal.prompts.length,1+MAX_NEW_CREATURES,'the same request id reuses its paid paintings');
 });
 

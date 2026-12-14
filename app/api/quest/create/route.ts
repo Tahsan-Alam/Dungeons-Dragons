@@ -1,4 +1,7 @@
 import {env} from 'cloudflare:workers';
+import {D1AssetLibrary} from '../../../../server/world-art-library';
+import {catalogHints} from '../../../../server/world-art-hints';
+import {chooseWorldTheme} from '../../../../game/world-theme';
 import {body,handle,throttle} from '../../../../server/http';
 import {RoomError} from '../../../../server/rooms';
 import {aiAccessState,paidAvailable} from '../../../../server/ai-access';
@@ -32,12 +35,17 @@ export async function POST(request:Request){
   }
   const allowed=input.enabled;
   const ai=new GameAI({mode:env.AI_MODE,enabled:allowed?env.AI_ENABLE_PAID:'DISABLED',key:env.OPENAI_API_KEY,outputTokens:aiOutputTokens(env)},await requestLedger(request,env,'openai'));
+  const isWorld=input.action==='story'||input.action==='guide'&&input.focus==='story';
+  const brief=input.message||input.prompt;
+  const theme=ai.live&&isWorld?chooseWorldTheme(brief,undefined,input.story):undefined;
+  const hints=ai.live&&isWorld&&env.DB&&brief?await new D1AssetLibrary(env.DB).catalog(theme)
+   .then(rows=>catalogHints(brief,rows,theme)).catch(()=>undefined):undefined;
   let message=draftErrors.unavailable;
   const result=await ai.createDraft(input,issue=>{
    message=issue==='invalid_draft'&&requestedChapterStructures(input).length
     ?'The proposed rooms didn’t match your request. Specify a chapter and up to four rooms, including the entrance.'
     :draftErrors[issue];
-  });
+  },hints);
   if(allowed&&result.source==='fixture'){
    throw new RoomError(message+' Your draft is unchanged.',503,'CREATION_UNAVAILABLE');
   }

@@ -100,7 +100,7 @@ export async function descriptionFlagged(text:string,env:ImageEnv,fetcher:typeof
 
 /** Both providers use one reservation and one content-addressed store. A failed
     request may have been billed, so never retry or switch providers automatically. */
-export async function paintAsset(input:{kind:'hero'|'master'|'scene'|'creature'|'sheet';prompt:string;width:number;height:number;key:string;scope:string;loraScale?:number},deps:{env:ImageEnv;ledger:BudgetLedger;store:ImageStore;fetcher?:typeof fetch;now?:number;signal?:AbortSignal}):Promise<string>{
+export async function paintAsset(input:{kind:'hero'|'master'|'scene'|'creature'|'sheet';prompt:string;width:number;height:number;key:string;scope:string;loraScale?:number;cacheOnly?:boolean},deps:{env:ImageEnv;ledger:BudgetLedger;store:ImageStore;fetcher?:typeof fetch;now?:number;signal?:AbortSignal}):Promise<string>{
  const {env,ledger,store}=deps,fetcher=deps.fetcher??fetch,now=deps.now??Date.now();
  const provider=imageProvider(env);
  if(!provider)throw new RoomError('Painting is unavailable.',503,'PAINT_UNAVAILABLE');
@@ -114,6 +114,7 @@ export async function paintAsset(input:{kind:'hero'|'master'|'scene'|'creature'|
  };
  const cached=await ledger.cached(input.key) as {images:string[];stamp?:string}|null;
  if(cached){if(!cached.images.length||cached.stamp!==await stamp())throw new RoomError('That painting did not finish. Try again.',503,'PAINT_UNAVAILABLE');return cached.images[0];}
+ if(input.cacheOnly)throw new RoomError('This painting is already being made. Try again in a moment.',409,'PAINT_PENDING');
  const reservation=await ledger.reserve(input.key,input.scope,PAINT_RESERVE_MICRO_USD,4_000);
  if(reservation==='blocked')throw new RoomError('Today’s painting allowance is used up.',503,'PAINT_ALLOWANCE');
  if(reservation!=='reserved')throw new RoomError('This painting is already being made. Try again in a moment.',409,'PAINT_PENDING');

@@ -3,21 +3,27 @@ import {useId} from 'react';
 import type {WorldTheme} from '../../game/world-theme';
 import {ThemeProp} from './ThemeArt';
 import {useWorldSheet} from './world-art-view';
-import type {SheetPiece} from './world-sheet';
+import {pieces,type SheetPiece} from './world-sheet.ts';
+import {paintedVariation} from './painted-props.ts';
+
+const propHeight={tree:76,wall:38,rock:27,chest:38};
 
 /** A little illustration of the playable pieces while a painting is absent. */
 export function ThemeLandscape({theme,sheetId,className,filter,color}:{theme:WorldTheme;sheetId?:string;className?:string;filter?:string;color?:string}){
  const id='sky-'+useId(),sheet=useWorldSheet(sheetId);
  const {accent,highlight,ground,water}=theme;
  function prop(kind:SheetPiece,x:number,y:number,size:number,variant=0){
-  const h=kind==='tree'?76:kind==='rock'?27:38;
   return <g transform={`translate(${x} ${y}) scale(${size})`} data-preview-prop={kind}>
-   {sheet?<image href={sheet[kind]} x="-25" width="50" height={h} y={-h} preserveAspectRatio="xMidYMax meet"/>:<ThemeProp theme={theme} kind={kind} variant={variant}/>}
+   {sheet?<use href={`#${id}-${kind}`} {...paintedVariation(kind,variant)}/>:<ThemeProp theme={theme} kind={kind} variant={variant}/>}
   </g>;
  }
  return <svg className={className} data-world-theme={theme.motif} data-world-color={color} viewBox="0 0 560 210" preserveAspectRatio="xMidYMid slice"
   style={filter?{filter:`${filter} var(--scene-light,brightness(1))`}:undefined} aria-hidden="true">
-  <defs><linearGradient id={id} x2="0" y2="1"><stop stopColor={ground}/><stop offset=".66" stopColor={accent}/><stop offset="1" stopColor={highlight}/></linearGradient></defs>
+  <defs>
+   <linearGradient id={id} x2="0" y2="1"><stop stopColor={ground}/><stop offset=".66" stopColor={accent}/><stop offset="1" stopColor={highlight}/></linearGradient>
+   {sheet?pieces.map(kind=><image key={kind} id={`${id}-${kind}`} href={sheet[kind]} x="-25" width="50"
+    height={propHeight[kind]} y={-propHeight[kind]} preserveAspectRatio="xMidYMax meet"/>):null}
+  </defs>
   <rect width="560" height="210" fill={`url(#${id})`}/>
   <circle cx="315" cy="82" r="52" fill={highlight} opacity=".18"/><circle cx="315" cy="82" r="40" fill={highlight}/>
   <g fill={highlight} opacity=".78">{Array.from({length:26},(_,i)=>

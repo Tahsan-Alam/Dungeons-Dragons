@@ -40,7 +40,12 @@ test('the world-art route chooses for free, paints only with World art switched 
   // AI switched off on the device still wins.
   const offDevice=await(await prepare('world-worker-2',`${cookie}; painted-realms-ai-preference=off`)).json() as Result;assert.equal(offDevice.painted,0);
 
-  const result=await(await prepare('world-worker-3',cookie)).json() as Result;
+  // Independent requests through the Worker share D1, not an in-process map.
+  const [result,other]=(await Promise.all(['world-worker-3','world-worker-concurrent'].map(async id=>
+   (await prepare(id,cookie)).json() as Promise<Result>))).sort((a,b)=>b.painted-a.painted);
+  assert.equal(painted,2);assert.equal(other.reused,2);assert.equal(other.painted,0);
+  assert.deepEqual(other.art,result.art);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM world_assets WHERE use_count=2 AND last_used>=created_at").first('n'),2);
   assert.equal(result.painted,2,'the scene and the one creature');assert.equal(result.art.scene.kind,'painted');assert.equal(result.art.creatures['Glass Wolf'].kind,'painted');
   const rows=await db.prepare('SELECT kind, status, personality FROM world_assets ORDER BY kind').all<{kind:string;status:string;personality:string}>();
   assert.deepEqual(rows.results,[{kind:'creature',status:'ready',personality:'compassionate'},{kind:'scene',status:'ready',personality:'compassionate'}]);
@@ -63,6 +68,7 @@ test('the world-art route chooses for free, paints only with World art switched 
   const reject=await post({action:'reject',id:result.art.scene.id});assert.equal(reject.status,200);assert.deepEqual(await reject.json(),{rejected:true});
   const after=await(await prepare('world-worker-5')).json() as Result;assert.equal(after.art.scene.kind,'curated');
   assert.equal((await post({action:'prepare',brief:'x',story:{...story,biome:'moon'},personality:'steady',generate:false,requestId:'world-worker-6'})).status,400);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM world_paint_jobs WHERE image_id=?').bind(result.art.scene.id!).first('n'),0);
   mock.assertNoPendingInterceptors();
  }finally{await mf.dispose();}
 });

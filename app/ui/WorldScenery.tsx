@@ -7,6 +7,7 @@ import {groundOf,isGroundMark,refugeEdges} from '../../game/set-pieces';
 import {CreaturePalette} from './ThemeCreature';
 import {ThemeGround,ThemeProp} from './ThemeArt';
 import {useWorldSheet} from './world-art-view';
+import {paintedVariation} from './painted-props.ts';
 import type {WorldSheet,SheetPiece} from './world-sheet';
 import {GroundMarkArt,RefugeEdges} from './SetPieceArt';
 import {NightVeil} from './NightVeil';
@@ -36,7 +37,8 @@ const Objects=memo(function Objects({scene:{id,theme},sheet}:{scene:Scenery;shee
    return (stateful?[0,1]:variants).map(variant=>{
     const opened=stateful&&variant===1;
     const image=opened||kind==='gateway'||kind==='flower'?undefined:sheet?.[kind];
-    if(image&&variant>0)return <use key={kind+variant} id={objectId(id,kind,variant,opened)} href={'#'+objectId(id,kind,0,false)}/>;
+    if(image&&variant>0&&kind!=='gateway'&&kind!=='flower')return <use key={kind+variant}
+     id={objectId(id,kind,variant,opened)} href={'#'+objectId(id,kind,0,false)} {...paintedVariation(kind,variant)}/>;
     return <g id={objectId(id,kind,variant,opened)} key={kind+variant}>
      {image?<g data-painted-prop={kind}>
       <ellipse cy="2" rx={width*.45} ry="5" fill="#160f23" opacity=".25"/>
