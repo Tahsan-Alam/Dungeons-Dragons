@@ -10,3 +10,18 @@ export function limitAudio(channels:Float32Array[]){
  if(peak>.8){const scale=.8/peak;for(const channel of channels)for(let i=0;i<channel.length;i++)channel[i]*=scale;}
  return true;
 }
+
+/** Some two-second clips have over a second of near-silence. Find the first
+ * audible 5 ms window across channels, retaining a short attack lead-in. */
+export function effectStart(channels:Float32Array[],sampleRate:number){
+ const window=Math.max(1,Math.round(sampleRate*.005));
+ for(let i=0;i<channels[0].length;i+=window){
+  for(const channel of channels){
+   let power=0;
+   const end=Math.min(i+window,channel.length);
+   for(let j=i;j<end;j++)power+=channel[j]*channel[j];
+   if(power>=(end-i)*.01**2)return Math.max(0,i-window*2)/sampleRate;
+  }
+ }
+ return 0;
+}

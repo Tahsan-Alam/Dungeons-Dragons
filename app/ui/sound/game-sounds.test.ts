@@ -100,3 +100,9 @@ test('a Keeper warns as it marks its attack and roars as it falls',()=>{
  fallen.events.push({id:++fallen.eventSequence,kind:'action',text:'The dragon folds its wings beside the crown and lets the party pass.',actorId:k.id});
  assert.ok(cues(before,fallen).includes('keeper-fall'));
 });
+
+test('ordinary wolves use the same wolf cue as the generated chapter pack',()=>{
+ assert.equal(voiceOf({name:'Salt Wolf'}),'v-wolf');
+ assert.equal(voiceOf({name:'Grey Wolves'}),'v-wolf');
+ assert.equal(voiceOf({name:'Thorn Hound'}),'v-beast');
+});

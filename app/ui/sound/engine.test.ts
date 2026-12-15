@@ -29,7 +29,7 @@ test('muted buses skip downloads and obsolete music never starts after a fast sc
   createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},setTargetAtTime(){}}};}
   createBufferSource(){return {buffer:{id:-1},playbackRate:{value:1},connect(){},disconnect(){},start(){started.push(this.buffer.id)},stop(){}};}
   createBuffer(_channels:number,size:number){return {id:size,getChannelData:()=>new Float32Array(size)};}
-  async decodeAudioData(bytes:ArrayBuffer){return {id:new Uint8Array(bytes)[0],duration:1};}
+  async decodeAudioData(bytes:ArrayBuffer){return {id:new Uint8Array(bytes)[0],duration:1,numberOfChannels:1,sampleRate:1000,getChannelData:()=>new Float32Array([.3])};}
  }
  const browser=Object.assign(new EventTarget(),{AudioContext:AudioGraph});
  const page=Object.assign(new EventTarget(),{hidden:false});
@@ -46,11 +46,19 @@ test('muted buses skip downloads and obsolete music never starts after a fast sc
  const levels={music:.5,ambience:.5,effects:.5,interface:.5};
  const on={music:true,ambience:true,effects:true,interface:true};
  sound.listen();
+ let unlocks=0;
+ const cancel=sound.whenUnlocked(()=>assert.fail('unmounted adventure'));
+ cancel();
+ sound.whenUnlocked(()=>unlocks++);
+ assert.equal(unlocks,0);
  sound.setMusic('title');
  sound.setAmbience([{name:'wind',gain:.8}]);
  sound.setLevels(levels,{...on,music:false,ambience:false,effects:false});
  browser.dispatchEvent(new Event('pointerdown'));
  assert.ok(sound.unlocked);
+ assert.equal(unlocks,1);
+ sound.whenUnlocked(()=>unlocks++);
+ assert.equal(unlocks,2);
  sound.preload(['step-soft']);
  assert.equal(requests.length,0);
  sound.setMusic('camp');sound.setAmbience([{name:'birds',gain:.5}]);
@@ -89,5 +97,21 @@ test('muted buses skip downloads and obsolete music never starts after a fast sc
  sound.setLevels(levels,on);
  sound.setMusic('reach-day');sound.play('v-imp',{variation:1});
  assert.deepEqual(requests.slice(9).map(x=>x.url),['/audio/music/reach-day.mp3','/audio/sfx/v-imp-1.mp3']);
+ sound.setMusic(null);
+ // Only the current pack may replace local synthesis, even if downloads finish out of order.
+ sound.setLevels(levels,{...on,music:false});
+ sound.setMusic('reach-day','laser');
+ started.length=0;
+ const clip='/api/audio/clips/';
+ sound.installGenerated({'v-imp':clip+'a'.repeat(64)});
+ sound.clearGenerated();
+ sound.installGenerated({'v-imp':clip+'b'.repeat(64)});
+ requests[12].complete();requests[11].complete();
+ await setImmediate();
+ sound.play('v-imp',{variation:1});
+ assert.deepEqual(started,[12]);
+ sound.clearGenerated();
+ sound.play('v-imp',{variation:1});
+ assert.deepEqual(started,[12,worldEffect('laser','v-imp',1).length]);
  sound.setMusic(null);
 });

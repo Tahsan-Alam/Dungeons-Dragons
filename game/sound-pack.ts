@@ -8,6 +8,15 @@ export interface SoundRecipe {biome:Biome;classes:HeroClass[];voices:Voice[];see
 const soundDirections:Record<WorldSoundTheme,string>={
  fart:'A funny fart with a low sputtering buzz and a short airy tail',
  bell:'A clear little struck bell with a shimmering chime',
+ thunder:'A sudden thunderclap with a short rolling rumble',
+ laser:'A bright descending sci-fi laser zap',
+ retro:'A crisp 8-bit arcade square-wave chirp',
+ ghost:'A spooky, airy spectral wail with a soft echo',
+ metal:'A resonant metallic clang with a short ringing tail',
+ drum:'A punchy low drumbeat',
+ water:'A short splash of water with scattered droplets',
+ fire:'A quick burst of crackling fire',
+ cat:'One playful rising and falling kitten meow',
  bubble:'A round rising water bubble ending in a playful pop',
 };
 const descriptions={

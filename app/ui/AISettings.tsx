@@ -78,7 +78,7 @@ export default function AISettings({generatedEffects,onGeneratedEffects}:{genera
   <MenuRow name="World art" id={`${id}-world-art`} why={configured?.worldArt?`${painter} paints missing scenery, backdrops and creatures on approval. ${access?.worldImagesPerDay?`Up to ${access.worldImagesPerDay} pictures a day.`:'Reusing artwork is free.'}`:'Worlds use scenes and creatures from the game’s collection.'}>
    {configured?.worldArt?<OnOff label="World art" describedBy={`${id}-world-art`} disabled={!on||busy} on={access?.worldArtEnabled??false} onChange={enabled=>void change({action:'feature',feature:'world',enabled})}/>:<FeatureStatus access={access}/>}
   </MenuRow>
-  <MenuRow name="Generated effects" id={`${id}-effects`} why={configured?.effects?'Ask fal to prepare custom sounds as chapters open. Recorded sounds play in the meantime.':'The game uses its recorded sounds.'}>
+  <MenuRow name="Generated effects" id={`${id}-effects`} why={configured?.effects?'On by default outside Quick start. New sounds use your fal allowance. Try “laser sounds” in your world prompt.':'The game uses its recorded sounds.'}>
    {configured?.effects?<OnOff label="Generated effects" describedBy={`${id}-effects`} disabled={!on||busy} on={generatedEffects} onChange={onGeneratedEffects}/>:<FeatureStatus access={access}/>}
   </MenuRow>
   {access?.available&&access.limits.playerDay?<MenuRow name="Daily limits" why="The site pays for these requests. All quests in this browser share the limits until midnight UTC.">
