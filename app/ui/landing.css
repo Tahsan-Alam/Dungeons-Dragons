@@ -4,7 +4,7 @@
 .title-screen{
  --camp-ink:#fff0d2;--camp-gold:#ffcf84;--camp-dim:#c7d0d9;--camp-base:#09131e;
  --camp-gap:clamp(16px,5vw,110px);--camp-width:clamp(305px,27vw,395px);
- display:flex;flex-direction:column;min-height:100dvh;background:var(--camp-base);color:var(--camp-ink);font:500 16px/1.36 var(--body)
+ position:relative;display:flex;flex-direction:column;min-height:100dvh;background:var(--camp-base);color:var(--camp-ink);font:500 16px/1.36 var(--body)
 }
 .camp-hero{position:relative;isolation:isolate;flex:1;display:flex;align-items:center;padding:clamp(22px,4dvh,60px) var(--camp-gap)}
 .title-art{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
@@ -233,3 +233,12 @@ html:root[data-color-mode][data-theme] body .title-screen .recent-quests{
  .camp-extras{position:static;flex-direction:row}
  .title-screen .camp-hero .title-art{height:245px}
 }
+
+.camp-version{
+ position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(6px,env(safe-area-inset-bottom));
+ color:#e5d6b9;font:500 12px/16px var(--body);font-variant-numeric:tabular-nums;letter-spacing:.04em;
+ text-shadow:0 1px 3px #06101c,0 0 6px #06101c;pointer-events:none
+}
+.title-screen .recent-quests{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+.title-screen:not(:has(.recent-quests)) .camp-hero{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+.title-screen:not(:has(.recent-quests)) .camp-extras{bottom:max(28px,5dvh,calc(26px + env(safe-area-inset-bottom)))}

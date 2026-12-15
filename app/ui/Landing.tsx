@@ -8,6 +8,7 @@ import type {GameState} from '../../game/types';
 import {AIDiagramGallery} from './AIDiagrams';
 import {QuestScene,QuestDetails,questName,RecentQuests,Spotlight} from './RecentQuests';
 import {Icon} from './Art';
+import release from '../site-version.json';
 import './landing.css';
 
 type Props={onNew:(mode:'solo'|'online')=>void;onQuick:()=>void;onJoin:()=>void;onGames:()=>void;onHelp:()=>void;onSettings:()=>void;onResume:(id:string)=>void;games:SavedAdventure[];boards:ReadonlyMap<string,GameState>;muted:boolean;onMute:()=>void;onSound:()=>void;disabled:boolean};
@@ -178,6 +179,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
     if(action&&action.getBoundingClientRect().top<0)action.scrollIntoView({block:'center'});
    }}
    onDetails={id=>{select(id);setDetails(id)}} onGames={onGames}/>:null}
+  <span className="camp-version">Version {release.version}</span>
   {detail?<QuestDetails game={detail} board={boards.get(detail.id)} disabled={disabled} onClose={()=>setDetails(null)} onResume={onResume}/>:null}
   {trailer?<Trailer muted={muted} onClose={()=>setTrailer(false)}/>:null}
   {diagrams?<AIDiagramGallery onClose={()=>setDiagrams(false)}/>:null}
