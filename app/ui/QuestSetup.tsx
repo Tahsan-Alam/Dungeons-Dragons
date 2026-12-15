@@ -26,6 +26,7 @@ import {Icon} from './Art';
 import {GameMasterPortrait,gameMasterLabel} from './GameMasterArt';
 import RequestedStructures from './RequestedStructures';
 import {usePaintedFigure} from './painted-portrait';
+import SavedHeroes,{useHeroLibrary} from './SavedHeroes';
 import OwnHeroBench,{ownHeroPreset,stagePlacement} from './OwnHeroBuilder';
 import {OWN_HERO_DEFAULT,ownHero,parseOwnHeroInput,type OwnHeroInput} from '../../game/own-hero';
 import {ownPortrait,parsePaintings} from '../../game/own-paintings';
@@ -136,6 +137,7 @@ export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy
  const storyteller=useRef<HTMLDivElement>(null);
  // Keep one creator spending scope across world edits and repeated visits to the hero picker.
  const [creationScope]=useState(()=>crypto.randomUUID());
+ const heroLibrary=useHeroLibrary();
  const heading=useRef<HTMLHeadingElement>(null);
  const update=(patch:Partial<Saved>)=>setS(current=>({...current,...patch}));
  function updateMaster(patch:Partial<MasterDraft>){
@@ -231,11 +233,12 @@ export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy
  const editIdea=(draft:OwnHeroInput)=>{setSheet(false);setShowIdeas(false);setBench({kind:'story',draft})};
  const saveHero=()=>{
   if(!bench||!heroDone)return;
+  heroLibrary.remember(draft);
   update({heroChosen:true,...(bench.kind==='story'?{hero:'story',storyHero:bench.draft}:{hero:'own'})});
   setBench(null);
  };
  const back=()=>{if(bench)setBench(null);else if(sheet)setSheet(false);else onBack();};
- const wait=ownHeroProfile?'Pick a painting':draft.name.trim()?'Choose another name':'Name them first';
+ const wait=ownHeroProfile?draft.paintings?.length?'Pick a painting':'Portrait needed':draft.name.trim()?'Choose another name':'Name them first';
  const storyOptions=quick?<div className="qs-storyteller">
   <div role="status"><strong>Quick start · No live AI</strong>
    <span className="qs-note">{hero.short} in {story.title}. Built-in story and artwork. Saves on this device.</span></div>
@@ -271,8 +274,8 @@ export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy
      }}}/>
     :s.step===2?<HeroStep generating={summoning} hero={hero} role={role} setRole={role=>update({role})} pick={id=>update({hero:id,heroChosen:true})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
      generator={<HeroGenerator setBusy={setSummoning} scope={creationScope} access={access} story={s.world} narrator={narrator} draft={s} update={update} previous={s.storyHero}
-      onHero={(storyHero,heroRoll)=>{update({hero:'story',heroChosen:true,storyHero,heroRoll});heading.current?.closest('.qs-scroll')?.scrollTo(0,0);}}/>}
-     own={{saved:handmade?ownHeroPreset(s.ownHero,handmade,handmadeArt):null,open:openBench,story:savedIdea,
+      onHero={(storyHero,heroRoll)=>{heroLibrary.remember(storyHero);update({hero:'story',heroChosen:true,storyHero,heroRoll});heading.current?.closest('.qs-scroll')?.scrollTo(0,0);}}/>}
+     own={{library:heroLibrary,recall:ownHero=>update({ownHero,bench:{kind:'own'}}),saved:handmade?ownHeroPreset(s.ownHero,handmade,handmadeArt):null,open:openBench,story:savedIdea,
       editStory:()=>{if(s.storyHero)editIdea(s.storyHero)},ideas:s.world?()=>setShowIdeas(true):undefined}}/>
     :<SetOutStep narrator={narrator} quickGuide={quick?<QuickGuide guise={s.guise} personality={s.personality} disabled={busy}
      onPick={(guise,personality)=>update({guise,personality})}/>:null} s={s} plan={plan} storyOptions={storyOptions} hero={hero} art={art.scene} thumb={art.thumb} painted={sceneView.painted} update={update} advanced={advanced} setAdvanced={advanced=>update({advanced})} mode={mode}/>}
@@ -288,8 +291,8 @@ function storyHeroPreset(...args:Parameters<typeof ownHeroPreset>):HeroPreset{
 }
 
 export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed=true,own,generator,generating=false}:{generating?:boolean;generator?:ReactNode;hero:HeroPreset;role:'All'|Role;setRole:(r:'All'|Role)=>void;pick:(id:string)=>void;sheet:boolean;openSheet:()=>void;taken?:Record<string,string>;sealed?:boolean;
- /** Offers "Your own hero" first in the roster (quest setup only). A blank one opens the workbench; a named one from earlier (saved) comes back on a click. */
- own?:{saved:HeroPreset|null;open:()=>void;story:HeroPreset|null;editStory?:()=>void;ideas?:()=>void}}){
+ /** Hosts and guests share the same local collection and editor. */
+ own?:{library:ReturnType<typeof useHeroLibrary>;recall:(hero:OwnHeroInput)=>void;saved:HeroPreset|null;open:()=>void;story:HeroPreset|null;editStory?:()=>void;ideas?:()=>void}}){
  const mine=hero.id==='own',inspired=hero.id==='story',saved=own?.saved;
  const wide=hero.id==='mira';
  const stage=<div className="qs-stage" aria-label={`${hero.name}, ${hero.className} ${hero.subclass}`} role="img">
@@ -320,7 +323,11 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
  const shown=HEROES.filter(h=>role==='All'||h.role===role);
  return <div className="qs-hero">
   <div className="qs-roster">
+   {own?<button type="button" className="realm-choice qs-ideas qs-create-hero" disabled={generating} onClick={own.open}>
+    <Icon name="spark" size={22}/><span><strong>{saved?'Edit your hero':'Create your own hero'}</strong><span>{saved?saved.name+' · '+saved.className:'Choose a name, look and play style'}</span></span><Arrow/>
+   </button>:null}
    {generator}
+   {own?<SavedHeroes library={own.library} disabled={generating} choose={own.recall}/>:null}
    {own?.ideas?<button type="button" className="realm-choice qs-ideas" disabled={generating} aria-haspopup="dialog" onClick={own.ideas}>
     <Icon name="spark" size={20}/><span><strong>Heroes from this world</strong><span>Explore three backstories tied to your quest</span></span><Arrow/>
    </button>:null}
@@ -329,9 +336,9 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
     <span>{own?'16 heroes or your own':'16 heroes'} · two may share a class</span>
    </div>
    <div className="qs-grid realm-panel" inert={generating} role="radiogroup" aria-label="Heroes">
-    {own?<button type="button" role="radio" aria-checked={mine} aria-label={!saved?'Create your own hero':mine?`${saved.name}, your own hero`:`${saved.name}, your hero from before`} className="realm-choice qs-tile qs-tile-own qs-make" onClick={mine||!saved?own.open:()=>pick('own')}>
-     {saved?<Portrait art={saved.art} face={saved.face} ratio={HERO_ART_RATIO} width={120} height={58} scale={1.33} eye={0.42}/>:<span className="qs-make-mark" aria-hidden="true">+</span>}
-     <span className={`qs-tile-name${mine?' realm-tint':''}`}><strong>{saved?saved.name:'Your own hero'}</strong><span>{!saved?'Create your own':mine?saved.className:'Choose hero'}</span></span>
+    {own&&saved?<button type="button" role="radio" aria-checked={mine} aria-label={mine?`${saved.name}, your own hero`:`${saved.name}, your hero from before`} className="realm-choice qs-tile qs-tile-own qs-make" onClick={mine?own.open:()=>pick('own')}>
+     <Portrait art={saved.art} face={saved.face} ratio={HERO_ART_RATIO} width={120} height={58} scale={1.33} eye={0.42}/>
+     <span className={`qs-tile-name${mine?' realm-tint':''}`}><strong>{saved.name}</strong><span>{mine?saved.className:'Choose hero'}</span></span>
      {mine?<Diamond/>:null}
     </button>:null}
     {own?.story?<button type="button" role="radio" aria-checked={inspired} aria-label={`${own.story.name}, your story hero`} className="realm-choice qs-tile" onClick={inspired?own.editStory:()=>pick('story')}>

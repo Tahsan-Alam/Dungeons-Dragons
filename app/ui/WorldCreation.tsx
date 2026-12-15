@@ -1,4 +1,6 @@
 'use client';
+import {sound} from './sound/engine';
+import {WORLD_SOUND_THEMES,isWorldSoundTheme,worldSoundTheme} from '../../game/world-sound';
 import {themeForStory} from '../../game/world-theme';
 import {WorldImage} from './WorldInk';
 import {useEffect,useRef,useState} from 'react';
@@ -33,7 +35,7 @@ export function restoreWorldDraft(raw:unknown,approved=false):WorldDraft{
   .map(line=>({role:line.role,text:line.text.slice(0,Math.max(WORLD_PROMPT_LIMIT,2000))})):undefined;
  const text=(v:unknown,limit=WORLD_PROMPT_LIMIT)=>typeof v==='string'?v.slice(0,limit):'';
  // Older drafts used one field for both the initial idea and unsent revisions.
- const legacyEdit=!d.path&&!!(d.proposal||approved)&&!!d.message;
+ const legacyEdit=!d.path&&d.editing===undefined&&!!(d.proposal||approved)&&!!d.message;
  return {
   lines,path:d.path==='atlas'||d.path==='dialogue'?d.path:'prompt',starter:TALES.find(tale=>tale.id===d.starter)?.id,
   place:text(d.place,answerLimit),answer:text(d.answer,answerLimit),
@@ -61,6 +63,16 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
  const version=useRef(0), requestRef=useRef<(text:string)=>Promise<{reply:string}|null>>(async()=>null);
  const heading=useRef<HTMLHeadingElement>(null),stage=useRef<HTMLElement>(null),prompt=useRef<HTMLTextAreaElement>(null);
  const shown=proposal??approved;
+ const [soundHint,setSoundHint]=useState('');
+ function changeSound(value:string){
+  if(!shown||busy)return;
+  const next={...shown};
+  if(isWorldSoundTheme(value))next.soundTheme=value;
+  else delete next.soundTheme;
+  setSoundHint('');
+  if(proposal)update({proposal:next});
+  else onApprove(next,initialBrief);
+ }
  const screen=shown?editing?'edit':'review':path;
  const focusKey=screen==='dialogue'&&draft.place?'trouble':screen;
  useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
@@ -104,14 +116,22 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
    : await creation.run({...common,action:'story',prompt:said,message:'',roll,history:[]});
   if(!result||version.current!==sent)return null;
   remember(said||'Surprise me.',result.reply);
-  const story=result.story??result.guide?.proposal?.story;
+  // Some guide replies acknowledge the request without returning a revised story.
+  const story=result.story??result.guide?.proposal?.story??(current&&worldSoundTheme(said)?current:undefined);
+  setSoundHint('');
   if(story){
    const parsed=parseStory(story);
    if(!parsed){creation.setError('That world could not be read. Please try again.');return null;}
    if(reroll&&shown&&parsed.title===shown.title&&parsed.synopsis===shown.synopsis){
     creation.setError('That idea matched the last world. Roll again for a different one.');update({roll});return null;
    }
-   update({proposal:worldPresentation(parsed,said,current),brief:current?[brief,said].filter(Boolean).join(' ').slice(-WORLD_PROMPT_LIMIT):said,
+   const proposal=worldPresentation(parsed,said,current);
+   // A manual override (including Original sounds) wins over stale text on a reroll.
+   if(reroll&&shown){
+    if(shown.soundTheme)proposal.soundTheme=shown.soundTheme;
+    else delete proposal.soundTheme;
+   }
+   update({proposal,brief:current?[brief,said].filter(Boolean).join(' ').slice(-WORLD_PROMPT_LIMIT):said,
     editing:false,revision:fromVoice||reroll?revision:'',...(!current?{roll}:{})});
   }
   if(!fromVoice&&!live.speakerMuted)void live.speak(result.reply);
@@ -189,8 +209,16 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
      <p className="world-kicker">{shown.world} · {theme?.name??shown.biome}</p>
      <h2>{shown.title}</h2>
      <p className="world-synopsis">{shown.synopsis}</p>
-     {shown.worldColor||shown.soundTheme?<p className="world-art-source">{[shown.worldColor&&`Palette · ${shown.worldColor}`,shown.soundTheme&&`Sounds · ${shown.soundTheme}`].filter(Boolean).join('  /  ')}</p>:null}
+     {shown.worldColor?<p className="world-art-source">Palette · {shown.worldColor}</p>:null}
      {editing?<>{introduction}{composer}</>:<>
+      <div className="world-sound-choice">
+       <label>Sound effects <select value={shown.soundTheme??''} disabled={busy} onChange={e=>changeSound(e.target.value)}>
+        <option value="">Original sounds</option>
+        {WORLD_SOUND_THEMES.map(key=><option value={key} key={key}>{key==='droplets'?'Water drops':key==='water'?'Water splashes':key[0].toUpperCase()+key.slice(1)}</option>)}
+       </select></label>
+       {shown.soundTheme?<button type="button" className="world-link" disabled={busy} onClick={()=>setSoundHint(sound.previewTheme(shown.soundTheme!)?'Local sample. Generated clips can vary.':'Turn on game effects to hear the sample.')}><Volume2/>Preview sound</button>:null}
+      </div>
+      {soundHint?<p role="status" className="world-art-source">{soundHint}</p>:null}
       {proposal?artHint:null}
       <div className="world-actions">
        {proposal?<RealmButton variant="primary" disabled={busy} onClick={()=>void approve(proposal,brief)}>Accept world</RealmButton>:null}

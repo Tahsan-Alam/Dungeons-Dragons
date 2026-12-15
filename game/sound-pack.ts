@@ -14,6 +14,7 @@ const soundDirections:Record<WorldSoundTheme,string>={
  ghost:'A spooky, airy spectral wail with a soft echo',
  metal:'A resonant metallic clang with a short ringing tail',
  drum:'A punchy low drumbeat',
+ droplets:'Distinct clear water drops plinking into a still pool, a bright hollow drip followed by a smaller drop. Only water droplets, no other source',
  water:'A short splash of water with scattered droplets',
  fire:'A quick burst of crackling fire',
  cat:'One playful rising and falling kitten meow',
@@ -51,5 +52,7 @@ export function planSounds(recipe:SoundRecipe):SoundSpec[] {
  const setting={woodland:'a quiet woodland',ruins:'an ancient stone ruin',coast:'a wooden harbour pier'}[recipe.biome];
  const direction=recipe.soundTheme?soundDirections[recipe.soundTheme]+'. Use this sound to imitate: ':'';
  return cues.map(cue=>({cue,duration:2,seed:hashSound(recipe.seed+'|'+recipe.chapter+'|'+cue)%65536,
- prompt:direction+descriptions[cue]+' in '+setting+'. Warm, close storybook fantasy. Isolated single sound, immediate onset and short natural decay. No speech, no music.'}));
+ // Ordinary cue descriptions can make the model produce wood or metal instead of the requested drops.
+ prompt:recipe.soundTheme==='droplets'?soundDirections.droplets+'. '+(cue==='gateway'?'A cascade of quick bright drops':cue==='hit'?'One deep resonant plop':'Two delicate drops at different pitches')+'. Immediate onset, short natural decay. No music or speech.':
+ direction+descriptions[cue]+' in '+setting+'. Warm, close storybook fantasy. Isolated single sound, immediate onset and short natural decay. No speech, no music.'}));
 }

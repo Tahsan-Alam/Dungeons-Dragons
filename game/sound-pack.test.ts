@@ -70,3 +70,22 @@ test('world sound prompts select a bounded effect and survive edits without leak
  }
  assert.equal(worldSoundTheme('A haunted castle above a stormy ocean. No laser sounds.'),undefined);
 });
+
+test('a request for water drops reaches every clip without conflicting action or scenery directions',()=>{
+ for(const phrase of ['Water drops','Water drops for all sound effects','All sounds should be inspired by water droplets',
+  'Make all sound effects water-inspired noises, with water drops','water drops and water-themed noises','I want water drops everywhere','water-drop sound effects','make everything sound like water drops',
+  'make all the SFX tiny drops of water','Use water droplet noises','dripping water sounds','Water drops. Everything should be a water-inspired noise.']){
+  assert.equal(worldSoundTheme(phrase),'droplets',phrase);
+ }
+ for(const phrase of ['Water-inspired noises','water themed sound effects','Make every sound watery','water–based audio']){
+  assert.equal(worldSoundTheme(phrase),'water',phrase);
+ }
+ for(const phrase of ['No water drop sounds','Water drops glisten on leaves','Avoid dripping water SFX','A village by the water']){
+  assert.equal(worldSoundTheme(phrase),undefined,phrase);
+ }
+ const recipe=parseSoundRecipe({biome:'coast',classes:['ranger','mage'],voices:['v-imp'],seed:'SecretName',chapter:0,soundTheme:'droplets'})!;
+ for(const {prompt} of planSounds(recipe)){
+  assert.match(prompt,/water drops/);
+  assert.doesNotMatch(prompt,/wood|metal|pier|SecretName/i);
+ }
+});

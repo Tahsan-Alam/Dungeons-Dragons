@@ -7,6 +7,7 @@ import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME} from '../../game/presets';
 import type {Role} from '../../game/presets';
 import {normalizePartyCode,partyCodeComplete} from './party';
 import {RealmButton,RealmTools,Portrait,Check} from './RealmKit';
+import {useHeroLibrary} from './SavedHeroes';
 import OwnHeroBench,{ownHeroPreset} from './OwnHeroBuilder';
 import {OWN_HERO_DEFAULT,ownHero,type OwnHeroInput} from '../../game/own-hero';
 import {ownPortrait} from '../../game/own-paintings';
@@ -35,6 +36,7 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
  const [step,setStep]=useState<'code'|'hero'>('code'),[heroId,setHeroId]=useState(''),[role,setRole]=useState<'All'|Role>('All');
  const [custom,setCustom]=useState<OwnHeroInput|null>(null),[draft,setDraft]=useState<OwnHeroInput|null>(null);
  const [sheet,setSheet]=useState(false);
+ const heroLibrary=useHeroLibrary();
  const heading=useRef<HTMLHeadingElement>(null);
  const editing=!!draft;
  useEffect(()=>{
@@ -90,11 +92,11 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
    <header className="qs-top"><h1 ref={heading} id="jp-hero-title" tabIndex={-1}>{editing?'Make your hero':sheet?hero.name:'Who will you be?'}</h1><p className="jp-joining">Joining <strong>{preview.title}</strong> · {preview.code}</p><div className="qs-top-end"><RealmTools/></div></header>
    {draft?<><p className="qs-note">Your party can see your hero and backstory.</p><OwnHeroBench hero={handmade} own={draft} setOwn={setDraft}/></>:
     <HeroStep hero={hero} role={role} setRole={setRole} pick={setHeroId} sheet={sheet} openSheet={()=>setSheet(true)} taken={taken} sealed={false}
-     own={{saved:custom?handmade:null,open:()=>setDraft(custom??OWN_HERO_DEFAULT),story:null}}/>}
+     own={{library:heroLibrary,recall:setDraft,saved:custom?handmade:null,open:()=>setDraft(custom??OWN_HERO_DEFAULT),story:null}}/>}
   </div>
   <footer className="qs-footer">
    <RealmButton onClick={()=>draft?setDraft(null):sheet?setSheet(false):setStep('code')}><BackArrow/>Back</RealmButton>
-   {draft?<RealmButton variant="primary" minWidth={190} disabled={busy||!complete} onClick={()=>{setCustom(draft);setHeroId('own');setDraft(null)}}>{complete?'Done':profile?'Pick a painting':'Name your hero'}<Arrow/></RealmButton>
+   {draft?<RealmButton variant="primary" minWidth={190} disabled={busy||!complete} onClick={()=>{heroLibrary.remember(draft);setCustom(draft);setHeroId('own');setDraft(null)}}>{complete?'Done':profile?draft.paintings?.length?'Pick a painting':'Portrait needed':'Name your hero'}<Arrow/></RealmButton>
    :<RealmButton variant="primary" minWidth={220} disabled={busy||(hero.id==='own'&&!complete)} onClick={async()=>{if(await onStart(hero.profile.name,hero.profile.heroClass,DEFAULT_OPTIONS,code,hero.id==='own'?undefined:hero.id,hero.id==='own'?hero.profile:undefined)===false){setSheet(false);setStep('code');setAnswer(null);setRetry(n=>n+1);}}}>{busy?'Joining…':`Join as ${hero.short}`}<Arrow/></RealmButton>}
   </footer>
  </main>;

@@ -1,16 +1,15 @@
+import {drawingFor,validPresentation,validSeed,type Presentation} from './hero-look.ts';
 import {HERO_CLASSES,HERO_COLORS,type HeroClass} from './types.ts';
 import {isPortraitId,parseHero,type HeroProfile,type CreationRequest,type NarratorProfile,type StoryBlueprint} from './creation.ts';
 import {ownPortrait,parsePaintings,type OwnMode} from './own-paintings.ts';
 import {PLAYS_AS,ROLE,type ClassName,type Role} from './presets.ts';
 
 /**
- * "Your own hero": the seventeenth card on the Hero step. The player names them, picks one of the eight classes
- * and a colour, and may say who they are; the result is an ordinary hero profile checked by parseHero, the same
- * boundary as every other hero. The class sets every rule. A painted portrait, if chosen, is only a server id.
+ * Editable choices for hosts and guests. The drawing and painting settings are cosmetic.
+ * The class sets every rule. Only a validated hero profile can enter a campaign.
  */
-/** Like your own Game Master: drawn, or painted from the player's description (mode, portrait and paintings as there). */
-export interface OwnHeroInput {name:string;heroClass:HeroClass;color:string;who:string;personality?:string[];mode?:OwnMode;paintDescription?:string;portrait?:string;paintings?:string[]}
-export const OWN_HERO_DEFAULT:OwnHeroInput={name:'',heroClass:'ranger',color:HERO_COLORS[8],who:'',mode:'draw',paintings:[]};
+export interface OwnHeroInput {lookSeed?:number;presentation?:Presentation;name:string;heroClass:HeroClass;color:string;who:string;personality?:string[];mode?:OwnMode;paintDescription?:string;portrait?:string;paintings?:string[]}
+export const OWN_HERO_DEFAULT:OwnHeroInput={lookSeed:0,name:'',heroClass:'ranger',color:HERO_COLORS[8],who:'',mode:'draw',paintings:[]};
 /** Names the player can start from; never sent anywhere. */
 export const OWN_HERO_NAME_IDEAS=['Tamsin','Rook','Wynn','Odalys','Bram','Sorrel'];
 
@@ -27,7 +26,7 @@ export function ownHero(input:OwnHeroInput):HeroProfile|null{
  const name=clean(input.name).slice(0,24);
  if(!name||!HERO_CLASSES.includes(input.heroClass))return null;
  const background=clean(input.who).slice(0,240)||`${name}, a ${ownHeroClassName(input.heroClass).toLowerCase()} the Lantern Marches haven’t heard of yet.`;
- return parseHero({name,background,personality:input.personality??[...TRAITS[input.heroClass]],heroClass:input.heroClass,color:input.color,...(ownPortrait(input)?{portrait:ownPortrait(input)}:{})});
+ return parseHero({name,background,...(input.lookSeed!==undefined?{look:drawingFor(input)}:{}),personality:input.personality??[...TRAITS[input.heroClass]],heroClass:input.heroClass,color:input.color,...(ownPortrait(input)?{portrait:ownPortrait(input)}:{})});
 }
 
 /** Request only the reviewed setting. No painting references, previous drafts, or voice history. */
@@ -39,13 +38,17 @@ export function heroIdeasRequest(story:StoryBlueprint,narrator:NarratorProfile,e
 
 /** A suggestion goes through the same editor as a handmade hero. Only a player can attach a painting. */
 export function editHeroIdea(profile:HeroProfile,brief=''):OwnHeroInput{
- return {...(brief.trim()?{paintDescription:brief.trim().slice(0,240)}:{}),name:profile.name,who:profile.background,heroClass:profile.heroClass,color:profile.color,personality:[...profile.personality],mode:'draw',paintings:[]};
+ // Choose once when the suggestion is created. Subsequent name edits keep this drawing.
+ const lookSeed=Array.from(profile.name).reduce((n,c)=>(Math.imul(n,31)+c.codePointAt(0)!)>>>0,0);
+ return {lookSeed,...(brief.trim()?{paintDescription:brief.trim().slice(0,240)}:{}),name:profile.name,who:profile.background,heroClass:profile.heroClass,color:profile.color,personality:[...profile.personality],mode:'draw',paintings:[]};
 }
 
 /** Restores saved choices, falling back to the defaults for anything that is no longer valid. */
 export function parseOwnHeroInput(raw:unknown):OwnHeroInput{
  const v=raw&&typeof raw==='object'?raw as Partial<OwnHeroInput>:{};
  const input:OwnHeroInput={
+  ...(validSeed(v.lookSeed)?{lookSeed:v.lookSeed}:!v.name?{lookSeed:0}:{}),
+  ...(validPresentation(v.presentation)?{presentation:v.presentation}:{}),
   name:typeof v.name==='string'?v.name.slice(0,24):'',who:typeof v.who==='string'?v.who.slice(0,240):'',
   heroClass:HERO_CLASSES.includes(v.heroClass as HeroClass)?v.heroClass!:OWN_HERO_DEFAULT.heroClass,
   color:HERO_COLORS.includes(String(v.color))?v.color!:OWN_HERO_DEFAULT.color,

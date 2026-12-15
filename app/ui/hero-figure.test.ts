@@ -34,3 +34,15 @@ test('the drawing is served as an image URL',()=>{
  assert.match(url,/^data:image\/svg\+xml;charset=utf-8,%3Csvg/);
  assert.equal(customHeroArt({name:'Wren',heroClass:'ranger',color:HERO_COLORS[4]}),url);
 });
+
+test('custom drawing keeps the face, outfit and gear while typing a name and moving to the board',()=>{
+ const look={seed:42,style:'any' as const,hair:'braids' as const,tint:'red' as const,glasses:true};
+ const hero={name:'',color:HERO_COLORS[0],heroClass:'ranger' as const};
+ const drawing=customHeroArt({...hero,look});
+ assert.equal(customHeroArt({...hero,name:'Moira',look}),drawing);
+ assert.equal(customHeroArt({...hero,name:'M',customHero:{look}}),drawing);
+ assert.notEqual(customHeroArt({...hero,look:{...look,seed:43}}),drawing);
+ assert.notEqual(customHeroArt({...hero,look:{...look,style:'masculine'}}),drawing);
+ assert.equal(heroLook({...hero,look}).hairStyle,'braids');
+ assert.equal(heroLook({...hero,look}).glasses,true);
+});

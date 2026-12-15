@@ -102,6 +102,7 @@ async function draftControls(page,origin){
   const brief='On an island named Veyra';
   await page.locator('#world-message').fill(brief);
   await tab('Hero');
+  await page.locator('.creator-hero summary').click();
   await page.locator('#hero-brief').fill('A runaway mage named Rook');
   await tab('Generate hero');
   await page.getByRole('button',{name:/Play as Rook/i}).waitFor();
@@ -148,18 +149,26 @@ async function draftControls(page,origin){
   assert.ok(await button('Set Out').isDisabled());
   await tab('Hero');
   await page.getByRole('button',{name:/Play as Rook/i}).waitFor();
-  await page.getByRole('radio',{name:'Create your own hero'}).click();
+  await page.getByRole('button',{name:/Create your own hero/}).click();
   const name=page.locator('[name="own-hero-name"]');
+  const figure=page.locator('.qs-bench-stage .qs-stage-figure img');
+  const first=await figure.getAttribute('src');
   await name.fill('Skye');
-  await page.getByRole('radio',{name:/Paint a portrait/i}).click();
+  assert.equal(await figure.getAttribute('src'),first,'a name is independent of the drawing');
+  assert.equal(await page.locator('.qs-own-classes img').count(),0);
+  await page.getByRole('button',{name:'Feminine',exact:true}).click();
+  assert.notEqual(await figure.getAttribute('src'),first);
+  await page.getByRole('switch',{name:'Reuse character art'}).uncheck();
   const painting=page.locator('[name="paint-description"]');
   await painting.fill('A travel-stained cloak');
   await page.reload();
   assert.equal(await painting.inputValue(),'A travel-stained cloak');
   assert.equal(await name.inputValue(),'Skye');
+  assert.equal(await page.getByRole('slider',{name:'Appearance preference'}).getAttribute('aria-valuetext'),'Feminine');
+  assert.equal(await page.getByRole('switch',{name:'Reuse character art'}).isChecked(),false);
   await reset('Hero');
   assert.equal(await page.locator('#hero-brief').inputValue(),'');
-  await page.getByRole('radio',{name:'Create your own hero'}).waitFor();
+  await page.getByRole('button',{name:/Create your own hero/}).waitFor();
   await tab('Game Master');
   assert.equal(await page.locator('#game-master-name').inputValue(),'Linden');
   assert.equal(await page.locator('.gm-setup-art').getAttribute('src'),portrait);
@@ -168,6 +177,7 @@ async function draftControls(page,origin){
   assert.equal(await page.locator('#game-master-name').inputValue(),'');
   await page.locator('#game-master-name').fill('Juniper');
   await tab('Hero');
+  await page.locator('.creator-hero summary').click();
   await page.locator('#hero-brief').fill('A brave ranger');
   await tab('World');
   await page.locator('#world-message').fill('A jungle crossroads');
@@ -249,6 +259,7 @@ async function freeformQuest(page, origin) {
   const review=page.getByRole('button',{name:'Set Out',exact:true});
   assert.ok(await review.isDisabled());
   const idea='A runaway mage named Rook';
+  await page.locator('.creator-hero summary').click();
   await page.locator('#hero-brief').fill(idea);
   const backstories=new Set();
   for(let i=0;i<3;i++){
@@ -349,7 +360,7 @@ async function atlasApproval(page,origin){
   assert.equal(approvals.length,1);
   assert.equal(approvals[0].generate,true);
   await click(page,/Continue to hero/i);
-  await page.locator('#hero-brief').waitFor();
+  await page.locator('.creator-hero summary').waitFor();
   await page.close();
   console.log('Atlas previews are free and painting notices precede mobile approval');
 }
@@ -415,7 +426,7 @@ async function worldPaths(page,origin){
   assert.deepEqual(art,[]);
   assert.equal(requests.length,2);
   await press('Use this world');
-  await page.locator('#hero-brief').waitFor();
+  await page.locator('.creator-hero summary').waitFor();
   assert.equal(art.length,1);
   assert.equal(art[0].story.title,'The Hollow Crown');
   assert.equal(art[0].brief,'');
@@ -545,7 +556,7 @@ async function worldAndVoice(page,origin){
   const preview=page.locator('.world-preview-art[data-world-color="pink"]');
   await preview.waitFor();
   assert.match(await preview.evaluate(el=>getComputedStyle(el).filter),/world-ink-/);
-  await page.locator('.world-art-source').filter({hasText:/Sounds · fart/}).waitFor();
+  assert.equal(await page.getByRole('combobox',{name:'Sound effects'}).inputValue(),'fart');
   if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/world-pink-preview.png'});
   for(const step of [/Accept world/i,/Play as /i])await click(page,step);
   const started=page.waitForResponse(r=>r.request().method()==='POST'&&/\/api\/rooms\/[A-Z]{6}$/.test(r.url()));
@@ -598,6 +609,74 @@ async function worldAndVoice(page,origin){
   console.log('World directions survive room restore, narration is opt-in, cached and falls back to device speech');
 }
 
+async function heroAndSound(page,world,origin){
+  const paints=[];
+  await enableMockAI(page);
+  await page.route('**/api/ai/paint',route=>{
+    paints.push(route.request().postDataJSON());
+    return route.fulfill({status:503,json:{error:'Test painter unavailable'}});
+  });
+  await page.goto(origin);
+  for(const step of [/New quest/i,/Create your own/i,/^Hero$/,/Create your own hero/])await click(page,step);
+  const figure=page.locator('.qs-bench-stage .qs-stage-figure img');
+  const name=page.locator('[name="own-hero-name"]'),appearance=page.locator('[name="paint-description"]');
+  const description='Braided red hair, green eyes, glasses, freckles.';
+  await name.fill('Moira');
+  await appearance.fill(description);
+  await page.getByRole('slider',{name:'Appearance preference'}).press('ArrowRight');
+  await click(page,/Another look/);
+  const drawing=await figure.getAttribute('src');
+  await name.fill('Rowan');
+  assert.equal(await figure.getAttribute('src'),drawing);
+  await page.getByRole('switch',{name:'Reuse character art'}).uncheck();
+  assert.equal(paints.length,0);
+  await click(page,/^Generate portrait$/);
+  await page.getByText('Test painter unavailable').waitFor();
+  assert.equal(paints.length,1);
+  assert.equal(paints[0].presentation,'feminine');
+  assert.equal(paints[0].description,description);
+  await page.getByRole('switch',{name:'Reuse character art'}).check();
+  await click(page,/^Done$/);
+  await page.locator('.saved-heroes summary').waitFor();
+  await page.reload();
+  await page.getByRole('button',{name:'Reset draft'}).click();
+  await page.getByRole('button',{name:'Reset Hero',exact:true}).click();
+  await page.locator('.saved-heroes summary').click();
+  await page.setViewportSize({width:390,height:844});
+  await click(page,/Use Rowan, Ranger/);
+  assert.equal(await figure.getAttribute('src'),drawing);
+  assert.equal(await appearance.inputValue(),description);
+  assert.equal(await page.getByRole('slider',{name:'Appearance preference'}).getAttribute('aria-valuetext'),'Feminine');
+  for(const [width,height] of [[320,568],[390,844],[1366,820]]){
+    await page.setViewportSize({width,height});
+    assert.ok(await page.locator('.qs-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  await click(page,/^Done$/);
+  assert.equal(await page.locator('.saved-heroes summary').innerText(),'Saved heroes · 1');
+  await page.locator('.saved-heroes summary').click();
+  await click(page,/Remove Rowan/);
+  await click(page,/^Remove$/);
+  assert.equal(await page.locator('.saved-heroes summary').count(),0);
+  assert.equal(paints.length,1);
+  await page.close();
+
+  await world.goto(origin);
+  for(const step of [/New quest/i,/Create your own/i,/^World$/])await click(world,step);
+  await world.locator('#world-message').fill('An island of lanterns. I want every sound to be water drops.');
+  await click(world,/^Create world$/i);
+  const sound=world.getByRole('combobox',{name:'Sound effects'});
+  assert.equal(await sound.inputValue(),'droplets');
+  await click(world,/Preview sound/);
+  await world.getByRole('status').filter({hasText:/Turn on game effects/}).waitFor();
+  await sound.selectOption('water');
+  await world.reload();
+  assert.equal(await sound.inputValue(),'water');
+  await sound.selectOption('');
+  assert.equal(await world.getByRole('button',{name:/Preview sound/}).count(),0);
+  await world.close();
+  console.log('Hero reuse, saved copies, explicit portrait requests and water sound selection passed');
+}
+
 async function assistedQuest(page,origin){
   await enableMockAI(page);
   const id='a'.repeat(32),heroId='c'.repeat(32),paints=[];
@@ -634,7 +713,11 @@ async function assistedQuest(page,origin){
   assert.equal(paints[0].kind,'master');assert.equal(paints[0].description,'A jester with brass bells');
   await click(page,/^Hero$/);
   const heroBrief='A bard named Rose, a floating fire spirit with three sapphire eyes and a silver crown.';
+  await page.locator('.creator-hero summary').click();
   await page.locator('#hero-brief').fill(heroBrief);
+  const reuse=page.getByRole('switch',{name:'Reuse character art'});
+  assert.ok(await reuse.isChecked());
+  await reuse.uncheck();
   await click(page,/^Generate hero$/i);
   await page.getByRole('status').filter({hasText:'Painting portrait'}).waitFor();
   assert.ok(await page.locator('.qs-grid').evaluate(el=>el.inert));
@@ -646,7 +729,7 @@ async function assistedQuest(page,origin){
   assert.equal(paints[1].description,heroBrief);
   assert.equal(paints[1].heroClass,'bard');
   await click(page,/Change them/i);
-  await page.getByRole('radio',{name:/Paint a portrait/i}).click();
+  assert.ok(!await reuse.isChecked());
   assert.equal(await page.locator('[name="paint-description"]').inputValue(),heroBrief);
   assert.equal(paints.length,2,'entering paint mode never spends a painting');
   const hint=page.locator('.qs-paint-hint');
@@ -657,7 +740,7 @@ async function assistedQuest(page,origin){
     assert.ok(await hint.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
     if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/ai-portrait-'+width+'.png'});
   }
-  await page.getByRole('radio',{name:/Draw them/i}).click();
+  await reuse.check();
   await click(page,/Save story hero/i);
   await click(page,/^World$/);
   await click(page,/^Surprise me$/i);
@@ -1375,7 +1458,7 @@ async function party(host, guest, phone, origin) {
   await click(guest,/^Join party/i);
   await checkLayout(guest, 'main[aria-labelledby="jp-hero-title"]',
     ['#jp-hero-title','.jp-joining','.realm-tools'],'.qs-footer button:last-child');
-  await guest.getByRole('radio',{name:'Create your own hero'}).click();
+  await guest.getByRole('button',{name:/Create your own hero/}).click();
   await guest.locator('input[name="own-hero-name"]').fill('Rook');
   await click(guest,/^Done$/);
   await click(guest,/^Join as Rook$/);
@@ -1747,6 +1830,7 @@ try {
   await freeformQuest(await player(),origin);
   await worldPaths(await player(),origin);
   await atlasApproval(await player(),origin);
+  await heroAndSound(await player(),await player(),origin);
   await assistedQuest(await player(),origin);
   if(engine==='chromium'){
     await guideVoice(await player(),origin);

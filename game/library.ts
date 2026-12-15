@@ -3,7 +3,7 @@ import {newReplay} from './replay.ts';
 import {playerBoard} from './travel.ts';
 import {boardName} from './structure-board.ts';
 
-export interface SavedHero {you?:boolean;presence?:import('./party.ts').Presence;name:string;heroClass:HeroClass;color:string;bot:boolean;custom?:boolean;heroId?:string;portrait?:string}
+export interface SavedHero {look?:import('./hero-look.ts').Drawing;you?:boolean;presence?:import('./party.ts').Presence;name:string;heroClass:HeroClass;color:string;bot:boolean;custom?:boolean;heroId?:string;portrait?:string}
 export interface SavedAdventure {
  /** Display only. Derived from the local snapshot without exposing the session. */
  party?:SavedHero[];
@@ -58,8 +58,8 @@ export function updateSoloRecord(previous:AdventureRecord,game:GameState,replay:
 }
 export function sortedLibrary(records:AdventureRecord[]):SavedAdventure[]{
  return records.map(({room,game,meta,session})=>{
-  const party=room?room.players.map(({id,name,heroClass,color,bot,heroId,customHero},i)=>({you:id===session?.playerId,name,heroClass,color,bot,heroId,custom:!!customHero,portrait:customHero?.portrait??(i===0?room.options.creation?.hero.portrait:undefined)}))
-   :game?.actors.filter(a=>!a.enemy&&a.playerId).map(({playerId,name,heroClass,color,bot,portrait})=>({you:playerId==='you',name,heroClass,color,bot,portrait}));
+  const party=room?room.players.map(({id,name,heroClass,color,bot,heroId,customHero},i)=>({you:id===session?.playerId,name,heroClass,color,bot,heroId,custom:!!customHero||!!(i===0&&room.options.creation?.hero.look),look:customHero?.look??(i===0?room.options.creation?.hero.look:undefined),portrait:customHero?.portrait??(i===0?room.options.creation?.hero.portrait:undefined)}))
+   :game?.actors.filter(a=>!a.enemy&&a.playerId).map(({playerId,name,heroClass,color,bot,portrait,customHero})=>({...(customHero?{custom:true,look:customHero.look}:{}),you:playerId==='you',name,heroClass,color,bot,portrait}));
   return party?.length?{...meta,party}:meta;
  }).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updatedAt-a.updatedAt||a.id.localeCompare(b.id));
 }

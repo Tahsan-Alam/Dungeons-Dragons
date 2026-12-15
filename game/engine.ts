@@ -262,10 +262,11 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
   for (const p of players) {
     if (!Object.hasOwn(CLASS, p.heroClass) || typeof p.name !== 'string' || !p.name.trim()) throw new Error('Each hero needs a name and a supported class.');
     const stats = CLASS[p.heroClass];
+    const customHero=p.customHero??(p===players[0]&&options.creation?.hero.look?options.creation.hero:undefined);
     game.actors.push({ id: `hero-${p.id}`, playerId: p.id, name: p.name.trim().slice(0, 24), heroClass: p.heroClass, color: p.color,
       enemy: false, bot: p.bot, x: 0, y: 0, hp: stats.hp, maxHp: stats.hp, ac: stats.ac, speed: stats.speed, movement: stats.speed,
       actionUsed: false, guarding: false, potions: startingPotions, abilityUses: 2, initiative: 0, deathSuccesses: 0, deathFailures: 0, defeated: false,
-      ...(p.customHero?{customHero:p.customHero,...(p.customHero.portrait?{portrait:p.customHero.portrait}:{})}:portrait&&p===players[0]?{portrait}:{}) });
+      ...(customHero?{customHero,...(customHero.portrait?{portrait:customHero.portrait}:{})}:portrait&&p===players[0]?{portrait}:{}) });
   }
   game.lantern = profileOf(game).lantern;
   setupScene(game);

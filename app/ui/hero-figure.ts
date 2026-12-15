@@ -1,12 +1,14 @@
+import {HAIR_STYLES,type Drawing} from '../../game/hero-look.ts';
+export {HAIR_STYLES};
 import type {HeroClass} from '../../game/types.ts';
 
 /* A full-body drawing for a hero the roster doesn't include: companions, players who type their own name, heroes
    from a custom tale. It is built from the same kit as the sixteen roster paintings (public/art/heroes): a 376 × 488
    viewBox from (12, 20), a dark slate outline, boots on one ground line and the face at the same point, so every
-   crop and placement that fits a roster hero fits these. The look follows from the name and class alone, so a
+   crop and placement that fits a roster hero fits these. Custom heroes have saved drawing choices. Older heroes still use name and class, so a
    companion keeps their face across saves, replays and both board views. Presentation only. */
 
-export type HeroSpec={name:string;heroClass:HeroClass;color:string};
+export type HeroSpec={name:string;heroClass:HeroClass;color:string;look?:Drawing;customHero?:{look?:Drawing}};
 export const O='#26342f';
 /** Where the face sits in the art, as a fraction of its width and height (the roster heroes' convention). */
 export const CUSTOM_FACE={x:.505,y:.28};
@@ -30,7 +32,6 @@ export const at=(x:number,y:number,rot:number,body:string)=>`<g transform="trans
 // --- the look --------------------------------------------------------------------------------------------------
 export const SKIN=['#f3d2b5','#e8b58e','#d9a37a','#c08a60','#8d5a3b','#5f3d29'] as const;
 export const HAIR=['#1f1a1c','#3a2a22','#5a3a22','#8a5a34','#b5552a','#d9b25e','#b9b4ad'] as const;
-export const HAIR_STYLES=['short','swept','bob','long','bun','curly','ponytail','braids','spiky','shaved'] as const;
 export type HairStyle=typeof HAIR_STYLES[number];
 export type Headgear='none'|'hood'|'helm'|'hat'|'cap'|'circlet'|'leaves'|'antlers'|'bandana';
 export interface HeroLook {
@@ -42,14 +43,36 @@ const HEADGEAR:Record<HeroClass,Headgear[]>={
  knight:['none','none','helm'],guardian:['helm','none','helm'],rogue:['hood','hood','bandana','none'],ranger:['hood','none','none'],
  mage:['hat','hat','none'],cleric:['circlet','hood','none'],bard:['cap','cap','none'],druid:['leaves','antlers','none'],
 };
+const drawing=(spec:HeroSpec)=>spec.look??spec.customHero?.look;
+function identity(spec:HeroSpec){
+ const look=drawing(spec);
+ return look?'look-'+look.seed:spec.name.trim().toLowerCase();
+}
+const hairColors={black:'#1f1a1c',brown:'#5a3a22',red:'#b5552a',blond:'#d9b25e',silver:'#b9b4ad',white:'#ede8dd',blue:'#3c688f',green:'#43866b',purple:'#835e9e',pink:'#dd8fa5'};
+
 export function heroLook(spec:HeroSpec):HeroLook{
- const r=random(hash(`${spec.name.trim().toLowerCase()}|${spec.heroClass}`));
+ const choice=drawing(spec);
+ const r=random(hash(choice?identity(spec):identity(spec)+'|'+spec.heroClass));
  const skin=pick(r,SKIN),hairStyle=pick(r,HAIR_STYLES),old=chance(r,.12),hair=old?pick(r,['#b9b4ad','#e9e4da']):pick(r,HAIR.slice(0,6));
  const headgear=pick(r,HEADGEAR[spec.heroClass]),beardRoll=r();
- return {skin,hair,hairStyle,eyes:pick(r,['dot','calm','happy','bright'] as const),brows:pick(r,['soft','raised','stern'] as const),mouth:pick(r,['smile','flat','smirk','grin','open'] as const),
+ const look:HeroLook={skin,hair,hairStyle,eyes:pick(r,['dot','calm','happy','bright'] as const),brows:pick(r,['soft','raised','stern'] as const),mouth:pick(r,['smile','flat','smirk','grin','open'] as const),
   beard:hairStyle==='bob'||hairStyle==='braids'?'none':beardRoll<.16?'full':beardRoll<.26?'moustache':beardRoll<.33?'stubble':'none',
   freckles:chance(r,.25),glasses:chance(r,spec.heroClass==='mage'||spec.heroClass==='bard'?.2:.06),build:pick(r,[.94,1,1,1.07]),tilt:pick(r,[-6,-3,0,3,5]),headgear,
   variant:Math.floor(r()*3),cape:chance(r,.5),accent:spec.color};
+ if(!choice)return look;
+ if(choice.style==='masculine'){
+  look.build=1.07;look.hairStyle=pick(r,['short','swept','curly','spiky'] as const);
+ }else if(choice.style==='feminine'){
+  look.build=.94;look.hairStyle=pick(r,['bob','braids','long','ponytail','bun'] as const);look.beard='none';
+ }
+ if(choice.skin)look.skin=SKIN[{light:0,medium:2,dark:4}[choice.skin]+choice.seed%2];
+ if(choice.hair)look.hairStyle=choice.hair;
+ if(choice.tint)look.hair=hairColors[choice.tint];
+ if(choice.hair||choice.tint||choice.style!=='any')look.headgear='none';
+ if(choice.glasses!==undefined)look.glasses=choice.glasses;
+ if(choice.freckles!==undefined)look.freckles=choice.freckles;
+ if(choice.beard!==undefined)look.beard=choice.beard?'full':'none';
+ return look;
 }
 
 // --- the body ---------------------------------------------------------------------------------------------------
@@ -222,7 +245,7 @@ function headgear(look:HeroLook,c:HeroClass):{back:string;front:string;hidesHair
 
 // --- assembly ---------------------------------------------------------------------------------------------------
 export function customHeroSvg(spec:HeroSpec):string{
- const look=heroLook(spec),c=spec.heroClass,r=random(hash(`${spec.name.trim().toLowerCase()}|${c}|gear`));
+ const look=heroLook(spec),c=spec.heroClass,r=random(hash(`${identity(spec)}|${c}|gear`));
  const fit=outfit(c,look,r),[left,right]=holds(c,look,r),gear=headgear(look,c);
  const sx=look.build,body=(s:string)=>`<g transform="translate(202 206) scale(${sx} 1) translate(-202 -206)">${s}</g>`;
  const shoulder=(pts:number[][],side:number)=>pts.map((p,i)=>i===0?[202+side*(Math.abs(p[0]-202))*sx,p[1]]:p);
@@ -251,7 +274,7 @@ export function customHeroSvg(spec:HeroSpec):string{
 const cache=new Map<string,string>();
 /** The drawing as an image URL, ready for <img> and SVG <image>. */
 export function customHeroArt(spec:HeroSpec):string{
- const key=`${spec.name.trim().toLowerCase()}|${spec.heroClass}|${spec.color}`;
+ const key=`${identity(spec)}|${spec.heroClass}|${spec.color}|${JSON.stringify(drawing(spec))}`;
  let url=cache.get(key);
  if(!url){url=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(customHeroSvg(spec))}`;if(cache.size>200)cache.clear();cache.set(key,url)}
  return url;

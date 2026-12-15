@@ -1,4 +1,6 @@
 ﻿'use client';
+import {ReuseArt} from './PaintPanel';
+import {useAIPreference} from './ai-preferences';
 import {editHeroIdea,type OwnHeroInput} from '../../game/own-hero';
 import {useEffect,useRef,useState} from 'react';
 import {requestPainting} from './request-painting';
@@ -17,6 +19,9 @@ export default function HeroGenerator({scope,access,story,narrator,draft,update,
  onHero:(hero:OwnHeroInput,roll:number)=>void;previous?:OwnHeroInput;
 }){
  const creation=useCreation(scope);
+ const [enabled]=useAIPreference();
+ const [reuse,setReuse]=useState(true);
+ const canPaint=enabled&&access?.unlocked&&access.configured?.adventures&&access.imagesAvailable;
  const active=useRef<AbortController|null>(null);
  const [painting,setPainting]=useState(false);
  const [retry,setRetry]=useState<{hero:OwnHeroInput;roll:number}|null>(null);
@@ -48,18 +53,20 @@ export default function HeroGenerator({scope,access,story,narrator,draft,update,
   const hero=editHeroIdea(result.hero,draft.heroPrompt);
   if(!draft.heroPrompt.trim()&&previous?.name===hero.name&&previous.heroClass===hero.heroClass&&previous.color===hero.color)
    hero.color=HERO_COLORS[(HERO_COLORS.indexOf(hero.color)+1)%HERO_COLORS.length];
-  if(enabled&&access?.imagesAvailable)await paint(hero,roll);
+  if(enabled&&canPaint&&!reuse)await paint(hero,roll);
   else {onHero(hero,roll);setBusy(false);}
  }
- return <div className="creator-hero">
+ return <details className="creator-hero">
+  <summary>Generate from an idea</summary>
   <label htmlFor="hero-brief">Describe a hero <small>(optional)</small></label>
   <input id="hero-brief" value={draft.heroPrompt} maxLength={240} placeholder="A runaway mage named Rook…" disabled={creation.pending||painting}
    onChange={e=>{setRetry(null);creation.setError('');update({heroPrompt:e.target.value})}}/>
-  <CreatorActions creation={creation} kind="hero" onGenerate={generate} access={access}
+  {canPaint?<ReuseArt reuse={reuse} disabled={painting||creation.pending} onChange={v=>{setReuse(v);setRetry(null);creation.setError('')}} hint={reuse?'Generate a story with built-in art.':'Generate a story and a fresh portrait.'}/>:null}
+  <CreatorActions creation={creation} kind="hero" onGenerate={generate} access={access} reuse={reuse}
    onCancel={painting||creation.pending?()=>{creation.cancel();active.current?.abort();active.current=null;setPainting(false);setBusy(false)}:undefined}
    retry={!!retry} onPaint={retry?()=>paint(retry.hero,retry.roll):undefined}/>
   {retry&&!painting?<button className="qs-link" onClick={()=>{setRetry(null);creation.setError('');onHero(retry.hero,retry.roll)}}>Use {retry.hero.name} without painting</button>:null}
   {previous?.mode==='paint'&&previous.portrait&&paintedFailed(previous.portrait)?<p role="alert">This picture didn’t fit the board. Choose Change them to draw a hero or paint again.</p>:null}
-  {previous?.paintDescription&&!previous.portrait&&access?.imagesAvailable?<p className="qs-note">For a custom look, choose Change them → Paint a portrait. Your description is ready to edit.</p>:null}
- </div>;
+  {previous?.paintDescription&&!previous.portrait&&access?.imagesAvailable?<p className="qs-note">Choose Change them to edit your hero’s appearance or generate a portrait.</p>:null}
+ </details>;
 }

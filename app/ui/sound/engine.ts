@@ -182,7 +182,12 @@ class SoundEngine{
   for(const source of this.effects){try{source.stop()}catch{/* Already stopped. */}}
   this.effects.clear();
  }
- play(name:CueName,options:PlayOptions={}){
+ previewTheme(theme:WorldSoundTheme){
+  if(!this.ctx||!this.audible('effects'))return false;
+  this.play('chest-open',{},theme);
+  return true;
+ }
+ play(name:CueName,options:PlayOptions={},preview?:WorldSoundTheme){
   const ctx=this.ctx,cue:Cue=CUES[name];
   if(!ctx||this.pausedForVideo||!this.on[cue.bus]||this.levels[cue.bus]<=0||document.hidden)return;
   let variation=options.variation??1;
@@ -204,7 +209,7 @@ class SoundEngine{
    source.onended=()=>{this.effects.delete(source);source.disconnect();gain.disconnect()};
    source.start(Math.max(at,this.ctx.currentTime),this.offsets.get(buffer)??0);
   };
-  const ready=this.generated.get(name)??this.themedEffect(name,variation);
+  const ready=preview?this.render(worldEffect(preview,name,1)):this.generated.get(name)??this.themedEffect(name,variation);
   if(ready)playBuffer(ready);
   else void this.load(cueUrl(name,variation)).then(playBuffer);
  }

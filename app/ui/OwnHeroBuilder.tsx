@@ -5,8 +5,9 @@ import type {HeroProfile} from '../../game/creation';
 import {OWN_HERO_DEFAULT,OWN_HERO_NAME_IDEAS,ownHeroClassName,ownHeroRole,type OwnHeroInput} from '../../game/own-hero';
 import {CUSTOM_FACE,customHeroArt} from './hero-figure';
 import {usePaintedFigure,type PaintedFigure} from './painted-portrait';
-import {Portrait} from './RealmKit';
-import PaintPanel,{ModeSwitch,useImageAccess} from './PaintPanel';
+import {PRESENTATIONS,drawingFor} from '../../game/hero-look';
+import {Crown,Target,WandSparkles,HeartPulse,Shield,Footprints,Music2,Leaf,Shuffle,Dices} from 'lucide-react';
+import PaintPanel,{ReuseArt,useImageAccess} from './PaintPanel';
 import {addPainting,ownPortrait} from '../../game/own-paintings';
 
 /** Where a hero figure stands on the hero stage (a percentage box; the board has its own placement in actor-art). */
@@ -16,44 +17,63 @@ export function stagePlacement(h:Pick<HeroPreset,'id'>){const w=380*HERO_ART_RAT
 export function ownHeroPreset(own:OwnHeroInput,profile:HeroProfile|null,painted?:PaintedFigure):HeroPreset{
  const name=profile?.name??(own.name.trim()||'Your own hero'),className=ownHeroClassName(own.heroClass);
  return {id:'own',name,short:name,className,subclass:'Your own hero',role:ownHeroRole(own.heroClass),epithet:'A hero of your own making.',
-  intro:profile?.background??'',story:profile?.background??'',art:painted?.art??customHeroArt({name,heroClass:own.heroClass,color:own.color}),face:painted?.face??CUSTOM_FACE,
+  intro:profile?.background??'',story:profile?.background??'',art:painted?.art??customHeroArt({name,heroClass:own.heroClass,color:own.color,look:profile?.look??(own.lookSeed!==undefined?drawingFor(own):undefined)}),face:painted?.face??CUSTOM_FACE,
   profile:profile??{name,background:'',personality:['Brave'],heroClass:own.heroClass,color:own.color}};
 }
 
-/** The workbench for your own hero: their figure large on the hero stage, the choices beside it.
-    Draw them (class and colour) or paint them with AI (the class, which sets their gear and rules, and the player's description). */
+const CLASS_MARKS={knight:Crown,ranger:Target,mage:WandSparkles,cleric:HeartPulse,guardian:Shield,rogue:Footprints,bard:Music2,druid:Leaf};
+const labels=['Masculine','No preference','Feminine'];
+
+/** The same editor is used by the host, guests and heroes suggested by the storyteller. */
 export default function OwnHeroBench({hero,own,setOwn,replaces}:{hero:HeroPreset;own:OwnHeroInput;setOwn:(own:OwnHeroInput)=>void;replaces?:string}){
- const set=(patch:Partial<OwnHeroInput>)=>setOwn({...own,...patch});
- const access=useImageAccess(),painting=own.mode==='paint',paintings=own.paintings??[],painted=usePaintedFigure(ownPortrait(own)),waiting=painting&&!painted;
+ const set=(patch:Partial<OwnHeroInput>)=>setOwn({...own,lookSeed:own.lookSeed??0,...patch});
+ const access=useImageAccess(),painting=own.mode==='paint',paintings=own.paintings??[],painted=usePaintedFigure(ownPortrait(own));
+ const preference=PRESENTATIONS.indexOf(own.presentation??'any');
+ const role=CLASS_INFO[own.heroClass];
+ const reuseHint=painting?painted?'Generate again to apply changes to this portrait.':
+  !own.paintDescription?.trim()?'Describe their appearance above to generate a portrait.':'Generate a new portrait from your description.':
+  access?'Uses built-in art. Turn off for a new AI portrait.':'Uses built-in art. AI portraits are unavailable here.';
  return <div className="qs-bench" style={{['--own-colour' as string]:own.color}}>
   <section className="qs-bench-stage hero" aria-label={`${hero.name}, ${hero.className}`}>
    <img className="qs-bench-scene" src="/art/scenes/hero-stage.svg" alt=""/>
-   <span className={`qs-stage-figure${waiting?' waiting':''}`} style={stagePlacement({id:'own'})} aria-hidden="true"><span className="qs-stage-shadow"/><img src={hero.art} alt=""/></span>
-   {waiting?<p className="qs-bench-waiting">{paintings.length?'Choose a painting to stand here':'Your painting will stand here'}</p>:null}
+   <span className="qs-stage-figure" style={stagePlacement({id:'own'})} aria-hidden="true"><span className="qs-stage-shadow"/><img src={hero.art} alt=""/></span>
+   <div className="hero-stage-caption">
+    <span>{painted?'Painted portrait':painting?'Built-in preview':hero.className+' · '+hero.role}</span>
+    {!painting?<button type="button" className="qs-own-chip" onClick={()=>set({lookSeed:((own.lookSeed??0)+1)>>>0})}><Shuffle size={15}/>Another look</button>:null}
+   </div>
   </section>
   <div className="qs-bench-form">
-   {replaces?<p className="qs-note">Saving updates the story hero slot held by <strong>{replaces}</strong>. Return to the list without saving to keep the previous version.</p>:null}
-   <ModeSwitch mode={painting?'paint':'draw'} setMode={mode=>set({mode})} canPaint={!!access} drawHint="Pick a class and a colour"/>
-   <label className="qs-own-name"><span className="realm-eyebrow">Their name</span>
-    <input name="own-hero-name" value={own.name} maxLength={24} placeholder="Type a name" autoComplete="off" spellCheck={false} onChange={e=>set({name:e.target.value})}/></label>
-   {!own.name.trim()?<p className="qs-own-ideas"><span>Or borrow one:</span>{OWN_HERO_NAME_IDEAS.slice(0,4).map(n=><button key={n} type="button" className="qs-own-chip" onClick={()=>set({name:n})}>{n}</button>)}</p>:null}
-   <fieldset className="qs-own-set"><legend className="realm-eyebrow">Their class</legend>
-    <div className="qs-own-forms qs-own-classes" role="radiogroup" aria-label="Their class">{HERO_CLASSES.map(c=><button key={c} type="button" role="radio" aria-checked={own.heroClass===c} aria-label={ownHeroClassName(c)} data-tooltip={CLASS_INFO[c].description} className="realm-choice qs-own-form-pick" onClick={()=>set({heroClass:c})}>
-     <Portrait art={customHeroArt({name:hero.name,heroClass:c,color:own.color})} face={CUSTOM_FACE} ratio={HERO_ART_RATIO} width={46} height={46} scale={1.9}/><span>{ownHeroClassName(c)}</span></button>)}</div>
-    <p className="qs-own-class-note">{CLASS_INFO[own.heroClass].description} · {CLASS_INFO[own.heroClass].ability}</p>
+   {replaces&&replaces!==own.name?<p className="qs-note">Saving replaces {replaces} in the story hero slot.</p>:null}
+   <div className="hero-name-row">
+    <label className="qs-own-name"><span className="realm-eyebrow">Hero name</span>
+     <input name="own-hero-name" value={own.name} maxLength={24} placeholder="Name your hero" autoComplete="off" spellCheck={false} onChange={e=>set({name:e.target.value})}/></label>
+    <button type="button" className="qs-own-chip" aria-label="Suggest a name" data-tooltip="Suggest a name" onClick={()=>set({name:OWN_HERO_NAME_IDEAS[(OWN_HERO_NAME_IDEAS.indexOf(own.name)+1)%OWN_HERO_NAME_IDEAS.length]})}><Dices size={18}/></button>
+   </div>
+   <label className="qs-own-who"><span className="realm-eyebrow">Appearance</span>
+    <textarea name="paint-description" value={own.paintDescription??''} maxLength={240} rows={2} placeholder="Braided red hair, freckles and round glasses…" onChange={e=>set({paintDescription:e.target.value})}/></label>
+   <div className="hero-presentation">
+    <input aria-label="Appearance preference" aria-valuetext={labels[preference]} type="range" min={0} max={2} step={1} value={preference} onChange={e=>set({presentation:PRESENTATIONS[e.target.valueAsNumber]})}/>
+    <div>{labels.map((label,i)=><button type="button" key={label} aria-pressed={preference===i} onClick={()=>set({presentation:PRESENTATIONS[i]})}>{label}</button>)}</div>
+   </div>
+   <label className="qs-own-who"><span className="realm-eyebrow">Who are they? <em>Optional</em></span>
+    <textarea name="own-hero-who" value={own.who} maxLength={240} rows={2} placeholder="A tide caller who left home to find a lost sibling…" onChange={e=>set({who:e.target.value})}/></label>
+   <fieldset className="qs-own-set"><legend className="realm-eyebrow">Play style</legend>
+    <div className="qs-own-forms qs-own-classes" role="radiogroup" aria-label="Their class">{HERO_CLASSES.map(c=>{
+     const Mark=CLASS_MARKS[c];
+     return <button key={c} type="button" role="radio" aria-checked={own.heroClass===c} aria-label={ownHeroClassName(c)} data-tooltip={CLASS_INFO[c].description} className="realm-choice qs-own-form-pick" onClick={()=>set({heroClass:c})}>
+      <Mark size={21} strokeWidth={1.7} aria-hidden="true"/><span>{ownHeroClassName(c)}</span></button>;
+    })}</div>
+    <p className="qs-own-class-note" aria-live="polite">{role.description} · <strong>{role.ability}</strong></p>
    </fieldset>
-   {painting?<PaintPanel description={own.paintDescription??''} setDescription={paintDescription=>set({paintDescription})}
-     heroClass={own.heroClass} paintings={paintings} portrait={own.portrait} available={!!access} perDay={access?.imagesPerDay}
-     onPainted={id=>set({portrait:id,paintings:addPainting(paintings,id)})} onChoose={portrait=>set({portrait})}
-     placeholder={`For example: a young ${ownHeroClassName(own.heroClass).toLowerCase()} with freckles, braided red hair and a fox-fur collar`}/>
-   :<fieldset className="qs-own-set"><legend className="realm-eyebrow">Their colour</legend>
-    <div className="qs-own-swatches" role="radiogroup" aria-label="Their colour">{HERO_COLORS.map(c=><button key={c} type="button" role="radio" aria-checked={own.color===c} aria-label={`Colour ${c}`} data-tooltip="Their colour" className="qs-own-swatch" style={{background:c}} onClick={()=>set({color:c})}/>)}</div>
+   <ReuseArt reuse={!painting} onChange={reuse=>set({mode:reuse?'draw':'paint',portrait:undefined})} disabled={!access&&!paintings.length&&!painting} hint={reuseHint}/>
+   {painting?<PaintPanel description={own.paintDescription??''} presentation={own.presentation} heroClass={own.heroClass}
+     paintings={paintings} portrait={own.portrait} available={!!access} perDay={access?.imagesPerDay}
+     onPainted={id=>set({portrait:id,paintings:addPainting(paintings,id)})} onChoose={portrait=>set({portrait})}/>
+   :<fieldset className="qs-own-set"><legend className="realm-eyebrow">Accent colour</legend>
+    <div className="qs-own-swatches" role="radiogroup" aria-label="Their colour">{HERO_COLORS.map(c=><button key={c} type="button" role="radio" aria-checked={own.color===c} aria-label={`Colour ${c}`} className="qs-own-swatch" style={{background:c}} onClick={()=>set({color:c})}/>)}</div>
    </fieldset>}
    {own.personality?<p className="qs-note"><strong>Manner</strong> · {own.personality.join(' · ')}</p>:null}
-   <label className="qs-own-who"><span className="realm-eyebrow">Who are they? <em>For the story</em></span>
-    <textarea name="own-hero-who" value={own.who} maxLength={240} rows={2} placeholder="Optional. For example: a fisher’s daughter who left home to find her brother." onChange={e=>set({who:e.target.value})}/></label>
-   {own.name||own.who||own.paintDescription||own.portrait||paintings.length?<button type="button" className="qs-own-chip qs-own-reset" onClick={()=>setOwn({...OWN_HERO_DEFAULT,mode:own.mode})}>Start again with a blank hero</button>:null}
-   <p className="qs-own-note">Your hero plays as a {ownHeroClassName(own.heroClass).toLowerCase()}: the class sets every rule{painting?'. Describe their look above, including anything you want to keep':''}. Sealed notes belong to the sixteen heroes, so yours keeps none.</p>
+   {own.name||own.who||own.paintDescription||own.portrait||paintings.length?<button type="button" className="qs-link qs-own-reset" onClick={()=>setOwn({...OWN_HERO_DEFAULT,paintings})}>Start again with a blank hero</button>:null}
   </div>
  </div>;
 }

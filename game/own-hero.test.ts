@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseCreationRequest,storyHeroIdeas,type StoryBlueprint} from './creation.ts';
+import {parseCreationRequest,parseHero,storyHeroIdeas,type StoryBlueprint} from './creation.ts';
 import {OWN_HERO_DEFAULT,heroIdeasRequest,editHeroIdea,ownHero,ownHeroClassName,ownHeroRole,parseOwnHeroInput} from './own-hero.ts';
 import {createGame} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
@@ -46,7 +46,7 @@ test('editing a suggestion keeps its story and personality without adopting a mo
  assert.ok(third.background.includes(TALES[0].story.locations[0]));
  const draft=editHeroIdea({...first,portrait:'a'.repeat(32)});
  assert.equal(draft.portrait,undefined);assert.equal(draft.mode,'draw');
- assert.deepEqual(ownHero(parseOwnHeroInput(draft)),first);
+ assert.deepEqual(ownHero(parseOwnHeroInput(draft)),{...first,look:{seed:draft.lookSeed,style:'any'}});
  draft.personality![0]='Bold';assert.notEqual(first.personality[0],'Bold');
  const renamed=ownHero({...draft,name:'Skye',heroClass:'bard'});
  assert.deepEqual(renamed?.personality,draft.personality);assert.equal(renamed?.background,first.background);
@@ -64,4 +64,20 @@ test('the painted portrait reaches only the player’s own hero on the board, an
  assert.equal(me.portrait,'e'.repeat(32));assert.equal(bot.portrait,undefined);
  const plain=createGame(players,{...options,creation:{...options.creation,hero:{...hero,portrait:undefined}}});
  const rest={...me};delete rest.portrait;assert.deepEqual(rest,plain.actors.find(a=>a.id==='hero-me'));
+});
+
+test('custom appearance is bounded, stable across renames and only applied to its owner',()=>{
+ const draft=parseOwnHeroInput({...OWN_HERO_DEFAULT,name:'Moira',lookSeed:42,paintDescription:'A woman with braided red hair, freckles and glasses. Private detail.'});
+ const hero=ownHero(draft)!;
+ assert.deepEqual(hero.look,{seed:42,style:'feminine',hair:'braids',tint:'red',glasses:true,freckles:true});
+ assert.ok(!JSON.stringify(hero).includes('Private detail'));
+ assert.deepEqual(ownHero({...draft,name:'Rook'})!.look,hero.look);
+ assert.equal(ownHero({...draft,presentation:'masculine'})!.look?.style,'masculine');
+ for(const look of [{...hero.look,seed:-1},{...hero.look,tint:'url(foo)'},{...hero.look,script:'extra'},null,42]){
+  assert.equal(parseHero({...hero,look}),null);
+ }
+ const players=[{id:'you',name:hero.name,heroClass:hero.heroClass,color:hero.color,bot:false},{id:'bot',name:'Fern',heroClass:'mage' as const,color:'#a3bbf0',bot:true}];
+ const game=createGame(players,{...DEFAULT_OPTIONS,creation:{hero,narrator:GAME_MASTERS[0].profile,story:TALES[0].story}});
+ assert.deepEqual(game.actors.find(a=>a.playerId==='you')?.customHero?.look,hero.look);
+ assert.equal(game.actors.find(a=>a.playerId==='bot')?.customHero,undefined);
 });

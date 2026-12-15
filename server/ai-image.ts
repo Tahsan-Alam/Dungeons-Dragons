@@ -1,6 +1,7 @@
 import {RoomError} from './rooms.ts';
 import type {BudgetLedger} from './ai-ledger.ts';
 import {creationText,isPortraitId} from '../game/creation.ts';
+import {validPresentation,type Presentation} from '../game/hero-look.ts';
 import {HERO_CLASSES,type HeroClass} from '../game/types.ts';
 import {borrowedName} from '../game/paint-words.ts';
 import {COLOUR_RULE,styleSafeSubject} from '../game/world-art.ts';
@@ -42,14 +43,15 @@ export function imagesPerPlayerDay(env:ImageEnv){
 
 /** The longest description a player may give the painter. */
 export const PAINT_DESCRIPTION_MAX=240;
-export interface HeroPaintRequest {kind:'hero';heroClass:HeroClass;description:string;requestId:string}
+export interface HeroPaintRequest {kind:'hero';presentation?:Presentation;heroClass:HeroClass;description:string;requestId:string}
 export interface MasterPaintRequest {kind:'master';description:string;requestId:string}
 type PaintRequest=HeroPaintRequest|MasterPaintRequest;
 export function parsePaintRequest(v:Record<string,unknown>):PaintRequest|null{
  const description=typeof v.description==='string'?v.description.replace(/\s+/g,' ').trim():'';
  if(description.length<3||!creationText(description,v.kind==='master'?200:PAINT_DESCRIPTION_MAX)||typeof v.requestId!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(v.requestId))return null;
  if(v.kind==='master')return {kind:'master',description,requestId:v.requestId};
- return v.kind==='hero'&&HERO_CLASSES.includes(v.heroClass as HeroClass)?{kind:'hero',heroClass:v.heroClass as HeroClass,description,requestId:v.requestId}:null;
+ if(v.presentation!==undefined&&!validPresentation(v.presentation))return null;
+ return v.kind==='hero'&&HERO_CLASSES.includes(v.heroClass as HeroClass)?{kind:'hero',...(v.presentation?{presentation:v.presentation}:{}),heroClass:v.heroClass as HeroClass,description,requestId:v.requestId}:null;
 }
 
 // Matches the training captions (full body, centred, plain white) so the picture can be cut out and stood on the ground.
@@ -68,7 +70,8 @@ export function heroPaintPrompt(r:HeroPaintRequest){
  const specific=unusual||/\b(?:no|without|instead|only|wears?|wearing|dressed|outfit|costume|armou?r|cloak|robe|tunic|gown|suit|jacket|coat|dress|uniform)\b/i.test(subject);
  const role=specific?`fantasy ${r.heroClass}, keep the specified form and outfit`:CLASS_WORDS[r.heroClass];
  const framing=unusual?'whole figure inside the frame, centered, plain white background, no border, no text, no signature':`full body from head to feet, ${FRAME}`;
- return `PRSTYLE, ${subject}, a fantasy hero, ${role}, ${framing}, ${COLOUR_RULE}`;
+ const preference=r.presentation&&r.presentation!=='any'?r.presentation+' appearance, ':'';
+ return `PRSTYLE, ${preference}${subject}, a fantasy hero, ${role}, ${framing}, ${COLOUR_RULE}`;
 }
 /** LoRA strength for hero paintings: enough for the team's colour and light, not so much that it overrides the description. */
 export const HERO_LORA_SCALE=.8;

@@ -80,6 +80,10 @@ function fakeFal(options:{nsfw?:boolean[];urls?:string[];status?:number;flagged?
 test('a paint request is the player description (required, up to 240 characters for heroes); other fields are ignored',()=>{
  const raw={...request} as Record<string,unknown>;
  assert.deepEqual(parsePaintRequest(raw),request);
+ assert.deepEqual(parsePaintRequest({...raw,presentation:'feminine'}),{...request,presentation:'feminine'});
+ assert.equal(parsePaintRequest({...raw,presentation:'untrusted prompt'}),null);
+ assert.match(heroPaintPrompt({...request,presentation:'masculine'}),/masculine appearance, a retired lighthouse keeper/);
+ assert.equal(heroPaintPrompt({...request,presentation:'any'}),heroPaintPrompt(request));
  assert.deepEqual(parsePaintRequest({...raw,name:'Mother Ash',form:'owl',color:'#000000'}),request);
  assert.equal(parsePaintRequest({...raw,description:'x'.repeat(200)})?.description.length,200);
  assert.equal(parsePaintRequest({...raw,description:'x'.repeat(240)})?.description.length,240);

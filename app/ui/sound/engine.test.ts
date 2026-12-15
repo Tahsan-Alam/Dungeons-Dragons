@@ -59,6 +59,7 @@ test('muted buses skip downloads and obsolete music never starts after a fast sc
  assert.equal(unlocks,1);
  sound.whenUnlocked(()=>unlocks++);
  assert.equal(unlocks,2);
+ assert.equal(sound.previewTheme('droplets'),false);
  sound.preload(['step-soft']);
  assert.equal(requests.length,0);
  sound.setMusic('camp');sound.setAmbience([{name:'birds',gain:.5}]);
@@ -83,6 +84,10 @@ test('muted buses skip downloads and obsolete music never starts after a fast sc
  // A world request works independently of paid generation and the music switch.
  started.length=0;
  sound.setLevels(levels,{...on,music:false});
+ assert.equal(sound.previewTheme('droplets'),true);
+ assert.deepEqual(started,[worldEffect('droplets','chest-open',1).length]);
+ assert.equal(requests.length,9);
+ started.length=0;
  sound.setMusic('reach-day','fart');
  sound.preload(['v-imp']);sound.play('v-imp',{variation:1});
  await setImmediate();

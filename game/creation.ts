@@ -7,6 +7,7 @@ import {asksGameMasterOrigin,GAME_MASTER_ORIGIN_REDIRECT,isGameMasterPersonality
 import {parseRealmChapters,realmChaptersSchema,type RealmChapter} from './realm-encounters.ts';
 import {parseWorldArt,type WorldArt} from './world-art.ts';
 import {isWorldColor,worldColor,type WorldColor} from './world-color.ts';
+import {isDrawing,type Drawing} from './hero-look.ts';
 import {isWorldSoundTheme,worldSoundTheme,type WorldSoundTheme} from './world-sound.ts';
 import {chooseWorldTheme,parseWorldTheme,resetsTheme,worldThemeSchema,type WorldTheme} from './world-theme.ts';
 import {allowsOptionalStructures,excludesOptionalStructures,excludesStructures,namedFoe,realmFixture} from './realm-fixture.ts';
@@ -30,7 +31,7 @@ export interface StoryBlueprint {title:string;landscape?:string;synopsis:string;
  /** The pictures chosen or painted for this world (game/world-art.ts); presentation only. */ art?:WorldArt;worldColor?:WorldColor;soundTheme?:WorldSoundTheme;
  /** Default scenery records an explicit reset, even if earlier themed names remain in the story. */
  visualTheme?:WorldTheme;defaultScenery?:true;}
-export interface HeroProfile {name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
+export interface HeroProfile {look?:Drawing;name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
  /** A painted portrait the player chose for their own hero (app/api/ai/paint), as a server id. Presentation only. */
  portrait?:string;}
 export interface AdventureBlueprint {narrator:NarratorProfile;story:StoryBlueprint;hero:HeroProfile;}
@@ -115,7 +116,7 @@ export function worldPresentation(story:StoryBlueprint,brief:string,previous?:St
 }
 export function parseHero(v:unknown,editing=false):HeroProfile|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');
- if(!object(v)||!exact(v,['name','background','personality','heroClass','color',...('portrait'in v?['portrait']:[])])||!text(v.name,24)||!text(v.background,240)||(!list(v.personality)&&!(editing&&Array.isArray(v.personality)&&v.personality.length===0))||!model(v.heroClass)||!HERO_COLORS.includes(String(v.color))||(v.portrait!==undefined&&!isPortraitId(v.portrait)))return null;
+ if(!object(v)||('look'in v&&!isDrawing(v.look))||!exact(v,['name','background','personality','heroClass','color',...('look'in v?['look']:[]),...('portrait'in v?['portrait']:[])])||!text(v.name,24)||!text(v.background,240)||(!list(v.personality)&&!(editing&&Array.isArray(v.personality)&&v.personality.length===0))||!model(v.heroClass)||!HERO_COLORS.includes(String(v.color))||(v.portrait!==undefined&&!isPortraitId(v.portrait)))return null;
  return structuredClone(v) as unknown as HeroProfile;
 }
 export function lastPlannedChapter(story?: StoryBlueprint): number {
@@ -172,7 +173,7 @@ export function parseGuide(v:unknown,baseVersion:number):CreatorGuide|null {
  const p=v.proposal;
  if(!object(p)||!exact(p,['baseVersion','narrator','story','hero'])||p.baseVersion!==baseVersion||!Number.isSafeInteger(baseVersion)||baseVersion<0)return null;
  const story=p.story===null?null:parseStory(p.story),hero=p.hero===null?null:parseHero(p.hero);
- if(p.narrator!==null||(p.story!==null&&!story)||(p.hero!==null&&!hero)||(!story&&!hero))return null;
+ if(hero?.look||p.narrator!==null||(p.story!==null&&!story)||(p.hero!==null&&!hero)||(!story&&!hero))return null;
  return {proposal:{baseVersion,narrator:null,story,hero}};
 }
 export function requestedChapterStructures(request: CreationRequest) {
@@ -239,13 +240,13 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  if(key==='heroes'){
   const values=v.heroes;if(!Array.isArray(values)||values.length!==3)return null;
   const parsed=values.map(value=>parseHero(value));
-  if(!parsed.every(hero=>hero!==null)||parsed.some(hero=>hero.portrait)||new Set(parsed.map(hero=>hero.name.toLowerCase())).size!==3)return null;
+  if(!parsed.every(hero=>hero!==null)||parsed.some(hero=>hero.portrait||hero.look)||new Set(parsed.map(hero=>hero.name.toLowerCase())).size!==3)return null;
   return {...base,heroes:parsed};
  }
  if(key==='story'){const draft=parseStory(v.story),story=draft&&preserveStoryStructures(draft,request);return story?{...base,story}:null;}
  if(key==='hero'){
   const hero=parseHero(v.hero);
-  if(!hero||hero.portrait)return null;
+  if(!hero||hero.portrait||hero.look)return null;
   const requested=characterName(request.message||request.prompt);
   if(requested&&creationText(requested,24))hero.name=requested;
   return {...base,hero};

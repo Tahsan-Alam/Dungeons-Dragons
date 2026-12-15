@@ -60,7 +60,7 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
  const party=room.players.map((p,i)=>{
   const hero=p.heroId?HEROES.find(h=>h.id===p.heroId):undefined;
   const figure=paintedFigure(p.customHero?.portrait??(i===0?room.options.creation?.hero.portrait:undefined))??hero;
-  return {p,art:figure?.art??customHeroArt(p),face:figure?.face??CUSTOM_FACE,wide:hero?.id==='mira'&&figure===hero};
+  return {p,art:figure?.art??customHeroArt({...p,look:i===0?room.options.creation?.hero.look:undefined}),face:figure?.face??CUSTOM_FACE,wide:hero?.id==='mira'&&figure===hero};
  });
  const presence=(p:RoomPlayer)=>seatPresence(p,reconnecting?undefined:room.checkedAt);
  const status=(p:RoomPlayer)=>p.ready?<span className="camp-ready"><Check size={11}/>Ready</span>:<span className="camp-not-ready"><span aria-hidden="true"/>Not ready</span>;
