@@ -3,7 +3,7 @@ import {tokenEstimate,type MeteredModel} from './ai-pricing.ts';
 
 // Keep the original hold for audit. Older, pending and uncertain receipts
 // have no settlement and continue to count for their entire reservation.
-export interface Receipt {campaign:string;day:string;month:string;reserved:number;settled?:number;payer?:string;status:'pending'|'done';cacheBytes?:number;result?:unknown;usage?:{input:number;output:number};diagnostic?:{outcome:string;httpStatus?:number};}
+export interface Receipt {campaign:string;group?:string;day:string;month:string;reserved:number;settled?:number;payer?:string;status:'pending'|'done';cacheBytes?:number;result?:unknown;usage?:{input:number;output:number};diagnostic?:{outcome:string;httpStatus?:number};}
 export function charge(r:Receipt){
  const amount=r.settled;
  return r.status==='done'&&amount!==undefined&&Number.isSafeInteger(amount)&&amount>0?amount:r.reserved;
@@ -59,11 +59,14 @@ export class BudgetLedger {
   const {entries}=await this.store.read();
   return new Set(keys.filter(key=>Object.hasOwn(entries,key)));
  }
- async reserve(key:string,campaign:string,reserved:number,cacheBytes=32_000):Promise<'reserved'|'blocked'|Receipt>{
+ async reserve(key:string,campaign:string,reserved:number,cacheBytes=32_000,group?:{id:string;limit:number}):Promise<'reserved'|'blocked'|Receipt>{
   if(!Number.isSafeInteger(cacheBytes)||cacheBytes<0||cacheBytes>LEDGER_BYTES||!Number.isSafeInteger(reserved)||reserved<=0||Object.values(this.caps).some(n=>!Number.isSafeInteger(n)||n<1))return 'blocked';
   for(let attempt=0;attempt<32;attempt++){
    const state=await this.store.read();if(state.entries[key])return state.entries[key];
    const day=new Date(this.now()).toISOString().slice(0,10),month=day.slice(0,7),entries=Object.values(state.entries);
+   // Count new jobs in the same atomic revision as budget and deduplication.
+   // A cached or in-flight key returned above never takes a second slot.
+   if(group&&entries.filter(r=>r.campaign===campaign&&r.group===group.id).length>=group.limit)return 'blocked';
    if(entries.length>=8000||entries.filter(r=>r.status==='pending').length>=this.caps.concurrency)return 'blocked';
    // Count pending and completed work across every adventure and tab. Check
    // against the same revision as the shared caps so two calls cannot race.
@@ -79,7 +82,7 @@ export class BudgetLedger {
     if(this.daily&&scope==='campaign')continue;
     const value={campaign,day,month}[scope];if(entries.filter(r=>r[scope]===value).reduce((sum,r)=>sum+charge(r),0)+reserved>limit)return 'blocked';
    }
-   const next=structuredClone(state);next.revision++;next.entries[key]={campaign,day,month,reserved,status:'pending',cacheBytes,...(this.daily?{payer:this.daily.payer}:{})};
+   const next=structuredClone(state);next.revision++;next.entries[key]={campaign,...(group?{group:group.id}:{}),day,month,reserved,status:'pending',cacheBytes,...(this.daily?{payer:this.daily.payer}:{})};
    if(!fitReservation(next))return 'blocked';
    if(await this.store.cas(state.revision,next))return 'reserved';
   }return 'blocked';

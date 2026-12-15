@@ -37,6 +37,6 @@ export function useSoundDirector({screen,game,adventureId,playerId,road,speed}:D
   const ownAttack=game.events.some(event=>event.id>last.game!.eventSequence&&event.attack&&last.game!.actors.some(actor=>actor.id===event.actorId&&mine(actor)));
   const tumble=ownAttack?ROLL_TUMBLE_MS:sharedRollTiming(speed,true,false).tumble;
   for(const cue of soundsForChange(last.game,game,{tumble:reducedMotion?.15:tumble/1000,mine}))
-   sound.play(cue.cue,{delay:cue.at,gain:cue.gain,rate:cue.rate,variation:cue.variation});
+   sound.play(cue.cue,{...cue,delay:cue.at});
  },[game,adventureId,playing,playerId,reducedMotion,speed]);
 }

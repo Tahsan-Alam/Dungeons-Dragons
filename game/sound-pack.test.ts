@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {planSounds,parseSoundRecipe,recipeForGame} from './sound-pack.ts';
+import {namedCue,planSounds,parseSoundRecipe,recipeForGame} from './sound-pack.ts';
 import {createGame} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
 import {parseStory,worldPresentation} from './creation.ts';
@@ -39,7 +39,7 @@ test('world audio requests distinguish sound directions from scenery and exclusi
 test('chapter plans are bounded, deterministic, presentation-independent and do not advance game RNG',()=>{
  const game=createGame([{id:'you',name:'Hero',heroClass:'mage',color:'#aaa',bot:false}],DEFAULT_OPTIONS),before=structuredClone(game);
  const recipe=recipeForGame(game,['v-imp','v-imp']),plan=planSounds(recipe);
- assert.deepEqual(plan,planSounds(recipe));assert.ok(plan.length<=8);assert.ok(plan.some(s=>s.cue==='spell-cast'));
+ assert.deepEqual(plan,planSounds(recipe));assert.ok(plan.length<=10);assert.ok(plan.some(s=>s.cue==='spell-cast'));
  assert.deepEqual(game,before);assert.ok(plan.every(s=>s.duration===2&&s.seed>=0&&s.seed<=65535&&!s.prompt.includes('Hero')));
  assert.deepEqual(planSounds(parseSoundRecipe({...recipe,classes:[...recipe.classes].reverse()})!),plan);
  assert.notDeepEqual(planSounds({...recipe,chapter:1}),plan);
@@ -54,4 +54,79 @@ test('fixture packs resolve to bundled recordings without storage or credentials
  assert.equal(manifest.source,'fixture');assert.equal(manifest.state,'ready');assert.equal(store.assets.size,0);
  for(const url of Object.values(manifest.clips))assert.ok(existsSync(new URL('../public'+url,import.meta.url)));
  assert.equal(Object.keys((await ledger.read()).entries).length,0);
+});
+
+test('sound plans survive saves and prioritize requested sounds over a full party and enemy roster',()=>{
+ const soundPlan={prompt:'Deep icy resonance',requests:[{cue:'potion',prompt:'One soft kitten sneeze'}]};
+ const story=parseStory({...TALES[0].story,soundPlan})!;
+ const hero=HEROES[0].profile;
+ const game=createGame([{id:'you',...hero,bot:false}],{...DEFAULT_OPTIONS,creation:{story,narrator:GAME_MASTERS[0].profile,hero}});
+ const recipe=recipeForGame(game,['v-goblin','v-crab','v-wisp']);
+ assert.deepEqual(recipe.soundPlan,soundPlan);
+ const full=parseSoundRecipe({...recipe,classes:['mage','guardian','rogue','ranger','cleric','druid','bard']})!;
+ const plan=planSounds(full);
+ assert.equal(plan.length,10);
+ assert.equal(plan[0].cue,'drink');
+ assert.match(plan[0].prompt,/kitten sneeze/);
+ assert.doesNotMatch(plan[0].prompt,/potion|icy|gulp/);
+ assert.ok(plan.slice(1).every(s=>s.prompt.includes('Deep icy resonance')));
+ assert.ok(plan.every(s=>s.prompt.length<=600&&s.duration===2));
+ const revision=worldPresentation({...story,soundPlan:{prompt:'Clinking ice',requests:[]}},'Make the trees blue.',story);
+ assert.deepEqual(revision.soundPlan?.requests,soundPlan.requests);
+ const changed=worldPresentation({...story,soundPlan:{...soundPlan,requests:[{cue:'potion',prompt:'An owl hoot'}]}},'Make the potion hoot.',revision);
+ assert.equal(changed.soundPlan?.requests[0].prompt,'An owl hoot');
+ assert.equal(worldPresentation(revision,'Reset the sounds.',revision).soundPlan,undefined);
+});
+
+test('reject unbounded, malformed or injected sounds in both story and local recipe',()=>{
+ const story=TALES[0].story,recipe={biome:'ruins',voices:[],classes:[],seed:'pop',chapter:0};
+ const request={cue:'hit',prompt:'Chirp'};
+ for(const soundPlan of [null,{},'brief',{prompt:'beep',requests:[],seed:23},
+  ...['','x'.repeat(141),'<b>pop</b>','https://example.org','me@example.com','\u0000'].map(prompt=>({prompt,requests:[]})),
+  ...[[{cue:'ui-click',prompt:'Pop'}],[{...request,volume:2}],[request,request],[{...request,prompt:42}],Array(11).fill(request)].map(requests=>({prompt:'Tiny whirrs',requests}))]){
+  assert.equal(parseStory({...story,soundPlan}),null);
+  assert.equal(parseSoundRecipe({...recipe,soundPlan}),null);
+ }
+});
+
+test('named enemy actions are distinct, chapter-local and can repair legacy global movement on read',()=>{
+ const hero=HEROES[0].profile;
+ const game=createGame([{id:'you',...hero,bot:false}],{...DEFAULT_OPTIONS});
+ const enemies=game.actors.filter(a=>a.enemy);
+ enemies[0].name='Ice Slime 1';
+ game.actors.push({...enemies[0],id:'cloud-slime',name:'Cloud Slime 2'});
+ const soundPlan={prompt:'Icy crackles',requests:[
+  {cue:'all' as const,prompt:'Ice sounds as the Ice Slime moves: crisp crackles and tiny crystalline snaps.'},
+  {cue:'attack' as const,prompt:'Ice sounds as the Ice Slime attacks: a brittle crack.'},
+  {cue:'enemy-steps' as const,enemy:'Cloud Slime',prompt:'Quiet airborne puffs'},
+  {cue:'enemy-steps' as const,enemy:'Fog Slime',prompt:'Whistling vapor'}
+ ]};
+ const story={...TALES[0].story,soundPlan,encounters:[{chapter:1,event:null,enemies:[
+  {name:'Ice Slime',role:'melee' as const,art:'sealwax-ooze' as const}]}]};
+ game.options.creation={story,narrator:GAME_MASTERS[0].profile,hero};
+ const before=structuredClone(game);
+ const recipe=recipeForGame(game,['v-ooze']);
+ assert.deepEqual(game,before);
+ assert.deepEqual(parseSoundRecipe(recipe),recipe);
+ assert.deepEqual(recipe.soundPlan?.requests.map(r=>r.cue),['enemy-steps','enemy-attack','enemy-steps']);
+ const plan=planSounds(recipe);
+ assert.equal(plan[0].cue,namedCue('enemy-steps','ice slime'));
+ assert.equal(plan[1].cue,namedCue('enemy-attack','Ice Slime'));
+ assert.equal(plan[2].cue,namedCue('enemy-steps','cloud slime'));
+ assert.doesNotMatch(plan[2].prompt,/Cloud Slime/);
+ assert.ok(!plan.some(s=>s.cue==='all'||s.prompt.includes('Whistling vapor')));
+ for(const requests of [[{cue:'all',enemy:'Tom',prompt:'pop'}],
+  [{cue:'enemy-steps',enemy:'<unsafe>',prompt:'pop'}],
+  ['Wolf','wolf'].map(enemy=>({cue:'enemy-hurt',enemy,prompt:'cry'}))]){
+  assert.equal(parseSoundRecipe({...recipe,soundPlan:{...soundPlan,requests}}),null);
+ }
+});
+
+test('chapter plans prioritize requested encounters and include relevant structures and bosses',()=>{
+ const recipe=parseSoundRecipe({seed:'x',biome:'coast',classes:['knight'],voices:['v-dragon'],chapter:1,
+  situations:['structure-enter','boss-warning','boss-release'],soundPlan:{prompt:'Sea foam',requests:[{cue:'wall-break',enemy:null,prompt:'A burst of splinters'}]}})!;
+ const plan=planSounds(recipe);
+ assert.equal(plan[0].cue,'wall-break');
+ for(const cue of ['structure-enter','boss-warning','boss-release'])assert.ok(plan.some(s=>s.cue===cue));
+ assert.equal(parseSoundRecipe({...recipe,situations:['ui-click']}),null);
 });

@@ -130,8 +130,9 @@ export default function GameApp(){
  const tools={onHelp:()=>setModal('help'),onSettings:settings};
  const caption=game?currentNarration(game):'';
  const route=game?routeView(game):null;
- useGeneratedSounds({game:screen==='play'?game??null:null,adventureId:state.activeId??null,room:state.room,session:state.session,enabled:!game?.options.builtInOnly&&audio.preferences.generatedSfx&&audio.effects&&audio.preferences.effectsVolume>0});
+ // Play the confirmed transition with the departing board's clips before switching packs.
  useSoundDirector({screen,game:game??null,speed:preferences.turnSpeed,adventureId:state.activeId??null,playerId:state.session?.playerId??'you',road:!!(chapter&&chapterStep==='map'&&route&&game?.status==='playing')});
+ useGeneratedSounds({game:screen==='play'?game??null:null,adventureId:state.activeId??null,room:state.room,session:state.session,enabled:!game?.options.builtInOnly&&audio.preferences.generatedSfx&&audio.effects&&audio.preferences.effectsVolume>0});
  const narration=useNarration({game:screen==='play'?game:null,room:state.room,session:state.session,audio});
  const {readingControls:reading,listen}=narration;
  const thread=conversation.game===state.activeId?conversation.thread:[];

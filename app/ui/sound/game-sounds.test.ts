@@ -94,9 +94,53 @@ test('a Keeper warns as it marks its attack and roars as it falls',()=>{
  const before=structuredClone(game),keeper=before.actors.find(a=>a.enemy)!;keeper.keeper='dragon';
  const warned=structuredClone(before);warned.actors.find(a=>a.id===keeper.id)!.plan={move:'breath',tiles:[],round:1};
  assert.ok(cues(before,warned).includes('keeper-breath'));
+ assert.equal(soundsForChange(before,warned,{tumble:.8,mine})[0].effect,'boss-warning');
  const released=structuredClone(warned);delete released.actors.find(a=>a.id===keeper.id)!.plan;
  assert.equal(cues(warned,released)[0],'release-fire');
+ assert.equal(soundsForChange(warned,released,{tumble:.8,mine})[0].effect,'boss-release');
  const fallen=structuredClone(before);const k=fallen.actors.find(a=>a.id===keeper.id)!;k.hp=0;k.defeated=true;
  fallen.events.push({id:++fallen.eventSequence,kind:'action',text:'The dragon folds its wings beside the crown and lets the party pass.',actorId:k.id});
  assert.ok(cues(before,fallen).includes('keeper-fall'));
+});
+
+test('named foes have separate step, attack, hurt and defeat triggers while heroes keep their own actions',()=>{
+ const game=runBots(createGame([player],options));
+ const h=hero(game),enemy=game.actors.find(a=>a.enemy)!;
+ enemy.name='Ice Slime 2';
+ const next=structuredClone(game);
+ next.actors.find(a=>a.id===enemy.id)!.x++;
+ const roll=(source:Actor,target:Actor)=>next.events.push({id:++next.eventSequence,kind:'roll',text:'Attack',actorId:source.id,
+  attack:{action:'attack',critical:false,damage:2,hit:true,targetId:target.id,bonus:2,ac:10}});
+ next.events.push({id:++next.eventSequence,kind:'action',text:'Ice Slime 2 moves 5 feet through thorns (2 movement).',steps:1,moveCost:2,actorId:enemy.id});
+ roll(enemy,h);roll(h,enemy);
+ const sounds=soundsForChange(game,next,{tumble:.8,mine});
+ for(const effect of ['enemy-steps','enemy-attack','enemy-hurt']){
+  assert.equal(sounds.find(c=>c.effect===effect)?.enemy,'ice slime');
+ }
+ assert.ok(sounds.some(c=>c.effect==='sword'&&!c.enemy));
+ assert.ok(sounds.some(c=>c.effect==='thorns'));
+ const end=structuredClone(next);
+ end.events.push({id:++end.eventSequence,kind:'action',text:'Ice Slime 2 is defeated.',actorId:enemy.id});
+ assert.equal(soundsForChange(next,end,{tumble:.8,mine}).find(c=>c.effect==='enemy-defeat')?.enemy,'ice slime');
+});
+
+test('new environmental and objective cues use only confirmed events and never replay on refresh',()=>{
+ const game=runBots(createGame([player],options)),next=structuredClone(game);
+ const texts=['A creature calls a helper into the fight.','Clover seals the last rift.','Clover breaks through the cracked obstacle. The way is open.',
+  'Clover activates the Well.','Clover chooses Ember and gains +1 damage on the next hit.','Clover equips the mantle.','Clover frees the captive.'];
+ for(const text of texts)next.events.push({id:++next.eventSequence,kind:'action',text,actorId:hero(next).id});
+ for(const success of [true,false])next.events.push({id:++next.eventSequence,kind:'roll',text:'Skill',check:{name:'Search',dc:12,bonus:1,success,effect:''}});
+ next.status='victory';
+ const list=soundsForChange(game,next,{tumble:.8,mine});
+ assert.deepEqual(list.map(c=>c.effect).filter(Boolean),['summon','rift','wall-break','landmark','waystone','relic','rescue','check-pass','check-fail','victory']);
+ assert.deepEqual(soundsForChange(next,structuredClone(next),{tumble:.8,mine}),[]);
+});
+
+test('crossing a doorway emits its own entrance or exit instead of replaying other events',()=>{
+ const game=createGame([player],options),inside=structuredClone(game);
+ inside.structure={room:0,clearedRooms:[],site:{at:{x:3,y:4},recipe:{name:'Tower',rooms:[
+  {name:'Hall',description:'A long hall.',parent:-1,entrance:'door',terrain:'timber',guarded:false}
+ ]}}};
+ assert.equal(soundsForChange(game,inside,{tumble:.8,mine})[0].effect,'structure-enter');
+ assert.equal(soundsForChange(inside,game,{tumble:.8,mine})[0].effect,'structure-exit');
 });

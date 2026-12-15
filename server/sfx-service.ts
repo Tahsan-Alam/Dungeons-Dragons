@@ -1,10 +1,27 @@
-import {planSounds,SOUND_PACK_VERSION,type SoundRecipe,type SoundManifest,type GeneratedCue} from '../game/sound-pack.ts';
+import {cueUrl} from '../app/ui/sound/catalog.ts';
+import {MAX_CHAPTER_SOUNDS} from '../game/world-sound.ts';
+import {planSounds,recordingFor,SOUND_PACK_VERSION,type SoundSpec,type SoundRecipe,type SoundManifest,type GeneratedCue} from '../game/sound-pack.ts';
 import {falAudioAvailable,falAudioReservation,FAL_AUDIO_MODEL,type FalAudioConfig} from './fal-audio.ts';
 import {BudgetLedger} from './ai-ledger.ts';
 import type {SfxAsset,SfxStore,SfxMedia,SfxPack} from './sfx-store.ts';
 
 const QUEUE='https://queue.fal.run';
 export const sfxDigest=async(text:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))).map(v=>v.toString(16).padStart(2,'0')).join('');
+// Match the requested audio, not the adventure that first commissioned it.
+// The first generation supplies the seed. Preserve qualifiers, order and
+// negation so a similar but incompatible recording cannot win a cache hit.
+const counts=['one','two','three','four','five','six','seven','eight','nine','ten'];
+function soundKey(spec:SoundSpec){
+ const sound=spec.prompt.normalize('NFKC').toLowerCase()
+  .replace(/[.,!?]+(?=\s|$)/g,'')
+  .replace(/([a-z])-(?=[a-z])/g,'$1 ')
+  .replace(/\s+/g,' ').trim()
+  .replace(/^(?:the )?sound of /,'')
+  .replace(/^(?:a single|one single|a|an|single) /,'one ')
+  .replace(/\bbicycle (bells?)\b/g,'bike $1')
+  .replace(/\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b/g,n=>String(counts.indexOf(n)+1));
+ return sfxDigest(JSON.stringify([SOUND_PACK_VERSION,FAL_AUDIO_MODEL,spec.duration,sound]));
+}
 export const MAX_SFX_BYTES=1_000_000;
 export function providerQueueUrl(value:unknown,id:string,suffix=''){
  if(typeof value!=='string')return null;
@@ -46,28 +63,45 @@ export class SfxService {
  private async json(response:Response){return JSON.parse(new TextDecoder().decode(await boundedBytes(response,16384)));}
  async prepare(scope:string,recipe:SoundRecipe,generate:boolean):Promise<SoundManifest> {
   const specs=planSounds(recipe);
-  const id=await sfxDigest(JSON.stringify([SOUND_PACK_VERSION,scope,recipe]));
+  const recipeKey=await sfxDigest(JSON.stringify([SOUND_PACK_VERSION,scope,recipe]));
   // Fixture operation has no provider or storage dependency and no reservations.
-  if(this.config.FAL_MODE!=='mmaudio')return {id,source:'fixture',state:'ready',clips:Object.fromEntries(specs.map(s=>[s.cue,'/audio/sfx/'+s.cue+(['hit','swing','spell-cast','spell-fire','heal','knife','roots','shield','swing-heavy'].includes(s.cue)?'-1':s.cue.startsWith('v-')?'-1':'')+'.mp3']))};
+  if(this.config.FAL_MODE!=='mmaudio')return {id:recipeKey,source:'fixture',state:'ready',clips:Object.fromEntries(specs.map(s=>[s.cue,cueUrl(recordingFor(s.cue),1)]))};
+  // Bind the manifest to the actual requested sounds. A matching action label
+  // alone is insufficient when a revision changes the sound or its material.
+  const assets=await Promise.all(specs.map(async s=>({cue:s.cue,id:await soundKey(s)})));
+  const id=await sfxDigest(JSON.stringify([recipeKey,assets]));
   let pack=await this.store.pack(id);
   if(!pack){
-   pack={id,scope,recipe,assets:await Promise.all(specs.map(async s=>({cue:s.cue,id:await sfxDigest(JSON.stringify([SOUND_PACK_VERSION,FAL_AUDIO_MODEL,s]))})))};
+   // Preserve the original seed-specific reservations on older saves.
+   if(!recipe.soundPlan){
+    const legacy=await this.store.pack(recipeKey);
+    for(const entry of assets){
+     const old=legacy?.assets.find(a=>a.cue===entry.cue);
+     if(old)entry.id=old.id;
+    }
+   }
+   pack={id,scope,recipe,assets};
    await this.store.savePack(pack);
   }
   const enabled=falAudioAvailable(this.config)&&!!this.media;
   let actions=0,blocked=false;
+  const queued:SfxAsset[]=[];
   for(const [index,entry] of pack.assets.entries()){
    let asset=await this.store.asset(entry.id);
+   // Only a confirmed missing object is a miss. Never retry a failed or
+   // uncertain submission. Keep the original immutable receipt intact.
+   if(asset?.state==='ready'&&this.media&&!await this.media.has(entry.id)){
+    entry.id=await sfxDigest('missing:'+entry.id);
+    asset=await this.store.asset(entry.id);
+   }
    if(asset&&((asset.state==='reserved'&&this.now()-asset.createdAt>60_000)||(asset.state==='queued'&&this.now()-asset.createdAt>24*60*60*1000))){
     asset={...asset,state:'unknown'};await this.store.saveAsset(asset);
    }
    if(asset&&['ready','failed','unknown'].includes(asset.state))await this.ledger.finish('sfx:'+asset.id,asset.state==='ready'?{asset:asset.id}:{failed:true},undefined,{outcome:asset.state==='ready'?'accepted':'held'});
 
-   if(asset?.state==='queued'&&enabled&&actions<2&&await this.store.claimPoll(asset.id,this.now())){
-    actions++;asset=await this.poll(asset);
-   }
+   if(asset?.state==='queued'&&enabled)queued.push(asset);
    if(asset||!generate||!enabled||actions>=2)continue;
-   const receipt=await this.ledger.reserve('sfx:'+entry.id,'fal-audio:'+scope,falAudioReservation(specs[index].duration),512);
+   const receipt=await this.ledger.reserve('sfx:'+entry.id,'fal-audio:'+scope,falAudioReservation(specs[index].duration),512,{id:'chapter:'+recipe.chapter,limit:MAX_CHAPTER_SOUNDS});
    if(receipt!=='reserved'){if(receipt==='blocked')blocked=true;continue;}
    actions++;
    asset={id:entry.id,state:'reserved',createdAt:this.now()};
@@ -82,6 +116,16 @@ export class SfxService {
    }catch{
     await this.store.saveAsset({...asset,state:'unknown'});
     await this.ledger.finish('sfx:'+asset.id,{failed:true},undefined,{outcome:'submission_uncertain'});
+   }
+  }
+  // Submit missing effects first so a slow job doesn't prevent the rest
+  // from entering the queue. Guests still only poll existing jobs.
+  for(const job of queued){
+   if(actions>=2)break;
+   if(await this.store.claimPoll(job.id,this.now())){
+    actions++;
+    const result=await this.poll(job);
+    if(result.state!=='queued')blocked=false; // a concurrency slot may have opened
    }
   }
   return this.manifest(pack,enabled,blocked);
