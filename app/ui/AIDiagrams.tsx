@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {ChevronLeft,ChevronRight,Download,FileArchive,Images,Presentation,X,ZoomIn,ZoomOut} from 'lucide-react';
 import './ai-diagrams.css';
 
-const slides=[
+const aiSlides=[
  {file:'00-AI-Pipeline',name:'Overview',summary:'Follow a player’s idea through quest creation, artwork, game rules, narration and sound.'},
  {file:'01-Creation',name:'Creation',summary:'GPT-Live passes spoken edits to the same quest editor as typed ideas. The player reviews Luna’s draft.'},
  {file:'02-Illustrations',name:'Art',summary:'The game looks for matching artwork first. GPT Image or FLUX can paint missing pieces.'},
@@ -12,12 +12,24 @@ const slides=[
  {file:'04-Audio',name:'Audio',summary:'Realtime mini reads saved captions. MMAudio creates a separate set of effects for each chapter.'},
 ];
 
+const systemSlides=[
+ {file:'00-System-Pipeline',name:'Overview',summary:'Follow a quest from setup through the game engine to the board, sound, saves and replay.'},
+ {file:'01-Setup',name:'Setup',summary:'The browser runs built-in solo games. A Cloudflare Worker runs the same rules for parties and AI solo games.'},
+ {file:'02-Turns',name:'Turns',summary:'The engine checks the move, rolls dice and runs bot turns. Both board views show the same result.'},
+ {file:'03-Rooms',name:'Rooms',summary:'The server checks your seat and move. D1 saves the turn if the room version matches. Other browsers check for updates.'},
+ {file:'04-Saves',name:'Saves',summary:'Resume returns to the latest turn. Replay rebuilds the adventure from the first board and recorded actions without changing your save.'},
+];
+const collections=[
+ {name:'AI pipeline',folder:'/ai-pipeline/',archive:'Painted-Realms-AI.zip',slides:aiSlides},
+ {name:'Game system',folder:'/system-pipeline/',archive:'Painted-Realms-System.zip',slides:systemSlides},
+];
+
 export default function AIDiagrams(){
  const [open,setOpen]=useState(false);
  return <>
   <button type="button" className="diagram-link" data-menu-control="" aria-haspopup="dialog" onClick={()=>setOpen(true)}>
    <img src="/art/heroes/pip.svg" alt=""/>
-   <span>How AI works<small>Quest creation, art, gameplay and audio</small></span>
+   <span>How AI works<small>Explore the AI pipeline and the full game system</small></span>
    <b><Images size={19} aria-hidden="true"/>View diagrams</b>
   </button>
   {open&&<AIDiagramGallery onClose={()=>setOpen(false)}/>}
@@ -33,7 +45,9 @@ function Gallery({onClose}:{onClose:()=>void}){
  const presentButton=useRef<HTMLButtonElement>(null);
  const [index,setIndex]=useState(0),[zoom,setZoom]=useState(1),[presenting,setPresenting]=useState(false);
  const [idle,setIdle]=useState(false),timer=useRef<number|undefined>(undefined);
- const slide=slides[index],path='/ai-pipeline/'+slide.file;
+ const [collection,setCollection]=useState(collections[0]);
+ const {slides,folder,archive}=collection;
+ const slide=slides[index],path=folder+slide.file;
 
  useLayoutEffect(()=>{
   const el=dialog.current!;
@@ -93,11 +107,14 @@ function Gallery({onClose}:{onClose:()=>void}){
   });
  }
 
- return <dialog className="game-menu diagram-gallery" ref={dialog} aria-label="How AI works" data-presenting={presenting}
+ return <dialog className="game-menu diagram-gallery" ref={dialog} aria-label="Painted Realms diagrams" data-presenting={presenting}
   onKeyDown={keys} onCancel={event=>{event.preventDefault();if(presenting)exit();else if(zoom>1)setZoom(1);else onClose()}}>
   <div className="diagram-stage" ref={stage} tabIndex={-1} data-idle={idle} onPointerMove={presenting?showControls:undefined} onPointerDown={presenting?showControls:undefined}>
    <header>
-    <h2>How AI works</h2>
+    <div className="diagram-collections" role="group" aria-label="Diagram collection">
+     {collections.map(item=><button type="button" key={item.name} aria-pressed={item===collection}
+      onClick={()=>{setCollection(item);select(0)}}>{item.name}</button>)}
+    </div>
     <nav aria-label="Choose diagram">{slides.map((item,i)=>
      <button type="button" key={item.file} aria-pressed={index===i} onClick={()=>select(i)}>{item.name}</button>
     )}</nav>
@@ -115,7 +132,7 @@ function Gallery({onClose}:{onClose:()=>void}){
     <div className="diagram-actions">
      <a href={path+'-4K.png'} download={'Painted-Realms-'+slide.file+'-4K.png'}><Download size={17}/>4K PNG</a>
      <a href={path+'.svg'} download={'Painted-Realms-'+slide.file+'.svg'}><Download size={17}/>SVG</a>
-     <a href="/ai-pipeline/Painted-Realms-AI.zip" download><FileArchive size={17}/>Download all</a>
+     <a href={folder+archive} download title={`Download all five diagrams · ${collection.name}`}><FileArchive size={17}/>Download all</a>
      <button type="button" ref={presentButton} onClick={present}><Presentation size={18}/>Present</button>
     </div>
    </footer>

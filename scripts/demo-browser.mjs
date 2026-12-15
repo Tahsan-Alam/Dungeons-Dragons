@@ -762,13 +762,13 @@ async function titleAudio(page,origin){
 
 async function aiDiagrams(page, origin) {
   const requests=[];
-  page.on('request',r=>{if(r.url().includes('/ai-pipeline/'))requests.push(r.url())});
+  page.on('request',r=>{if(/\/(ai|system)-pipeline\//.test(r.url()))requests.push(r.url())});
   await page.goto(origin);
   await page.locator('.title-screen[aria-busy="false"]').waitFor();
   await click(page,/^Game settings$/);
   await page.getByRole('tab',{name:'AI Features'}).click();
-  const launch=page.locator('.diagram-link');
-  const gallery=page.getByRole('dialog',{name:'How AI works'});
+  const launch=page.getByRole('button',{name:/How AI works/});
+  const gallery=page.getByRole('dialog',{name:'Painted Realms diagrams'});
   const image=gallery.locator('img');
   const capture=async name=>{
     if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/realms-qa/diagrams-'+name+'.png'});
@@ -815,24 +815,63 @@ async function aiDiagrams(page, origin) {
     await click(page,'Previous diagram');
     await click(page,/^Exit$/);
     await gallery.getByRole('button',{name:'Creation',pressed:true}).waitFor();
+    await gallery.getByRole('button',{name:'Game system'}).click();
+    await image.evaluate(el=>el.decode());
+    assert.match(await image.getAttribute('src'),/system-pipeline\/00-System-Pipeline/);
+    assert.ok(await gallery.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'System gallery overflow at '+width);
+    await capture('system-'+width);
+    if(width===1024){
+      for(const name of ['Overview','Setup','Turns','Rooms','Saves']){
+        await gallery.getByRole('button',{name,exact:true}).click();
+        await image.evaluate(el=>el.decode());
+        assert.equal(await gallery.getByRole('link',{name:'SVG'}).getAttribute('href'),await image.getAttribute('src'));
+        await download('4K PNG');
+        await download('SVG');
+      }
+    }else if(width===390){
+      assert.match(await gallery.getByRole('link',{name:'Download all'}).getAttribute('href'),/Painted-Realms-System.zip/);
+      await download('Download all');
+    }
+    await click(page,/^Present$/);
+    await gallery.locator('.diagram-present-tools').waitFor();
+    await page.keyboard.press('3');
+    assert.match(await image.getAttribute('src'),/03-Rooms/);
+    await image.click();
+    assert.match(await image.getAttribute('src'),/04-Saves/);
+    await click(page,/^Exit$/);
+    await click(page,'Zoom in');
+    await gallery.getByRole('button',{name:'AI pipeline',exact:true}).click();
+    assert.match(await image.getAttribute('src'),/00-AI-Pipeline/);
+    await gallery.getByRole('button',{name:'Zoom in'}).waitFor();
     await page.keyboard.press('Escape');
     await gallery.waitFor({state:'detached'});
     assert.ok(await launch.evaluate(el=>el===document.activeElement));
   }
   await page.keyboard.press('Escape');
   await launch.waitFor({state:'detached'});
-  const campLink=page.getByRole('button',{name:'How AI works',exact:true});
-  await campLink.focus();
-  await page.keyboard.press('Enter');
-  await gallery.waitFor();
-  await gallery.getByRole('button',{name:'Gameplay',exact:true}).click();
-  await image.evaluate(el=>el.decode());
-  assert.match(await image.getAttribute('src'),/03-Gameplay/);
-  await page.keyboard.press('Escape');
-  await gallery.waitFor({state:'detached'});
-  assert.ok(await campLink.evaluate(el=>el===document.activeElement));
+  const campLink=page.getByRole('button',{name:'Game & AI diagrams',exact:true});
+  for(const [width,height] of screens){
+    await page.setViewportSize({width,height});
+    await campLink.focus();
+    await capture('camp-'+width);
+    if(width===1366)await page.keyboard.press('Enter');
+    else await campLink.click();
+    await gallery.waitFor();
+    await gallery.getByRole('button',{name:'AI pipeline',pressed:true}).waitFor();
+    await gallery.getByRole('button',{name:'Gameplay',exact:true}).click();
+    await image.evaluate(el=>el.decode());
+    assert.match(await image.getAttribute('src'),/ai-pipeline\/03-Gameplay/);
+    await gallery.getByRole('button',{name:'Game system',exact:true}).click();
+    await gallery.getByRole('button',{name:'Overview',pressed:true}).waitFor();
+    await gallery.getByRole('button',{name:'Saves',exact:true}).click();
+    await image.evaluate(el=>el.decode());
+    assert.match(await image.getAttribute('src'),/system-pipeline\/04-Saves/);
+    await page.keyboard.press('Escape');
+    await gallery.waitFor({state:'detached'});
+    assert.ok(await campLink.evaluate(el=>el===document.activeElement));
+  }
   await page.close();
-  console.log('AI diagram browsing from Settings and Camp, downloads, zoom and presentation passed');
+  console.log('AI and game system diagrams from Camp and Settings, downloads, zoom and presentation passed');
 }
 
 async function campTrailer(page, origin) {

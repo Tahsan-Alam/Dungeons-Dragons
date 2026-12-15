@@ -168,7 +168,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
    </section>
    <div className="camp-extras">
     <button type="button" data-quiet-start="" aria-haspopup="dialog" onClick={()=>setTrailer(true)}><CirclePlay size={19}/>Watch trailer <small aria-hidden="true">0:44</small></button>
-    <button type="button" aria-haspopup="dialog" onClick={()=>setDiagrams(true)}><Workflow size={18}/>How AI works</button>
+    <button type="button" aria-haspopup="dialog" onClick={()=>setDiagrams(true)}><Workflow size={18}/>Game &amp; AI diagrams</button>
    </div>
   </div>
   {selected?<RecentQuests games={recent} boards={boards} selected={selected} disabled={disabled}
