@@ -1,26 +1,3 @@
-.trailer-duration{font:600 14px/1 var(--body);letter-spacing:.04em;color:#eac897}
-.trailer-preview{display:none}
-
-/* The illustrated preview is part of the same keyboard stop as Watch trailer.
-   Pin it to the panel only when the right side is free. */
-@media(min-width:960px) and (min-height:630px) and (aspect-ratio < 2/1){
- .title-panel .title-nav:has(.trailer-preview),
- .title-panel .title-menu .title-secondary,
- html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button:has(.trailer-preview){position:static}
- .trailer-preview{
-  position:absolute;right:clamp(18px,4vw,72px);bottom:clamp(24px,7dvh,88px);
-  display:grid;justify-items:center;align-content:end;gap:12px;padding-bottom:16px;
-  width:clamp(286px,26vw,390px);aspect-ratio:1.98;isolation:isolate;overflow:hidden;
-  border:1px solid #ebc789ad;border-radius:6px;box-shadow:0 8px 32px #050b1666;
-  color:#fff2d6;font:600 16px/1.2 var(--title-font);letter-spacing:.07em;text-transform:none
- }
- .trailer-preview::before,.trailer-preview::after{content:'';position:absolute;inset:0;z-index:-1}
- .trailer-preview::before{background:center/cover url('/trailer/encounter.webp');transition:transform .65s ease-out}
- .trailer-preview::after{background:linear-gradient(transparent 30%,#040b1470 60%,#06101df5)}
- .trailer-preview svg{width:48px;height:48px;padding:12px;border:1px solid #f8da96;border-radius:50%;background:#08121dc7}
- .title-item:is(:hover,:focus-visible) .trailer-preview{border-color:#ffda94}
- .title-item:is(:hover,:focus-visible) .trailer-preview::before{transform:scale(1.06)}
-}
 html[data-color-mode][data-theme] dialog.modal.trailer-dialog{
  width:min(1140px,calc(100vw - 24px),calc((100dvh - 100px) * 16 / 9));max-height:calc(100dvh - 16px);
  background:#070e17;border-color:#af905c;overflow:hidden
@@ -33,6 +10,3 @@ html[data-color-mode][data-theme] dialog.modal.trailer-dialog .modal-head h2{fon
 .trailer-dialog video{width:100%;aspect-ratio:16/9;background:black;display:block;outline-offset:-3px}
 .trailer-error{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:16px;padding:28px 12px}
 .trailer-error p{width:100%;text-align:center;margin:0}
-@media(prefers-reduced-motion:reduce){
- .title-item:is(:hover,:focus-visible) .trailer-preview::before{transform:none}
-}

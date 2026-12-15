@@ -37,6 +37,9 @@ test('application routes read Worker secret bindings and persist bounded provide
   import {POST as access,GET as accessStatus} from './app/api/ai/access/route.ts';
   import {POST as assist} from './app/api/rooms/[code]/assist/route.ts';
   import {GET as live} from './app/api/quest/live/route.ts';
+  // Keep all six unlock requests in one minute, including across the intervening room actions.
+  // Miniflare runs this test Worker on its own clock, separate from the Node test runner.
+  Date.now=()=>Date.UTC(2026,4,15,12,0,59,999);
   export default {fetch(request){const path=new URL(request.url).pathname;return path==='/api/ai/access'?(request.method==='GET'?accessStatus(request):access(request)):path==='/api/quest/live'?live(request):path==='/api/rooms'?create(request):path.endsWith('/assist')?assist(request,{params:Promise.resolve({code:path.split('/').at(-2)})}):command(request,{params:Promise.resolve({code:path.split('/').at(-1)})});}};
  `,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'browser',external:['cloudflare:workers']});
  const mock=createFetchMock();mock.disableNetConnect();
