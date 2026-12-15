@@ -19,7 +19,8 @@ dialog.diagram-gallery{
 .diagram-stage{outline:none}
 .diagram-stage :is(header,nav,footer,.diagram-actions,.diagram-present-tools){display:flex;align-items:center;gap:8px}
 .diagram-stage header,.diagram-stage footer{justify-content:space-between;padding:10px 18px;gap:16px}
-.diagram-stage h2{font:600 20px/1.2 var(--mk-display);color:var(--mk-ink)}
+.diagram-collections{display:flex;border:1px solid #495a6f;border-radius:4px;background:#0b131f}
+.diagram-stage .diagram-collections button[aria-pressed=true]{background:#403427;border-color:#a18154;color:#ffe3ae}
 .diagram-stage nav{gap:2px}
 .diagram-stage :is(nav,header,footer,.diagram-present-tools) :is(button,a){
  display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:0 13px;
@@ -43,10 +44,11 @@ dialog.diagram-gallery{
  .diagram-stage :is(nav,header,footer) :is(button,a){padding-inline:8px}
  .diagram-stage footer{flex-wrap:wrap;justify-content:center}
  .diagram-stage footer>div:first-child{display:none}
- .diagram-stage h2{font-size:17px}
+ .diagram-stage header{flex-wrap:wrap}
+ .diagram-stage .diagram-collections button{font-size:13px;padding-inline:6px}
  dialog.diagram-gallery{width:min(calc(100vw - 24px),calc((100dvh - 140px)*16/9));min-width:min(95vw,550px)}
 }
-@media(max-width:720px){
+@media(max-width:790px){
  dialog.diagram-gallery{width:calc(100vw - 12px);min-width:0}
  .diagram-stage header{flex-wrap:wrap;gap:0}
  .diagram-stage nav{order:3;width:100%;justify-content:space-between;flex-wrap:wrap}
@@ -67,11 +69,17 @@ dialog.diagram-gallery{
 @media(max-height:540px){
  dialog.diagram-gallery{width:100vw;max-height:100dvh;border:0}
  .diagram-stage header{padding:2px 8px}
- .diagram-stage header h2,.diagram-stage footer>div:first-child{display:none}
+ .diagram-stage footer>div:first-child{display:none}
  .diagram-stage nav{order:initial;width:auto;flex:1;justify-content:center}
+ .diagram-gallery .diagram-stage nav button{padding-inline:4px;font-size:13px}
  .diagram-stage .diagram-actions{display:flex;width:auto;flex-wrap:wrap;justify-content:center;gap:4px}
  .diagram-stage footer{padding:3px}
  .diagram-viewport{width:min(100%,calc((100dvh - 95px)*16/9));margin:auto}
+}
+
+@media(max-height:540px) and (max-width:650px){
+ .diagram-stage nav{order:3;flex-basis:100%}
+ .diagram-viewport{width:min(100%,calc((100dvh - 140px)*16/9))}
 }
 
 /* Full-window fallback for browsers that don't support the Fullscreen API. */
