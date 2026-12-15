@@ -7,7 +7,7 @@ import {gameMasterDisposition,gameMasterName} from '../../game/game-master';
 import {masterVoice} from '../../game/master-voice';
 import {useSession} from './useSession';
 import {useAudio} from './useAudio';
-import {Menu,Setup,Lobby} from './Menu';
+import {Setup,Lobby} from './Menu';
 import Landing from './Landing';
 import AppHeader from './AppHeader';
 import Settings from './Settings';
@@ -19,7 +19,7 @@ import Storyteller from './Storyteller';
 import {SharedRollCard,bigMoment} from './RollCard';
 import {usePlayback} from './usePlayback';
 import {useRollFeed} from './useRollFeed';
-import GameLibrary from './GameLibrary';
+import type {TaleId} from '../../game/presets';
 import Replay from './Replay';
 import GuideBook from './GuideBook';
 import Modal from './Modal';
@@ -55,6 +55,7 @@ export default function GameApp(){
  const[tableDialogOpen,setTableDialogOpen]=useState(false),[includeOpeningRolls,setIncludeOpeningRolls]=useState(false),[sharedRollPaused,setSharedRollPaused]=useState(false);
  const[setupBlocked,setSetupBlocked]=useState(false),[quick,setQuick]=useState(false);
  const previewTurn=useRef<PreviewTurn>(null);
+ const [starter,setStarter]=useState<TaleId>();
  const [libraryFocus,setLibraryFocus]=useState<string|null>(null);
  const setupLock=useRef(false),setupUrl=useRef('');
  const setSetupNavigationBlock=useCallback((blocked:boolean)=>{setupLock.current=blocked;if(blocked)setupUrl.current=location.href;setSetupBlocked(blocked);},[]);
@@ -109,7 +110,7 @@ export default function GameApp(){
   history.pushState({questDraft:mode},'',url);
   setQuick(false);setScreen(mode);
  }
- function quickQuest(){setQuick(true);setScreen('solo')}
+ function quickQuest(tale?:TaleId){setStarter(tale);setQuick(true);setScreen('solo')}
  function menu(){navigate('games')}
  function home(){navigate('home')}
  function leaveSetup(){
@@ -159,7 +160,12 @@ export default function GameApp(){
  const recap=screen==='play'&&game&&game.status!=='playing'?adventureRecap(game):null;
  const keys=(actions:ControlAction[])=>actions.map(action=>preferences.bindings[action].find(Boolean)).filter(Boolean).map(key=>bindingLabel(key!)).join(' / ');
  return <><div data-screen={screen} className={`app-root ${screen==='play'||screen==='replay'||screen==='solo'||screen==='online'||screen==='join'?'immersive':''}`}>{screen==='play'||screen==='games'||screen==='replay'?null:<AppHeader inert={setupBlocked} active={screen==='home'?'home':null} onHome={home} onGames={menu} onHelp={()=>setModal('help')} onSettings={settings}/>}<div className="app-content">
- {screen==='home'?<Landing games={state.library} boards={state.libraryBoards} muted={audio.muted} onMute={audio.toggleMute} onSound={()=>{setSettingsTab('audio');setModal('settings')}} disabled={state.busy||!state.libraryReady} onNew={newQuest} onQuick={quickQuest} onJoin={()=>setScreen('join')} onGames={menu} onHelp={()=>setModal('help')} onSettings={settings} onResume={open}/>:screen==='games'?<Menu><GameLibrary boards={state.libraryBoards} initialId={libraryFocus} games={state.library} ready={state.libraryReady} busy={state.busy} disabled={state.busy||!state.libraryReady} onOpen={open} onReplay={watch} onUpdate={state.updateSaved} onDelete={deleteSaved} onCamp={home} onNew={newQuest} onJoin={()=>setScreen('join')} onHelp={()=>setModal('help')} onSettings={settings}/></Menu>:screen==='replay'&&replay?<Replay key={replay.title} eventId={replay.eventId} archive={replay.archive} title={replay.title} onBack={menu} onSettings={settings} onHelp={()=>setModal('help')} suspended={!!modal}/>:screen==='solo'||screen==='online'||screen==='join'?<RealmToolsContext.Provider value={tools}><Setup sampleAudio={audio} join={{library:state.library,onResume:open,onReceive:receiveSeat}} key={quick?'quick':'custom'} mode={screen} quick={quick&&screen==='solo'} onBack={leaveSetup} onStart={start} busy={state.busy||!state.libraryReady} initialCode={code} onAISettings={()=>{setSettingsTab('ai');setModal('settings')}} onNavigationBlockChange={setSetupNavigationBlock}/></RealmToolsContext.Provider>:state.room&&!state.room.game&&state.session?<RealmToolsContext.Provider value={tools}><Lobby sampleAudio={audio} join={{library:state.library,onResume:open,onReceive:receiveSeat}} onAISettings={()=>{setSettingsTab('ai');setModal('settings')}} room={state.room} session={state.session} busy={state.busy} command={state.command} onMenu={menu} reconnecting={state.connection==='reconnecting'}/></RealmToolsContext.Provider>:table?<PlayTable command={state.command} talking={narration.speaking} previewRef={previewTurn} key={state.activeId??'table'} playback={{...playback,speed:preferences.turnSpeed,skip:skipPresentation}} game={table} room={state.room} session={state.session} busy={state.busy} connection={state.connection} onAction={state.action} onMenu={menu} onTitle={home} onHelp={()=>setModal('help')} onAI={mode=>setModal(mode??'ai')} onSettings={settings} onTableDialogChange={setTableDialogOpen} sceneOpen={chapter} voice={narration.enabled} voiceControls={narration.controls} music={audio.music} onMusic={audio.toggleMusic} onSkip={()=>state.command({type:'skip'})} rollsPending={rolls.queue.length>0} sharedRoll={rollCard} thread={thread} onListen={listen} journalRequest={journalAsk} onNarrate={state.narrate} onSteer={state.steer}/>:<div className="loading-screen"><p>{state.connection==='moved'?'Your hero moved to another device. Continue playing there.':'Game disconnected. Your saved games are still available.'}</p><button className="button paper" onClick={menu}>Adventures</button></div>}
+ {screen==='home'||screen==='games'?<Landing
+  games={state.library} boards={state.libraryBoards} ready={state.libraryReady} disabled={state.busy||!state.libraryReady}
+  libraryOpen={screen==='games'} initialId={libraryFocus} onHome={home} onReplay={watch} onUpdate={state.updateSaved} onDelete={deleteSaved}
+  muted={audio.muted} onMute={audio.toggleMute} onSound={()=>{setSettingsTab('audio');setModal('settings')}}
+  onNew={newQuest} onQuick={quickQuest} onJoin={()=>setScreen('join')} onHelp={()=>setModal('help')} onSettings={settings} onResume={open}/>
+ :screen==='replay'&&replay?<Replay key={replay.title} eventId={replay.eventId} archive={replay.archive} title={replay.title} onBack={menu} onSettings={settings} onHelp={()=>setModal('help')} suspended={!!modal}/>:screen==='solo'||screen==='online'||screen==='join'?<RealmToolsContext.Provider value={tools}><Setup sampleAudio={audio} join={{library:state.library,onResume:open,onReceive:receiveSeat}} key={quick?'quick':'custom'} mode={screen} quick={quick&&screen==='solo'} starter={quick&&screen==='solo'?starter:undefined} onBack={leaveSetup} onStart={start} busy={state.busy||!state.libraryReady} initialCode={code} onAISettings={()=>{setSettingsTab('ai');setModal('settings')}} onNavigationBlockChange={setSetupNavigationBlock}/></RealmToolsContext.Provider>:state.room&&!state.room.game&&state.session?<RealmToolsContext.Provider value={tools}><Lobby sampleAudio={audio} join={{library:state.library,onResume:open,onReceive:receiveSeat}} onAISettings={()=>{setSettingsTab('ai');setModal('settings')}} room={state.room} session={state.session} busy={state.busy} command={state.command} onMenu={menu} reconnecting={state.connection==='reconnecting'}/></RealmToolsContext.Provider>:table?<PlayTable command={state.command} talking={narration.speaking} previewRef={previewTurn} key={state.activeId??'table'} playback={{...playback,speed:preferences.turnSpeed,skip:skipPresentation}} game={table} room={state.room} session={state.session} busy={state.busy} connection={state.connection} onAction={state.action} onMenu={menu} onTitle={home} onHelp={()=>setModal('help')} onAI={mode=>setModal(mode??'ai')} onSettings={settings} onTableDialogChange={setTableDialogOpen} sceneOpen={chapter} voice={narration.enabled} voiceControls={narration.controls} music={audio.music} onMusic={audio.toggleMusic} onSkip={()=>state.command({type:'skip'})} rollsPending={rolls.queue.length>0} sharedRoll={rollCard} thread={thread} onListen={listen} journalRequest={journalAsk} onNarrate={state.narrate} onSteer={state.steer}/>:<div className="loading-screen"><p>{state.connection==='moved'?'Your hero moved to another device. Continue playing there.':'Game disconnected. Your saved games are still available.'}</p><button className="button paper" onClick={menu}>Adventures</button></div>}
  </div> </div>
  {state.error?<Toast message={state.error} onDismiss={()=>state.setError('')}/>:null}
  {chapter&&screen==='play'&&game?.status==='playing'&&route&&chapterStep==='map'?<ChapterMap key={`map-${state.activeId}-${game.scene}`} game={game} view={route} onClose={()=>setChapterStep('opening')}/>:null}

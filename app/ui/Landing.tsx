@@ -1,28 +1,39 @@
 'use client';
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useMenuKeys} from './useMenuKeys';
 import {SlidersHorizontal,ChevronRight,CirclePlay,Play,Dices,Workflow} from 'lucide-react';
 import Trailer from './Trailer';
 import type {SavedAdventure} from '../../game/library';
 import type {GameState} from '../../game/types';
 import {AIDiagramGallery} from './AIDiagrams';
-import {QuestScene,QuestDetails,questName,RecentQuests,Spotlight} from './RecentQuests';
+import {QuestScene,RecentQuests,PartyFaces} from './RecentQuests';
+import {chapter,questLibrary,questName,questStatus} from './quest-library';
+import QuestDialog from './QuestDialog';
+import type {TaleId} from '../../game/presets';
+import {useTheme} from './Theme';
 import {Icon} from './Art';
 import release from '../site-version.json';
 import './landing.css';
 
-type Props={onNew:(mode:'solo'|'online')=>void;onQuick:()=>void;onJoin:()=>void;onGames:()=>void;onHelp:()=>void;onSettings:()=>void;onResume:(id:string)=>void;games:SavedAdventure[];boards:ReadonlyMap<string,GameState>;muted:boolean;onMute:()=>void;onSound:()=>void;disabled:boolean};
+type Props={onNew:(mode:'solo'|'online')=>void;onQuick:(tale?:TaleId)=>void;onJoin:()=>void;
+ ready:boolean;libraryOpen:boolean;initialId:string|null;onHome:()=>void;onReplay:(id:string)=>void;
+ onUpdate:(id:string,patch:{title?:string;archived?:boolean;pinned?:boolean})=>Promise<boolean>;onDelete:(id:string)=>Promise<boolean>;
+ onHelp:()=>void;onSettings:()=>void;onResume:(id:string)=>void;games:SavedAdventure[];boards:ReadonlyMap<string,GameState>;muted:boolean;onMute:()=>void;onSound:()=>void;disabled:boolean};
 type View='main'|'quest'|'friends';
 /** `detail` stays visible under the label; `tip` appears in the shared tooltip layer. */
 type Item={id:string;label:string;short?:string;icon:string;run:()=>void;detail?:string;tip?:string;locked?:boolean;opens?:Exclude<View,'main'>;back?:boolean};
 const HEADINGS:Record<View,string>={main:'Main menu',quest:'New quest',friends:'Play with friends'};
 
 /** Camp is the game's title menu. Every entry calls an existing action; nothing here writes a save. */
-export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,onResume,games,boards,muted,onMute,onSound,disabled}:Props){
+export default function Landing({onNew,onQuick,onJoin,ready,libraryOpen,initialId,onHome,onReplay,onUpdate,onDelete,onHelp,onSettings,onResume,games,boards,muted,onMute,onSound,disabled}:Props){
+ const {reducedMotion}=useTheme();
+ const library=useMemo(()=>questLibrary(games),[games]);
+ const playable=library.groups['In progress'];
+ const [browsing,setBrowsing]=useState(libraryOpen);
  const [menu,setMenu]=useState<{view:View;focus?:string}>({view:'main'});
  const [trailer,setTrailer]=useState(false);
  const [diagrams,setDiagrams]=useState(false);
- const [chosen,setChosen]=useState<string|null>(null);
+ const [chosen,setChosen]=useState<string|null>(initialId);
  const [details,setDetails]=useState<string|null>(null);
  const {view}=menu;
  const nav=useRef<HTMLElement>(null);
@@ -54,10 +65,9 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
   main:[
    {id:'quest',label:'New quest',tip:'Start a solo adventure with scripted companions.',icon:'dice',run:()=>open('quest'),opens:'quest'},
    {id:'friends',label:'Play with friends',short:'Friends',tip:'Host a party or join one with a code. Up to ten heroes.',icon:'people',run:()=>open('friends'),opens:'friends'},
-   {id:'adventures',label:'Saved adventures',short:'Saves',tip:'Saved quests and replays.',icon:'flag',run:onGames},
   ],
   quest:[
-   {id:'quick',label:'Quick start',detail:'A ready-made hero and story. Reroll or play without live AI.',icon:'bolt',run:onQuick,locked:disabled},
+   {id:'quick',label:'Quick start',detail:'A ready-made hero and story. Reroll or play without live AI.',icon:'bolt',run:()=>onQuick(),locked:disabled},
    {id:'create',label:'Create your own',detail:'Shape your Game Master, world and hero in any order.',icon:'spark',run:()=>onNew('solo'),locked:disabled},
    back,
   ],
@@ -67,9 +77,19 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
    back,
   ],
  };
- const recent=games.filter(g=>!g.archived&&(g.status==='playing'||g.status==='lobby')).sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,3);
- const selected=recent.find(g=>g.id===chosen)??recent[0];
- const detail=recent.find(g=>g.id===details);
+ const selected=playable.find(g=>g.id===chosen)??playable[0];
+ const detail=games.find(g=>g.id===details);
+ function jump(down:boolean){
+  const el=nav.current?.closest('main');
+  if(!el)return;
+  const hero=el.querySelector<HTMLElement>('.camp-hero');
+  el.scrollTo({top:down?hero?.offsetHeight:0,behavior:reducedMotion?'instant':'smooth'});
+ }
+ function backToCamp(){
+  jump(false);
+  if(libraryOpen)onHome();
+  nav.current?.closest('main')?.querySelector<HTMLButtonElement>('.camp-continue,.title-menu>li>button')?.focus({preventScroll:true});
+ }
  function select(id:string){
   setChosen(id);
   setMenu({view:'main'});
@@ -84,6 +104,11 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
    event.preventDefault();open(trigger);return;
   }
   const atStart=target===document.body;
+  if(atStart&&browsing&&['Enter',' ','ArrowDown','ArrowRight','ArrowLeft'].includes(key)){
+   event.preventDefault();
+   screen.querySelector<HTMLButtonElement>('.quest-tabs [aria-selected=true],.recent-card')?.focus();
+   return;
+  }
   if(atStart&&(key==='Enter'||key===' '||key==='ArrowRight')){
    event.preventDefault();
    if(!event.repeat){
@@ -92,31 +117,60 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
    }
    return;
   }
-  if(shelf&&key==='Escape'){
-   event.preventDefault();screen.querySelector<HTMLButtonElement>('.camp-continue')?.focus();return;
+  if(key==='Escape'&&(shelf||browsing)){
+   event.preventDefault();backToCamp();return;
   }
   if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(key))return;
-  event.preventDefault();
   const buttons=(selector:string)=>Array.from(screen.querySelectorAll<HTMLButtonElement>(selector)).filter(b=>!b.disabled&&b.getClientRects().length);
-  const main=[...buttons('.camp-continue,.title-menu>li>button,.camp-extras button'),...buttons('.camp-tools button,.quest-spotlight button')];
-  const cards=buttons('.recent-card');
-  const horizontal=key==='ArrowLeft'||key==='ArrowRight';
-  const group=branch||!main.length?buttons('.title-branch button'):shelf?buttons('.recent-quests button'):main;
-  if(!branch&&shelf&&horizontal&&cards.length){
-   const at=cards.findIndex(b=>b===target.closest('.quest-tile')?.querySelector('.recent-card'));
-   const next=at===-1?0:(at+(key==='ArrowLeft'?-1:1)+cards.length)%cards.length;
-   cards[next].focus();select(recent[next].id);return;
+  const main=[...buttons('.camp-continue,.title-menu>li>button,.title-nav>button,.camp-extras button'),...buttons('.camp-tools button,.camp-roster-link')];
+  const cards=buttons('.quest-shelf .recent-card');
+  if(shelf){
+   const card=target.closest<HTMLButtonElement>('.recent-card');
+   if(card){
+    event.preventDefault();
+    const at=cards.indexOf(card),columns=getComputedStyle(card.parentElement!).gridTemplateColumns.split(' ').length;
+    const step=key==='ArrowLeft'?-1:key==='ArrowRight'?1:key==='ArrowUp'?-columns:columns;
+    const next=key==='Home'?0:key==='End'?cards.length-1:at+step;
+    if(next<0&&key==='ArrowUp'){
+     if(browsing)buttons('.quest-tabs [aria-selected=true],.quest-search')[0]?.focus();
+     else backToCamp();
+     return;
+    }
+    const dest=cards[next];
+    dest?.focus();
+    if(dest?.dataset.save&&playable.some(g=>g.id===dest.dataset.save))select(dest.dataset.save);
+   }else if(key==='ArrowDown'){event.preventDefault();cards[0]?.focus()}
+   return;
   }
-  if(shelf&&key==='ArrowUp'&&target.matches('.recent-card')){main[0]?.focus();return;}
-  if(!branch&&!shelf&&key==='ArrowRight'&&cards.length&&!target.closest('.camp-tools,.camp-extras')){
-   cards.find(b=>b.getAttribute('aria-pressed')==='true')?.focus();return;
+  event.preventDefault();
+  const group=branch?buttons('.title-branch button'):main;
+  if(!branch&&key==='ArrowRight'&&cards.length&&!target.closest('.camp-tools,.camp-extras')){
+   (cards.find(b=>b.dataset.selected==='true')??cards[0]).focus();return;
   }
   const at=group.indexOf(target as HTMLButtonElement);
   const back=key==='ArrowUp'||key==='ArrowLeft';
   const next=key==='Home'?0:key==='End'?group.length-1:back?(at<=0?group.length-1:at-1):(at+1)%group.length;
   group[next]?.focus();
  });
- return <main className="title-screen" ref={root} aria-busy={disabled}>
+ // #games, returning from a replay and the table menu land on the same shelf.
+ useLayoutEffect(()=>{
+  if(!ready||!libraryOpen)return;
+  const el=nav.current?.closest('main');
+  if(!el)return;
+  el.scrollTo({top:el.querySelector<HTMLElement>('.camp-hero')?.offsetHeight??0});
+  const focus=Array.from(el.querySelectorAll<HTMLElement>('[data-save]')).find(card=>card.dataset.save===initialId);
+  if(focus){focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest'})}
+ },[ready,libraryOpen,initialId]);
+ return <main className="title-screen" data-returning={!!selected} ref={root} aria-busy={disabled}
+  onScroll={e=>{
+   const el=e.currentTarget,high=el.querySelector<HTMLElement>('.camp-hero')?.offsetHeight??0;
+   const down=el.scrollTop>high*.4;
+   if(!down&&libraryOpen&&el.scrollTop===0)onHome();
+   if(down!==browsing){
+    setBrowsing(down);
+    if(down)setMenu({view:'main'});
+   }
+  }}>
   <div className="camp-hero">
    <div className="title-art" aria-hidden="true">
     <QuestScene key={selected?.id} game={selected} board={selected&&boards.get(selected.id)}/>
@@ -129,15 +183,22 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
     <button type="button" aria-label="Adventurer’s guide" data-tooltip="Adventurer’s guide" aria-haspopup="dialog" onClick={onHelp}><Icon name="book" size={20}/></button>
     <button type="button" aria-label="Game settings" data-tooltip="Game settings" aria-haspopup="dialog" onClick={onSettings}><Icon name="gear" size={20}/></button>
    </div>
-   <section className="title-panel" aria-labelledby="title-heading">
-    <div className="camp-mark"><h1 id="title-heading">Painted<br/> Realms</h1>
-     <div aria-hidden="true"><Dices size={22}/></div>
+   <section className="title-panel" aria-label="Camp">
+    <div className="camp-mark">
+     <Dices size={27}/>{selected?<span>Painted Realms</span>:<h1>Painted<br/> Realms</h1>}
     </div>
-    {selected?<div className="camp-focus">
-     <Spotlight game={selected} onDetails={()=>setDetails(selected.id)}/>
-     <button type="button" className="camp-continue camp-gold" disabled={disabled} onClick={()=>onResume(selected.id)}>
-      <Play size={17} fill="currentColor"/><span>Continue quest<small>{questName(selected)}</small></span><ChevronRight size={19}/>
-     </button>
+    {selected?<div className="camp-focus" aria-live="polite" aria-atomic="true">
+     <div className="camp-progress-line"><span>{questStatus(selected)}</span><span>{chapter(selected)}</span></div>
+     <h1>{questName(selected)}</h1>
+     <p>{selected.lastLine||[selected.heroName,selected.sceneName].filter(Boolean).join(' · ')}</p>
+     <div className="camp-actions">
+      <button type="button" className="camp-continue camp-gold" disabled={disabled} onClick={()=>onResume(selected.id)}>
+       <Play size={16} fill="currentColor"/>{selected.status==='lobby'?'Open party camp':selected.kind==='online'&&!selected.yourTurn?'Open quest':'Continue quest'}
+      </button>
+      <button type="button" className="camp-roster-link" aria-haspopup="dialog" onClick={()=>setDetails(selected.id)}>
+       <PartyFaces game={selected}/>{selected.kind==='online'?'Party':'Details'}<ChevronRight size={16}/>
+      </button>
+     </div>
     </div>:null}
     <nav ref={nav} className="title-nav" onKeyDown={()=>window.clearTimeout(hoverTimer.current)} onPointerDown={()=>window.clearTimeout(hoverTimer.current)} aria-label={HEADINGS.main} onPointerLeave={e=>{
      if(e.pointerType==='mouse'&&!e.currentTarget.querySelector('.title-branch :focus-visible'))hover(e.currentTarget,'main');
@@ -165,6 +226,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
        </div>:null}
       </li>;
      })}</ul>
+     {!selected&&games.length?<button className="title-item" type="button" onClick={()=>jump(true)}><Icon name="flag" size={19}/>Saved adventures</button>:null}
     </nav>
    </section>
    <div className="camp-extras">
@@ -172,15 +234,12 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
     <button type="button" aria-haspopup="dialog" onClick={()=>setDiagrams(true)}><Workflow size={18}/>Game &amp; AI diagrams</button>
    </div>
   </div>
-  {selected?<RecentQuests games={recent} boards={boards} selected={selected} disabled={disabled}
-   onSelect={id=>{
-    select(id);
-    const action=root.current?.querySelector('.camp-continue');
-    if(action&&action.getBoundingClientRect().top<0)action.scrollIntoView({block:'center'});
-   }}
-   onDetails={id=>{select(id);setDetails(id)}} onGames={onGames}/>:null}
+  {ready?<RecentQuests library={library} boards={boards} selected={selected} disabled={disabled}
+   browsing={browsing} initialId={initialId} onBrowse={()=>jump(true)} onTop={backToCamp}
+   onPick={select} onDetails={setDetails} onQuick={onQuick} onCustom={()=>onNew('solo')}/>:null}
   <span className="camp-version">Version {release.version}</span>
-  {detail?<QuestDetails game={detail} board={boards.get(detail.id)} disabled={disabled} onClose={()=>setDetails(null)} onResume={onResume}/>:null}
+  {detail?<QuestDialog key={detail.id} game={detail} board={boards.get(detail.id)} disabled={disabled} onClose={()=>setDetails(null)}
+   onResume={onResume} onReplay={onReplay} onDelete={onDelete} onUpdate={onUpdate}/>:null}
   {trailer?<Trailer muted={muted} onClose={()=>setTrailer(false)}/>:null}
   {diagrams?<AIDiagramGallery onClose={()=>setDiagrams(false)}/>:null}
  </main>;

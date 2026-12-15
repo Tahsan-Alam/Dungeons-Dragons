@@ -10,8 +10,8 @@ import {borrowedName} from '../../game/paint-words';
 import {requestPainting} from './request-painting';
 import {paintedFailed,usePaintedFigure} from './painted-portrait';
 
-export function useImageAccess(){
- const access=useAIAvailability();
+export function useImageAccess(enabled=true){
+ const access=useAIAvailability(enabled);
  return access?.imagesAvailable?access:null;
 }
 

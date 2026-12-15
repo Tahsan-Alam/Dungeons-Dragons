@@ -1267,6 +1267,7 @@ async function seedJournal(page){
     const rows=store.getAll();
     rows.onsuccess=()=>{
       const [r]=rows.result;
+      store.put({...r,meta:{...r.meta,id:'unavailable',title:'Host · MZKCTG',status:'unavailable',updatedAt:r.meta.updatedAt+1000},game:null});
       for(let i=1;i<=9;i++){
         const title=['','The Ashen Reach','Flooded Signal Tower','The Map at the Edge of the World','The Quiet Mountain','The Lost Letter','The Golden Ring','A Whisper in the Dark','The Last Chapter','Lanterns at Dusk'][i];
         store.put({...r,meta:{...r.meta,id:'slot-'+i,title,biome:i===1?'coast':i===2?'ruins':r.meta.biome,updatedAt:r.meta.updatedAt-i*3600000,archived:i===9,status:i===8?'victory':'playing',round:i},game:{...r.game,round:i}});
@@ -1275,19 +1276,20 @@ async function seedJournal(page){
     await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)});db.close();
   });
   await page.reload();
-  await page.getByRole('button',{name:/View all/i}).waitFor();
+  await page.getByRole('button',{name:/Browse all/i}).waitFor();
 }
 
 async function checkBeacon(page,origin){
   await page.goto(origin);
   await seedJournal(page);
-  const cards=page.locator('.recent-card');
+  const cards=page.locator('.recent-card[data-save]');
   const resume=page.locator('.camp-continue');
-  assert.equal(await cards.count(),3);
+  assert.equal(await cards.count(),8);
   const checkInk=async()=>{
     const colors=await resume.evaluate(el=>[...el.querySelectorAll('svg,span,small')].map(part=>getComputedStyle(part).color));
     const ink='rgb(48, 28, 11)';
-    assert.deepEqual(colors,[ink,ink,'rgb(86, 54, 19)',ink],'Both icons, label and subtitle should stay dark on gold');
+    assert.deepEqual(colors,[ink]);
+    assert.equal(await resume.evaluate(el=>getComputedStyle(el).color),ink);
   };
   await checkInk();
   await resume.focus();
@@ -1302,12 +1304,16 @@ async function checkBeacon(page,origin){
   await page.mouse.move(2,2);
   await page.mouse.up();
 
+  const headline=page.locator('.camp-focus h1');
   await cards.nth(1).click();
-  assert.match(await resume.innerText(),/The Ashen Reach/);
+  await page.getByRole('dialog',{name:'The Ashen Reach'}).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({state:'detached'});
+  assert.match(await headline.innerText(),/The Ashen Reach/);
   await page.locator('.title-art img[src="/art/title/coast.webp"]').waitFor();
   await cards.nth(1).press('ArrowRight');
-  assert.match(await resume.innerText(),/Flooded Signal Tower/);
-  assert.equal(await cards.nth(2).getAttribute('aria-pressed'),'true');
+  assert.match(await headline.innerText(),/Flooded Signal Tower/);
+  assert.equal(await cards.nth(2).getAttribute('data-selected'),'true');
   await page.locator('.title-art img[src="/art/title/castle.webp"]').waitFor();
   await page.keyboard.press('Escape');
   assert.ok(await resume.evaluate(b=>b===document.activeElement));
@@ -1328,19 +1334,45 @@ async function checkBeacon(page,origin){
     }
   }
   await page.setViewportSize({width:390,height:844});
-  await page.locator('.recent-more').nth(2).click();
+  await cards.nth(2).click();
   const details=page.getByRole('dialog',{name:'Flooded Signal Tower'});
   await details.waitFor();
-  assert.match(await details.innerText(),/Round 2/);
+  assert.match(await details.innerText(),/Round 2/i);
   assert.ok(await details.locator('.quest-member').count()>=2);
   await page.keyboard.press('Escape');
   await details.waitFor({state:'detached'});
   await page.setViewportSize({width:1366,height:820});
+  await page.keyboard.press('Escape');
   await resume.click();
   await page.locator('.ph-hero').waitFor({state:'attached'});
   assert.match(await page.locator('.ph-title').innerText(),/round 2/i);
   await page.close();
   console.log('Camp contrast, scenery, party details and resuming the chosen quest passed');
+}
+
+async function campStarter(page,origin){
+  await page.goto(origin);
+  await page.locator('.title-screen[aria-busy="false"]').waitFor();
+  await page.evaluate(()=>localStorage.setItem('painted-realms-creator-v2-solo','older custom draft'));
+  await page.locator('.starter-card').filter({hasText:'Salt and Silver'}).click();
+  await click(page,/Choose hero/i);
+  await page.getByRole('heading',{name:/Choose a hero for Salt and Silver/}).waitFor();
+  await click(page,/Play as Corin/);
+  await page.locator('.qs-summary-row').filter({hasText:'Salt and Silver'}).waitFor();
+  await click(page,/Begin adventure/i);
+  await page.locator('.ph-hero').waitFor({state:'attached'});
+  assert.equal(await page.evaluate(()=>localStorage.getItem('painted-realms-creator-v2-solo')),'older custom draft');
+  await page.goto(origin+'/#games');
+  await page.reload();
+  await page.getByRole('tab',{name:/In progress/}).waitFor();
+  await page.locator('.recent-card[data-save]').filter({hasText:'Salt and Silver'}).click();
+  await click(page,/^Delete$/i);
+  await page.getByRole('dialog',{name:'Delete saved adventure?'}).waitFor();
+  await click(page,/^Delete adventure$/i);
+  await page.locator('.quest-details').waitFor({state:'detached'});
+  assert.equal(await page.locator('.recent-card[data-save]').count(),0);
+  await page.close();
+  console.log('Starter tale, preserved draft, direct library link and delete confirmation passed');
 }
 
 async function journal(page,origin){
@@ -1368,43 +1400,60 @@ async function journal(page,origin){
   await page.mouse.move(5,5);
   await join.waitFor({state:'hidden'});
   await seedJournal(page);
-  await click(page,/View all/i);
+  await click(page,/Browse all/i);
   await tab(/In progress/);
-  const maps=page.locator('svg.adv-thumb');
-  await maps.first().waitFor();
-  assert.ok(await maps.evaluateAll(nodes=>new Set(nodes.map(el=>el.innerHTML)).size>1));
+  const cards=page.locator('.recent-card[data-save]');
+  await page.locator('.quest-unavailable summary').click();
+  await click(page,/Host · MZKCTG/);
+  await page.locator('.quest-details').waitFor();
+  assert.equal(await page.locator('.quest-details .qd-main').count(),0);
+  await press('Escape');await page.locator('.quest-details').waitFor({state:'detached'});
+  await page.getByRole('tab',{name:/In progress/}).click();
   await press('ArrowRight');await tab(/Finished/);
-  await press('ArrowRight');await tab(/Archived/);
+  await cards.first().click();
+  await button('Watch replay').waitFor();
+  await press('Escape');
+  await page.getByRole('dialog').waitFor({state:'hidden'});
+  await page.getByRole('tab',{name:/Archived/}).click();
+  await tab(/Archived/);assert.equal(await cards.count(),1);
   await press('ArrowLeft');await tab(/Finished/);
   await press('ArrowLeft');await tab(/In progress/);
-  const selected=page.getByRole('radio',{checked:true});
-  await press('ArrowDown');
-  assert.match(await selected.innerText(),/Ashen Reach/i);
-  await press('ArrowDown');
+  await press('ArrowDown');await press('ArrowRight');
+  assert.match(await page.locator('.recent-card:focus').innerText(),/Ashen Reach/i);
+  await press('ArrowRight');await press('Enter');
+  await page.getByText('Saved board',{exact:false}).first().click();
   await page.getByRole('img',{name:/Saved board .*round 2/}).waitFor();
-  await press('ArrowUp');
   await button('Rename').click();
-  await page.getByRole('dialog').waitFor();
+  await page.getByRole('dialog',{name:'Rename adventure'}).waitFor();
   await press('ArrowRight');await press('Escape');
-  await page.getByRole('dialog').waitFor({state:'hidden'});
+  await page.locator('.quest-confirm').waitFor({state:'detached'});
+  await button('Pin').click();await button('Unpin').click();
+  await page.getByRole('button',{name:'Pin',exact:true,disabled:false}).waitFor();
+  await press('Escape');
+  await page.getByRole('dialog').waitFor({state:'detached'});
+  await button('Search saved adventures').click();
   const input=page.getByRole('searchbox');
   await input.fill('Reach');await press('ArrowLeft');await press('Enter');
-  await tab(/In progress/);
+  assert.equal(await cards.count(),1);
   await press('Escape');assert.equal(await input.inputValue(),'');
+  await input.fill('Lanterns at Dusk');assert.equal(await cards.count(),1);
+  assert.match(await cards.first().innerText(),/Archived/i);
+  await button('Close search').click();
+  await tab(/In progress/);
   for(const [width,height] of screens){
     await page.setViewportSize({width,height});
     await button('Back to camp').waitFor();
-    assert.ok(await page.locator('.adventures').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    assert.equal(await page.locator('svg.adv-thumb').count(),8);
-    assert.ok(await page.locator('.adv-board').isVisible());
+    assert.ok(await page.locator('.recent-quests').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await cards.count(),8);
   }
   await button('Back to camp').click();
   await page.setViewportSize({width:1366,height:820});
-  await button('Saved adventures').click();
+  await button('Browse all').click();
   await tab(/In progress/);
-  await press('Escape');await button('Saved adventures').click();
+  await press('Escape');await button('Browse all').click();
   await tab(/In progress/);
-  await press('ArrowDown');await press('ArrowDown');await press('Enter');
+  await cards.nth(2).click();
+  await page.locator('.quest-details .qd-main').click();
   await page.locator('.ph[data-light] .ph-hero').waitFor({state:'attached'});
   assert.match(await page.locator('.ph-title').innerText(),/round 2/i);
   await page.close();
@@ -1446,15 +1495,17 @@ async function solo(page, origin) {
   await page.setViewportSize({width:1366,height:820});
   const saved = await hero.innerText();
   await page.reload();
-  await click(page,/View all/i);
+  await click(page,/Browse all/i);
+  await page.locator('.recent-card[data-save]').click();
   await click(page,/^Archive$/i);
   await page.getByRole('tab',{name:/Archived.*1/}).waitFor();
   await click(page,/^Back to camp$/i);
   await page.reload();
   await page.getByRole('button',{name:'New quest',exact:true,disabled:false}).waitFor();
-  assert.equal(await page.locator('.recent-card').count(),0);
+  assert.equal(await page.locator('.recent-card[data-save]').count(),0);
   await click(page,/Saved adventures/i);
   await page.getByRole('tab',{name:/Archived/}).click();
+  await page.locator('.recent-card[data-save]').click();
   await click(page,/^Restore$/i);
   await page.getByRole('tab',{name:/In progress.*1/}).waitFor();
   await click(page,/^Back to camp$/i);
@@ -1902,6 +1953,7 @@ try {
     await worldScenery(await player(),origin,'damaged');
   }
   await quickStart(await player(), origin);
+  await campStarter(await player(),origin);
   await checkBeacon(await player(),origin);
   await journal(await player(),origin);
   await solo(await player(), origin);

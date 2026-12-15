@@ -25,9 +25,9 @@ const CLASS_MARKS={knight:Crown,ranger:Target,mage:WandSparkles,cleric:HeartPuls
 const labels=['Masculine','No preference','Feminine'];
 
 /** The same editor is used by the host, guests and heroes suggested by the storyteller. */
-export default function OwnHeroBench({hero,own,setOwn,replaces}:{hero:HeroPreset;own:OwnHeroInput;setOwn:(own:OwnHeroInput)=>void;replaces?:string}){
+export default function OwnHeroBench({hero,own,setOwn,replaces,builtInOnly=false}:{hero:HeroPreset;own:OwnHeroInput;setOwn:(own:OwnHeroInput)=>void;replaces?:string;builtInOnly?:boolean}){
  const set=(patch:Partial<OwnHeroInput>)=>setOwn({...own,lookSeed:own.lookSeed??0,...patch});
- const access=useImageAccess(),painting=own.mode==='paint',paintings=own.paintings??[],painted=usePaintedFigure(ownPortrait(own));
+ const access=useImageAccess(!builtInOnly),painting=own.mode==='paint',paintings=own.paintings??[],painted=usePaintedFigure(ownPortrait(own));
  const preference=PRESENTATIONS.indexOf(own.presentation??'any');
  const role=CLASS_INFO[own.heroClass];
  const reuseHint=painting?painted?'Generate again to apply changes to this portrait.':
@@ -65,7 +65,7 @@ export default function OwnHeroBench({hero,own,setOwn,replaces}:{hero:HeroPreset
     })}</div>
     <p className="qs-own-class-note" aria-live="polite">{role.description} · <strong>{role.ability}</strong></p>
    </fieldset>
-   <ReuseArt reuse={!painting} onChange={reuse=>set({mode:reuse?'draw':'paint',portrait:undefined})} disabled={!access&&!paintings.length&&!painting} hint={reuseHint}/>
+   {!builtInOnly||painting||paintings.length?<ReuseArt reuse={!painting} onChange={reuse=>set({mode:reuse?'draw':'paint',portrait:undefined})} disabled={!access&&!paintings.length&&!painting} hint={builtInOnly?'Use built-in art or one of your saved portraits.':reuseHint}/>:null}
    {painting?<PaintPanel description={own.paintDescription??''} presentation={own.presentation} heroClass={own.heroClass}
      paintings={paintings} portrait={own.portrait} available={!!access} perDay={access?.imagesPerDay}
      onPainted={id=>set({portrait:id,paintings:addPainting(paintings,id)})} onChoose={portrait=>set({portrait})}/>
