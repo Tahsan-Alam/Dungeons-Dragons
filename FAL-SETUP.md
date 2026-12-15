@@ -41,7 +41,7 @@ FAL_MODE=mmaudio
 FAL_ENABLE_PAID=I_ACCEPT_FAL_CHARGES
 ```
 
-Game settings → AI Features → Generated effects becomes available when the server has storage and the required settings. It defaults to off. With AI access enabled, a solo player or party host can opt in. No OpenAI key is needed for sound effects. Missing credentials, consent, storage or allowance leave the recorded sounds available. Publishing requires a separate request.
+Game settings → AI Features → Generated effects becomes available when the server has storage and the required settings. It defaults to on when there is no saved preference. An explicit off setting is preserved. Outside Quick start, a solo player or party host with AI access and audible effects can prepare sounds after the first interaction. No OpenAI key is needed for sound effects. Missing credentials, consent, storage or allowance leave the recorded sounds available. Publishing requires a separate request.
 
 ## Queue, spending and failures
 
@@ -57,4 +57,4 @@ Failures retain their spending reservation. Uncertain submissions are marked unk
 
 The earlier `POST /api/audio/effects` remains available for explicit one-off prompts. It returns temporary provider links and has its original six-day metadata cache. Chapter preparation uses durable assets instead.
 
-`npm run check` runs typechecking, lint, pure engine tests, mocked provider/Worker tests and a production build. SFX tests cover fixture-only operation, room authentication, host permissions, shared manifests, budget refusal, concurrent requests, restart recovery, hostile URLs, corrupt files and immutable clip serving. Audible quality of fresh MMAudio output remains a future, explicitly budgeted listening test.
+`npm run check` runs typechecking, lint, pure engine tests, mocked provider/Worker tests and a production build. SFX tests cover fixture-only operation, room authentication, host permissions, shared manifests, budget refusal, concurrent requests, restart recovery, hostile URLs, corrupt files and immutable clip serving. Live listening checks require a separate approved sound-generation budget.

@@ -31,8 +31,10 @@ test('music, effects and table sounds start on and keep the player\'s choice; th
  assert.equal(normalizeAudioPreferences({musicOn:'yes'}).musicOn,true);
 });
 
-test('generated effects require a separate explicit choice and do not turn on for existing saves',()=>{
- assert.equal(normalizeAudioPreferences({effectsOn:true}).generatedSfx,false);
+test('generated effects default on for new and legacy settings and preserve an explicit opt-out',()=>{
+ assert.equal(normalizeAudioPreferences(null).generatedSfx,true);
+ assert.equal(normalizeAudioPreferences({effectsOn:true}).generatedSfx,true);
+ assert.equal(normalizeAudioPreferences({generatedSfx:false}).generatedSfx,false);
  assert.equal(normalizeAudioPreferences({generatedSfx:'true'}).generatedSfx,false);
  assert.equal(normalizeAudioPreferences({generatedSfx:true}).generatedSfx,true);
 });

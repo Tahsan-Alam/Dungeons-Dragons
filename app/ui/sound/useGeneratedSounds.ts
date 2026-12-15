@@ -22,16 +22,16 @@ export function useGeneratedSounds({game,adventureId,room,session,enabled}:{game
     if(!response.ok)return;
     const manifest=await response.json() as SoundManifest;
     if(stopped||!manifest||!['fixture','fal','fallback'].includes(manifest.source))return;
-    // Fixture URLs point to the ordinary recordings. Keep the requested
-    // local instruments until a genuine themed clip is ready.
-    if(!recipe.soundTheme||manifest.source!=='fixture')sound.installGenerated(manifest.clips);
+    // Fixture packs point to ordinary recordings. Leave local variations intact.
+    if(manifest.source!=='fixture')sound.installGenerated(manifest.clips);
     // A cold provider queue can take several minutes. Keep the same
     // bounded poll count but ease off after the first few updates.
     if(manifest.state==='preparing'&&++attempts<40)timer=setTimeout(()=>void refresh(),attempts<8?3000:attempts<20?6500:12000);
    }catch{/* Bundled sounds remain available; no automatic generation retry after an uncertain error. */}
   };
-  void refresh();
-  return()=>{stopped=true;controller.abort();if(timer)clearTimeout(timer);sound.clearGenerated();};
+  // Restored rooms can arrive before the first gesture creates the AudioContext.
+  const unsubscribe=sound.whenUnlocked(()=>void refresh());
+  return()=>{unsubscribe();stopped=true;controller.abort();if(timer)clearTimeout(timer);sound.clearGenerated();};
  // Game events and presentation changes do not regenerate an unchanged recipe.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[key,adventureId,room?.code,room?.hostId,session?.token,session?.playerId,enabled]);

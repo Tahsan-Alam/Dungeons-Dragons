@@ -55,3 +55,18 @@ test('fixture packs resolve to bundled recordings without storage or credentials
  for(const url of Object.values(manifest.clips))assert.ok(existsSync(new URL('../public'+url,import.meta.url)));
  assert.equal(Object.keys((await ledger.read()).entries).length,0);
 });
+
+test('world sound prompts select a bounded effect and survive edits without leaking prompt text',()=>{
+ for(const [text,theme] of [
+  ['Use thunder sound effects','thunder'],['Make everything sound like a laser','laser'],
+  ['SFX: 8-bit','retro'],['Make the audio spooky','ghost'],['Use metallic sounds','metal'],
+  ['Drum sounds','drum'],['Sound effects like ocean waves','water'],['Crackling fire noises','fire'],['Cat sounds','cat']
+ ]){
+  const story=worldPresentation(TALES[0].story,'SecretName. '+text);
+  assert.equal(parseStory(story)?.soundTheme,theme);
+  assert.equal(worldPresentation(story,'Add a tower',story).soundTheme,theme);
+  const recipe=parseSoundRecipe({biome:'coast',classes:['mage'],voices:['v-imp'],seed:'sample',chapter:0,soundTheme:theme})!;
+  assert.ok(planSounds(recipe).every(s=>!s.prompt.includes('SecretName')&&s.duration===2));
+ }
+ assert.equal(worldSoundTheme('A haunted castle above a stormy ocean. No laser sounds.'),undefined);
+});

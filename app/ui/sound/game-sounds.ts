@@ -42,7 +42,8 @@ export function voiceOf(actor:{name:string;keeper?:KeeperKind}):Voice{
  if(/goblin|bandit/.test(n))return 'v-goblin';
  if(/wisp|shade|ghost|eye/.test(n))return 'v-wisp';
  if(/golem|sentinel|guard|clay|giant/.test(n))return 'v-stone';
- if(/thorn|root|bramble|hound|wolf/.test(n))return 'v-beast';
+ if(/wolf|wolves/.test(n))return 'v-wolf';
+ if(/thorn|root|bramble|hound/.test(n))return 'v-beast';
  if(/ooze|slime/.test(n))return 'v-ooze';
  if(/crab|shell/.test(n))return 'v-crab';
  if(/eel|tide|mist/.test(n))return 'v-eel';

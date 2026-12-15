@@ -156,7 +156,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
   <textarea id="world-message" ref={prompt} aria-label={shown?'What would you change?':'Describe your world (optional)'}
    maxLength={WORLD_PROMPT_LIMIT} value={input} rows={3} readOnly={busy}
    onChange={event=>update(shown?{revision:event.target.value}:{message:event.target.value})}
-   placeholder={shown?'Ask a question or describe what you’d like to change…':'A kingdom made of candy, where the rivers run with caramel…'}
+   placeholder={shown?'Ask a question or describe what you’d like to change…':'A floating castle with thunder sound effects…'}
    onKeyDown={event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();event.currentTarget.form?.requestSubmit();}}}/>
   <div className="world-actions">
    {shown?<button className="world-link" type="button" disabled={busy} onClick={()=>{creation.setError('');update({editing:false});}}>Cancel</button>:
