@@ -1,3 +1,7 @@
 # Title screen artwork
 
-`painted-realms-title.webp` is the main menu background: a ruined castle on a cliff above a mist-filled valley, a long bridge, a dragon gliding past a band of warm light, and the Painted Realms logo painted in the top left. It is original project artwork for Painted Realms. Because the logo is part of the image, the interface keeps the page heading for screen readers only and draws just the menu and a readability wash over it.
+Camp uses three original landscapes created for the Beacon design. The castle is the default for new players and ruins. The woodland and coast scenes match their respective regions. They are static WebP exports of the generated concept art. The title and controls are rendered separately so they can move and resize on phones.
+
+The selected adventure's saved painting, theme and palette take precedence over these landscapes. Browsing recent quests never requests a new painting.
+
+`painted-realms-title.webp` is the original title illustration with an embedded logo.

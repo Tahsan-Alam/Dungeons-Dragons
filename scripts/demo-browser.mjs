@@ -767,7 +767,7 @@ async function aiDiagrams(page, origin) {
   await page.locator('.title-screen[aria-busy="false"]').waitFor();
   await click(page,/^Game settings$/);
   await page.getByRole('tab',{name:'AI Features'}).click();
-  const launch=page.getByRole('button',{name:/How AI works/});
+  const launch=page.locator('.diagram-link');
   const gallery=page.getByRole('dialog',{name:'How AI works'});
   const image=gallery.locator('img');
   const capture=async name=>{
@@ -819,8 +819,20 @@ async function aiDiagrams(page, origin) {
     await gallery.waitFor({state:'detached'});
     assert.ok(await launch.evaluate(el=>el===document.activeElement));
   }
+  await page.keyboard.press('Escape');
+  await launch.waitFor({state:'detached'});
+  const campLink=page.getByRole('button',{name:'How AI works',exact:true});
+  await campLink.focus();
+  await page.keyboard.press('Enter');
+  await gallery.waitFor();
+  await gallery.getByRole('button',{name:'Gameplay',exact:true}).click();
+  await image.evaluate(el=>el.decode());
+  assert.match(await image.getAttribute('src'),/03-Gameplay/);
+  await page.keyboard.press('Escape');
+  await gallery.waitFor({state:'detached'});
+  assert.ok(await campLink.evaluate(el=>el===document.activeElement));
   await page.close();
-  console.log('AI diagram browsing, downloads, zoom and presentation passed');
+  console.log('AI diagram browsing from Settings and Camp, downloads, zoom and presentation passed');
 }
 
 async function campTrailer(page, origin) {
@@ -1122,13 +1134,78 @@ async function seedJournal(page){
       const [r]=rows.result;
       for(let i=1;i<=9;i++){
         const title=['','The Ashen Reach','Flooded Signal Tower','The Map at the Edge of the World','The Quiet Mountain','The Lost Letter','The Golden Ring','A Whisper in the Dark','The Last Chapter','Lanterns at Dusk'][i];
-        store.put({...r,meta:{...r.meta,id:'slot-'+i,title,updatedAt:r.meta.updatedAt-i*3600000,archived:i===9,status:i===8?'victory':'playing',round:i},game:{...r.game,round:i}});
+        store.put({...r,meta:{...r.meta,id:'slot-'+i,title,biome:i===1?'coast':i===2?'ruins':r.meta.biome,updatedAt:r.meta.updatedAt-i*3600000,archived:i===9,status:i===8?'victory':'playing',round:i},game:{...r.game,round:i}});
       }
     };
     await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)});db.close();
   });
   await page.reload();
   await page.getByRole('button',{name:/View all/i}).waitFor();
+}
+
+async function checkBeacon(page,origin){
+  await page.goto(origin);
+  await seedJournal(page);
+  const cards=page.locator('.recent-card');
+  const resume=page.locator('.camp-continue');
+  assert.equal(await cards.count(),3);
+  const checkInk=async()=>{
+    const colors=await resume.evaluate(el=>[...el.querySelectorAll('svg,span,small')].map(part=>getComputedStyle(part).color));
+    const ink='rgb(48, 28, 11)';
+    assert.deepEqual(colors,[ink,ink,'rgb(86, 54, 19)',ink],'Both icons, label and subtitle should stay dark on gold');
+  };
+  await checkInk();
+  await resume.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  assert.ok(await resume.evaluate(b=>b.matches(':focus-visible')));
+  await checkInk();
+  await resume.hover();
+  await checkInk();
+  await page.mouse.down();
+  await checkInk();
+  await page.mouse.move(2,2);
+  await page.mouse.up();
+
+  await cards.nth(1).click();
+  assert.match(await resume.innerText(),/The Ashen Reach/);
+  await page.locator('.title-art img[src="/art/title/coast.webp"]').waitFor();
+  await cards.nth(1).press('ArrowRight');
+  assert.match(await resume.innerText(),/Flooded Signal Tower/);
+  assert.equal(await cards.nth(2).getAttribute('aria-pressed'),'true');
+  await page.locator('.title-art img[src="/art/title/castle.webp"]').waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await resume.evaluate(b=>b===document.activeElement));
+
+  for(const [width,height] of screens){
+    await page.setViewportSize({width,height});
+    assert.ok(await page.locator('.title-screen').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Camp overflow at '+width);
+    assert.ok(await resume.evaluate(el=>el.getBoundingClientRect().width<=innerWidth));
+    if(width<820||height<500){
+      for(const name of ['New quest','Play with friends']){
+        await page.getByRole('button',{name,exact:true}).click();
+        const options=page.locator('.title-branch');
+        await options.waitFor();
+        assert.ok(await options.evaluate(el=>el.scrollWidth<=el.clientWidth+1),name+' overflow at '+width);
+        await page.keyboard.press('Escape');
+        await options.waitFor({state:'hidden'});
+      }
+    }
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('.recent-more').nth(2).click();
+  const details=page.getByRole('dialog',{name:'Flooded Signal Tower'});
+  await details.waitFor();
+  assert.match(await details.innerText(),/Round 2/);
+  assert.ok(await details.locator('.quest-member').count()>=2);
+  await page.keyboard.press('Escape');
+  await details.waitFor({state:'detached'});
+  await page.setViewportSize({width:1366,height:820});
+  await resume.click();
+  await page.locator('.ph-hero').waitFor({state:'attached'});
+  assert.match(await page.locator('.ph-title').innerText(),/round 2/i);
+  await page.close();
+  console.log('Camp contrast, scenery, party details and resuming the chosen quest passed');
 }
 
 async function journal(page,origin){
@@ -1640,6 +1717,7 @@ try {
     await worldScenery(await player(),origin,'damaged');
   }
   await quickStart(await player(), origin);
+  await checkBeacon(await player(),origin);
   await journal(await player(),origin);
   await solo(await player(), origin);
   await party(await player(), await player(), await player(), origin);

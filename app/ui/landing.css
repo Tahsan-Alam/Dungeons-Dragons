@@ -1,137 +1,235 @@
-/* Camp: a full-screen game title menu over the painted title art (public/art/title). The Painted Realms logo is part of that image,
-   top left, so the heading is kept for screen readers only. The menu is a plain ivory list below the logo, with a bar behind the item
-   under the pointer or focus.
-   The scene, wash and text colours are fixed, so the menu reads the same in light and dark mode. */
-@font-face{font-family:'Cinzel';src:url('/fonts/cinzel-latin-600.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap}
-.title-screen{--title-font:var(--heading);--title-ink:#efe6d2;--title-dim:#efe6d2ed;--title-bar:#f4f6f138;position:relative;display:flex;min-height:100dvh;overflow:hidden;background:#141a23;color:var(--title-ink)}
-.title-art{position:absolute;inset:0;overflow:hidden}
-/* The art covers the frame from its top left corner, so the painted logo is never cropped; the castle on the right goes first.
-   Scaled to cover, the art is max(100vw, 179vh) wide and max(100vh, 55.8vw) tall; the logo spans about 10-42% across and ends 47% down. */
-.title-art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:0 0;user-select:none}
-/* The mist under the logo is pale, so a wash from the lower left keeps the ivory menu readable without dimming the logo. */
-.title-art::after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 70% 62% at 8% 100%,#0b0f16d0 0%,#0b0f1690 45%,#0b0f1600 100%)}
-.title-screen .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-/* The menu starts just below the painted logo and lines up with its left edge. */
-.title-panel{position:relative;z-index:1;display:flex;flex-direction:column;flex:1;min-width:0;padding:max(52dvh,29vw) 20px clamp(18px,4.5vh,44px) max(20px,min(9vw,16dvh))}
-.title-nav{width:min(360px,100%)}
-.title-crumb{margin:0 0 10px 14px;font:500 13px/1.4 var(--title-font);letter-spacing:.16em;text-transform:uppercase;color:var(--title-dim)}
-.title-menu{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
-/* The shared raised button surface is replaced by flat text; these selectors outrank it on purpose. */
-html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item{
- display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:40px;padding:7px 14px;
- border-radius:2px;background:transparent;background-image:none;box-shadow:none;transform:none;
- color:var(--title-dim);font:500 19px/1.2 var(--title-font);letter-spacing:.08em;text-transform:uppercase;text-align:left;
- transition:background-color 120ms ease,color 120ms ease;
-}
-html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item:is(:hover,:focus-visible):not(:disabled){background:var(--title-bar);background-image:none;box-shadow:none;transform:none;color:#fff}
-html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item:active:not(:disabled){background:#f4f6f157}
-.title-screen .title-item:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.title-item-label{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
-.title-item-label small{font:400 14px/1.45 var(--body);letter-spacing:0;text-transform:none;color:var(--title-dim);overflow-wrap:anywhere}
-.title-menu .title-back{margin-top:10px}
-/* On phones the art is drawn wider than the screen so the logo fills the top, then fades into the screen colour behind the menu. */
-@media(max-width:650px){
- .title-art>img{inset:0 auto auto -7vw;width:220vw;height:auto;object-fit:fill;-webkit-mask-image:linear-gradient(180deg,#000 62%,transparent 100%);mask-image:linear-gradient(180deg,#000 62%,transparent 100%)}
- .title-art::after{background:linear-gradient(0deg,#141a23 0%,#141a23cc 30%,#141a2300 55%)}
- .title-panel{padding:min(68vw,46dvh) clamp(12px,5vw,32px) max(20px,env(safe-area-inset-bottom))}
- .title-nav{margin-block:auto;width:min(100%,410px);align-self:center}
- .title-menu{gap:5px}
- .title-item-label small{font-size:13px;line-height:1.45}
- html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item{min-height:46px;font-size:18px}
-}
-/* Short landscape screens have no room under the logo, so the menu moves to the right of it over a darker wash. */
-@media(max-height:580px) and (orientation:landscape),(min-aspect-ratio:2/1){
- .title-art>img{inset:50% auto auto 0;transform:translateY(-28%);width:min(112vw,300dvh);height:auto;mask-image:linear-gradient(transparent,#000 10%,#000 94%,transparent)}
- .title-art::after{background:linear-gradient(90deg,#0b0f1600 38%,#0b0f16b0 52%,#0b0f16c8 100%)}
- .title-panel{justify-content:center;padding:12px clamp(16px,4vw,40px) 12px 50vw}
- .title-nav{width:min(360px,100%);margin:0;align-self:flex-start}
- .title-menu{gap:2px}
- html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item{min-height:clamp(36px,10dvh,48px);padding:4px 10px;font-size:clamp(15px,3.5dvh,19px)}
- .title-item-label small{font-size:13px;line-height:1.35}
- .title-menu .title-back{margin-top:4px}
-}
-/* The title screen carries its own logo and every destination, so Camp has no app header. */
+/* Camp keeps the same painted frame and contrast in both colour modes. */
+@font-face{font-family:Cinzel;src:url('/fonts/cinzel-latin-600.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap}
 .app-root[data-screen='home'] .app-header{display:none}
+.title-screen{
+ --camp-ink:#fff0d2;--camp-gold:#ffcf84;--camp-dim:#c7d0d9;--camp-base:#09131e;
+ --camp-gap:clamp(16px,5vw,110px);--camp-width:clamp(305px,27vw,395px);
+ display:flex;flex-direction:column;min-height:100dvh;background:var(--camp-base);color:var(--camp-ink);font:500 16px/1.36 var(--body)
+}
+.camp-hero{position:relative;isolation:isolate;flex:1;display:flex;align-items:center;padding:clamp(22px,4dvh,60px) var(--camp-gap)}
+.title-art{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.quest-scene{display:block;width:100%;height:100%;object-fit:cover;object-position:65% 42%;user-select:none}
+.title-art::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#060e1bf5,#091323df max(27%,var(--camp-width)),#10172730 60%,transparent 75%),linear-gradient(0deg,#09131e 0%,#09131e36 14%,transparent 35%)}
+.title-screen:not(:has(.recent-quests)) .title-art::after{background:linear-gradient(90deg,#060e1bf5,#0a1423d9 27%,#10172722 63%,transparent 75%),linear-gradient(0deg,#07101970,transparent 28%)}
+html[data-motion=full] .title-art .quest-scene{animation:camp-scene-in .35s ease-out}
+@keyframes camp-scene-in{from{opacity:.55}}
+.title-panel{position:relative;width:var(--camp-width);min-width:0}
+.camp-mark{width:fit-content;margin-bottom:clamp(8px,1.6dvh,24px)}
+.camp-mark h1{margin:0;color:var(--camp-ink);font:600 clamp(48px,min(5.8vw,9.2dvh),92px)/.95 Cinzel,Georgia,serif;letter-spacing:.015em;text-align:center;text-shadow:0 3px 12px #0a1024c4}
+.camp-mark>div{display:flex;align-items:center;gap:10px;color:var(--camp-gold);margin-top:clamp(8px,1.5dvh,18px)}
+.camp-mark>div::before,.camp-mark>div::after{content:'';height:1px;flex:1;background:linear-gradient(90deg,transparent,#e7b771)}
+.camp-mark>div::after{transform:scaleX(-1)}
+.camp-tools,.title-audio,.camp-extras{display:flex;align-items:center}
+.camp-tools,.camp-extras{position:absolute;right:max(20px,3vw);gap:8px}
+.camp-tools{top:max(18px,env(safe-area-inset-top))}
+.camp-extras{bottom:clamp(24px,5dvh,65px)}
+.title-nav{position:relative}
+.title-menu,.title-options{display:flex;flex-direction:column;gap:2px;list-style:none;margin:0;padding:0}
+.short-label{display:none}
+.title-item-label{display:grid;gap:4px;min-width:0;flex:1}
+.title-item-label small{font:500 14px/1.4 var(--body);color:var(--camp-dim);overflow-wrap:anywhere}
+.title-branch{padding:14px 12px;background:linear-gradient(125deg,#1e2b3a,#0d151ffb);border:1px solid #d6b2739c;border-radius:9px;box-shadow:0 14px 42px #040a1380}
+.title-crumb{margin:0 12px 6px;padding-bottom:9px;border-bottom:1px solid #d7b78150;color:var(--camp-gold);font:600 17px/1.3 Cinzel,Georgia,serif}
+.quest-spotlight{margin:0 0 14px;text-shadow:0 1px 6px #000}
+.quest-spotlight p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font:500 clamp(17px,1.4vw,21px)/1.18 var(--story,Georgia,serif);color:#fff3dd;margin:3px 0 0}
+.quest-spotlight span:first-child{color:var(--camp-gold);padding-right:11px;border-right:1px solid #ffffff45;flex:none}
+.camp-continue span{min-width:0;flex:1}
+.camp-continue small{display:block;font:500 15px/1.35 var(--body);color:#563613;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 
-/* Keep the controls in the dark sky and off the painted lettering. */
-.title-audio,.recent-quests{position:absolute;z-index:2;right:clamp(18px,4vw,72px);background:#101922ed;border:1px solid #dcb47278;box-shadow:0 6px 24px #07101c42;color:var(--title-ink)}
-.title-audio{top:max(18px,env(safe-area-inset-top));display:flex;align-items:center;border-radius:24px;padding-inline:4px}
-html:root[data-color-mode][data-theme] body .title-screen :is(.title-audio,.recent-quests) button{display:flex;align-items:center;justify-content:center;gap:8px;background:transparent;border:0;box-shadow:none;transform:none;color:inherit;font:600 15px/1.3 var(--body);letter-spacing:0;text-transform:none;border-radius:6px;min-height:44px;padding:0 12px}
-html:root[data-color-mode][data-theme] body .title-screen .title-audio button{border-radius:22px;min-width:44px}
-html:root[data-color-mode][data-theme] body .title-screen .title-audio button+button{position:relative}
-.title-audio button+button::before{position:absolute;content:'';left:0;height:20px;border-left:1px solid #dbc49d59}
-html:root[data-color-mode][data-theme] body .title-screen :is(.title-audio,.recent-quests) button:enabled:is(:hover,:focus-visible){color:#fff6db;background:#efd19420;transform:none;box-shadow:none}
-html:root[data-color-mode][data-theme] body .title-screen :is(.title-audio,.recent-quests) button:focus-visible{outline:2px solid #f7d597;outline-offset:2px}
-.title-item>svg,.title-audio svg,.recent-card>svg{flex:none;color:#e9bd7b}
-.title-menu .title-secondary{margin-top:6px;border-top:1px solid #f2d5a345;padding-top:6px}
-.title-menu .title-item{ text-shadow:0 2px 5px #101620 }
-.recent-quests{bottom:clamp(24px,7dvh,88px);width:clamp(340px,36vw,460px);padding:6px 14px 12px;border-radius:12px}
-.recent-quests header{display:flex;align-items:center;justify-content:space-between;padding-left:8px}
-.recent-quests h2{font:600 17px/1.3 var(--title-font);letter-spacing:.055em;color:#f6dbad;margin:0}
-html:root[data-color-mode][data-theme] body .title-screen .recent-quests header button{color:#f1ce95;font-size:14px;gap:3px;padding:0 5px}
-html:root[data-color-mode][data-theme] body .title-screen .recent-quests .recent-card{width:100%;text-align:left;justify-content:space-between;padding:12px 7px;gap:9px;border-top:1px solid #d7b78140;border-radius:0}
-.recent-info{display:grid;gap:3px;min-width:0;flex:1}
-.recent-info>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.recent-info>span{font:600 12px/1.4 var(--body);letter-spacing:.035em;color:#efc384}
-.recent-info strong{font:600 17px/1.35 var(--heading)}
-.recent-info small{font:400 13px/1.35 var(--body);color:#d7d7d5}
-.recent-party{display:flex;align-items:center}
-.recent-face{border-radius:50%;background:#344252;border:1px solid #bba481;display:flex;overflow:hidden}
-.recent-face+.recent-face{margin-left:-10px}
-.recent-party>span:last-child:not(.recent-face){font-size:12px;margin-left:3px}
-@media(min-width:651px) and (max-width:1000px) and (orientation:portrait){
- .title-art>img{width:180vw;height:auto}
- .title-panel{padding-top:54vw}
-}
-@media(max-width:900px),(max-height:580px) and (orientation:landscape),(min-aspect-ratio:2/1){
- .title-screen{flex-direction:column}
- .title-screen:has(.recent-quests) .title-panel{flex:0 0 auto;padding-bottom:14px}
- .recent-quests{position:relative;right:auto;bottom:auto;margin:0 auto 22px;width:min(90vw,420px)}
-}
-@media(max-width:650px) and (orientation:portrait){
- .title-audio{top:8px;right:12px}
- .title-art>img{top:26px}
- .title-panel{padding-top:calc(26px + 64vw);padding-bottom:14px}
- .title-nav{margin-block:0}
- .recent-quests{padding-inline:9px}
- .recent-quests h2{font-size:15px}
- .recent-info strong{font-size:15px}
- .recent-party .recent-face+.recent-face{margin-left:-14px}
-}
-@media(max-height:580px) and (orientation:landscape),(min-aspect-ratio:2/1){
- .title-audio{top:10px;left:14px;right:auto}
- .title-screen .title-art{height:100dvh}
- .title-screen:has(.recent-quests) .title-panel{min-height:100dvh}
- .title-screen .title-art>img{width:min(112vw,260dvh)}
-}
-
-@media(max-width:650px) and (orientation:portrait){
- .title-screen:has(.recent-quests){padding-top:calc(26px + 64vw)}
- .title-screen:has(.recent-quests) .title-panel{padding-top:0}
- .recent-quests{order:-1;margin-bottom:10px;padding-bottom:3px}
- html:root[data-color-mode][data-theme] body .title-screen .recent-quests .recent-card~.recent-card{display:none}
-}
-@media(max-width:370px){
- html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button.title-item{font-size:16px;letter-spacing:.04em;min-height:44px;padding-inline:8px}
-}
-/* Small screens keep the second level in the same footprint. */
-.title-options{display:grid;gap:4px;list-style:none;margin:0;padding:0}
-.title-nav:has(.title-branch) .title-menu>li:not(:has(.title-branch)),
-html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-nav:has(.title-branch) .title-menu>li>button.title-item{display:none}
-@media(min-width:900px) and (min-height:581px) and (aspect-ratio < 2/1){
- .title-nav{--flyout:1;position:relative}
- .title-panel:has(.title-branch){z-index:3;pointer-events:none}
- .title-panel:has(.title-branch) .title-nav{pointer-events:auto}
- .title-nav:has(.title-branch) .title-menu>li:not(:has(.title-branch)){display:list-item}
- html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-nav:has(.title-branch) .title-menu>li>button.title-item{display:flex}
- html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-menu button[aria-expanded=true]{
-  background:linear-gradient(90deg,#2c251bd4,#79572ccc);color:#ffe1aa;box-shadow:inset 3px 0 #ebbb73
+/* The app's shared buttons have raised surfaces. Only these controls use the title palette. */
+html:root[data-color-mode][data-theme] body .title-screen{
+ & :is(.camp-hero,.recent-quests) button{
+  display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:0;border:0;border-radius:6px;
+  background:transparent;box-shadow:none;transform:none;filter:none;font:600 16px/1.32 var(--body);letter-spacing:0;
+  text-transform:none;color:var(--camp-ink);transition:background-color .15s,color .15s,border-color .15s
  }
- .title-branch{position:absolute;top:-15px;left:100%;width:clamp(360px,31vw,410px);padding:16px 10px 10px;margin-left:12px;
-  background:linear-gradient(125deg,#1e2b3a,#0d151ffb);border:1px solid #d6b2739c;box-shadow:0 14px 42px #040a1380;z-index:1}
+ & :is(.camp-hero,.recent-quests) button:enabled:is(:hover,:focus-visible,:active){
+  background:#ffffff18;color:var(--camp-gold);filter:none;transform:none;box-shadow:none
+ }
+ & :is(.camp-hero,.recent-quests,.quest-summary) button:focus-visible{outline:3px solid #fff4d4;outline-offset:3px}
+ & .camp-tools>button,& .camp-tools .title-audio,& .camp-extras button{
+  background:#091321e8;border-radius:30px;box-shadow:inset 0 0 0 1px #ffedce61,0 2px 8px #14172236
+ }
+ & .camp-tools button{min-width:44px;border-radius:50%}
+ & .title-audio button+button{position:relative}
+ & .title-audio button+button::before{content:'';height:19px;position:absolute;left:0;border-left:1px solid #dbc49d5c}
+ & .camp-extras button{padding:0 16px;font-size:14px;gap:7px}
+ & .camp-extras small{font:500 13px/1 var(--body);color:#e2dacc}
+ & :is(.camp-tools,.camp-extras) button:enabled:is(:hover,:focus-visible,:active){background:#1b3044;box-shadow:inset 0 0 0 1px #e6be7d}
+ & .quest-spotlight button{font-size:14px;min-height:32px;color:#e1e6ed;max-width:100%;text-align:left;justify-content:start}
+ & .title-menu button.title-item{width:100%;justify-content:flex-start;text-align:left;min-height:clamp(44px,5.6dvh,56px);padding:8px 13px;gap:13px;font-size:clamp(16px,1.35vw,20px)}
+ & .title-menu button.title-item:not(.camp-gold)>svg,& .quest-spotlight svg{color:var(--camp-gold)}
+ & .title-menu button[aria-expanded=true]:not(.camp-gold){background:#604521b3;color:#ffe4b4;box-shadow:inset 3px 0 #ebbb73}
+ & .title-options button.title-item{font-size:16px;padding:10px 12px}
+ & .title-options button.title-back{font-size:14px;color:var(--camp-gold)}
+ /* Keep BOTH text and currentColor icons dark on every gold surface. */
+ & :is(.camp-hero,.quest-summary) button.camp-gold,
+ & :is(.camp-hero,.quest-summary) button.camp-gold:enabled:is(:hover,:focus-visible,:active){
+  background:linear-gradient(#ffe3a7,#efb35e);border:1px solid #ffe2a0;color:#301c0b;
+  box-shadow:inset 0 0 0 3px #64380924,0 3px 16px #15090047;filter:none;text-shadow:none;
+  width:100%;min-height:50px;padding:10px 17px;font:700 clamp(17px,1.4vw,21px)/1.28 var(--body);
+  margin:0 0 6px;text-align:left;gap:13px
+ }
+ & :is(.camp-hero,.quest-summary) button.camp-gold:enabled:is(:hover,:focus-visible){background:linear-gradient(#fff0c6,#ffca76)}
+ & :is(.camp-hero,.quest-summary) button.camp-gold:enabled:active{background:linear-gradient(#edb565,#ffd48b)}
+}
+@media(min-width:820px) and (min-height:500px){
+ .title-nav{--flyout:1}
+ .title-panel:has(.title-branch){z-index:3}
+ .title-branch{position:absolute;bottom:0;left:100%;width:clamp(350px,31vw,412px);margin-left:12px;z-index:2}
  .title-branch::before{content:'';position:absolute;inset:0 100% 0 -15px}
- .title-branch .title-crumb{color:#efc686;margin:0 14px 5px;padding-bottom:9px;border-bottom:1px solid #d7b78150}
- .title-branch .title-item-label small{font-size:14px;color:#cad5e0}
- html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-options button.title-item{font-size:17px;align-items:flex-start;padding-block:10px}
- html:root[data-color-mode][data-theme] body .title-screen .title-panel .title-options button.title-back{margin-top:0;font-size:14px;color:#eac897;align-items:center}
+}
+@media(max-width:819px),(max-height:499px){
+ .title-nav:has(.title-branch) .title-menu>li:not(:has(.title-branch)),
+ html:root[data-color-mode][data-theme] body .title-screen .title-nav:has(.title-branch) .title-menu>li>button.title-item{display:none}
+}
+.recent-quests{width:100%;max-width:1750px;align-self:center;padding:0 clamp(20px,4vw,82px) max(18px,3dvh,env(safe-area-inset-bottom))}
+.recent-quests header{display:flex;align-items:center;gap:16px;margin-bottom:6px}
+.recent-quests header::before{content:'';height:1px;background:linear-gradient(90deg,#e8c38655,#e8c38625);flex:1}
+.recent-quests h2{margin:0;color:var(--camp-ink);font:600 clamp(17px,1.4vw,22px)/1.25 Cinzel,Georgia,serif;order:-1}
+.quest-shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(25%,1fr));gap:clamp(12px,1.35vw,26px)}
+.quest-tile{min-width:0;background:#121f2d;border:1px solid #405163;border-radius:8px;position:relative}
+.quest-tile:has(:enabled:is(:hover,:focus-visible)){border-color:#ffd18c}
+.quest-tile[data-selected=true]{border-color:var(--camp-gold);box-shadow:0 0 0 1px #ffcf8450}
+.recent-land{display:block;height:clamp(63px,10dvh,130px);width:100%;mask-image:linear-gradient(#000 45%,transparent);overflow:hidden;border-radius:7px 7px 0 0}
+.recent-land .quest-scene{object-position:65% 34%}
+.recent-status,.recent-card time{position:absolute;top:9px;background:#071320ef;color:#ffdf9e;font:600 13px/1.25 var(--body);border-radius:5px;padding:4px 8px}
+.recent-status{left:10px;max-width:calc(100% - 105px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent-status[data-turn=true]{color:#9ef2c0}
+.recent-card time{right:10px;color:#fff1d4}
+.recent-info{display:grid;gap:3px;width:100%;margin-top:-13px;padding:0 15px 6px;position:relative;color:var(--camp-dim);font:500 14px/1.3 var(--body)}
+.recent-info strong,.recent-info>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent-info strong{font:700 clamp(17px,1.32vw,22px)/1.2 var(--body);color:var(--camp-ink)}
+.recent-party,.recent-face{display:flex;align-items:center}
+.recent-face{background:#37495a;border:1px solid #a88d64;border-radius:50%;flex:none}
+.recent-face .realm-portrait{border-radius:50%}
+.recent-face+.recent-face{margin-left:-6px}
+.recent-party>span:not(.recent-face){padding-left:3px}
+html:root[data-color-mode][data-theme] body .title-screen .recent-quests{
+ & header button{color:var(--camp-gold);font-size:14px;gap:2px;padding:0 5px}
+ & .quest-tile button.recent-card{position:relative;display:block;width:100%;text-align:left}
+ & .quest-tile button.recent-more{width:calc(100% - 14px);margin:0 7px 6px;min-height:42px;gap:6px;padding:3px 8px;color:var(--camp-dim);font:500 13px/1.3 var(--body);text-align:right;justify-content:flex-end}
+ & button.recent-more .recent-party{margin-right:auto}
+ & button.recent-more svg{color:var(--camp-gold)}
+ & .quest-tile button.recent-more:enabled:is(:hover,:focus-visible){color:var(--camp-ink);background:#ffffff14}
+}
+.quest-summary{padding:0 20px 14px;overflow-y:auto;max-height:calc(90dvh - 90px);overflow-wrap:anywhere}
+.quest-summary>.quest-scene{height:clamp(88px,18dvh,190px);border-radius:6px;margin-bottom:12px}
+.quest-summary>strong{font-size:14px;color:var(--camp-gold)}
+.quest-summary h3{font:600 20px/1.3 Cinzel,Georgia,serif;margin:5px 0}
+.quest-summary p{font:500 19px/1.3 var(--story,Georgia,serif);margin:10px 0}
+.quest-member{display:flex;align-items:center;gap:10px;border-top:1px solid #bdd1e030;padding:7px 0;font:600 15px/1.4 var(--body)}
+.quest-member>span:last-child{margin-left:auto;font-size:13px;color:#cbd9e2}
+.quest-summary>small{display:block;margin:10px 0}
+.quest-details button.camp-gold{display:flex;align-items:center;justify-content:center;margin-top:10px}
+
+
+@media(min-width:761px){
+ .quest-shelf:has(>.quest-tile:only-child) .quest-tile{display:flex;align-items:center;gap:15px}
+ html:root[data-color-mode][data-theme] body .title-screen .recent-quests .quest-shelf:has(>.quest-tile:only-child){
+  & button.recent-card{display:flex;flex:1;min-width:0;gap:12px}
+  & .recent-info{flex:1;min-width:0;padding:5px 0;margin:0}
+  & .recent-land{width:38%;height:clamp(95px,13dvh,170px);border-radius:7px 0 0 7px;mask-image:linear-gradient(90deg,#000 65%,transparent)}
+  & .recent-status{max-width:calc(38% - 20px)}
+  & time{left:10px;bottom:9px;top:auto;right:auto}
+  & button.recent-more{width:auto;max-width:36%;margin:0 14px 0 0;gap:12px}
+ }
+}
+@media(min-width:761px) and (max-height:740px){
+ .camp-hero{padding-block:12px}
+ .camp-mark h1{font-size:clamp(42px,7dvh,54px)}
+ .camp-mark,.quest-spotlight{margin-bottom:7px}
+ .camp-mark>div{margin-top:5px}
+ .quest-spotlight p{-webkit-line-clamp:1}
+ .recent-quests{padding-bottom:12px}
+ .recent-quests header{margin:0}
+ .recent-land{height:50px}
+ .recent-info{margin-top:-6px;padding-bottom:2px}
+}
+@media(max-width:1000px){
+ .recent-quests{padding-inline:18px}
+ .recent-info{font-size:13px;padding-inline:10px}
+ .recent-info strong{font-size:16px}
+ .recent-face+.recent-face{margin-left:-12px}
+ .recent-status,.recent-card time{font-size:12px;padding:4px 6px}
+ html:root[data-color-mode][data-theme] body .title-screen .recent-quests .quest-tile button.recent-more{font-size:12px;padding-inline:3px}
+}
+@media(max-width:760px){
+ .title-screen{--camp-gap:clamp(14px,4vw,25px)}
+ .camp-hero{flex-direction:column;justify-content:center;align-items:stretch;padding-top:clamp(105px,min(36vw,18dvh),210px);padding-bottom:0}
+ .camp-tools{top:max(12px,env(safe-area-inset-top));right:var(--camp-gap);gap:6px}
+ .title-art{height:clamp(304px,80vw,448px)}
+ .title-art .quest-scene{object-position:73% 35%}
+ .title-screen .camp-hero .title-art::after,.title-screen:not(:has(.recent-quests)) .title-art::after{background:linear-gradient(0deg,#09131e 0%,#09131ec2 24%,transparent 60%),linear-gradient(90deg,#060e1bdf,transparent 75%)}
+ .title-screen:has(.quest-tile:only-child) .camp-hero{justify-content:flex-end}
+ .title-screen:has(.quest-tile:only-child) .title-art{height:calc(100% - 210px);min-height:284px}
+ .title-screen:not(:has(.recent-quests)) .title-art{height:clamp(315px,65dvh,660px)}
+ .title-screen:not(:has(.recent-quests)) .camp-hero{justify-content:flex-end;padding-bottom:max(4dvh,env(safe-area-inset-bottom))}
+ .title-screen:not(:has(.recent-quests)) .camp-mark{margin-bottom:14px}
+ .title-screen:not(:has(.recent-quests)) h1{font-size:clamp(40px,min(13vw,7.2dvh),68px)}
+ .title-screen:not(:has(.recent-quests)) .title-menu{gap:8px}
+ .title-screen:not(:has(.recent-quests)) .camp-extras{margin-top:12px}
+ .title-panel{width:100%}
+ .camp-mark h1{font-size:clamp(32px,9.5vw,56px);text-align:left}
+ .camp-mark{margin-bottom:4px}
+ .camp-mark>div{margin-top:5px}
+ .quest-spotlight{margin-bottom:8px}
+ .quest-spotlight p{font-size:17px}
+ .camp-extras{position:static;align-self:center;justify-content:center;gap:6px;margin:3px 0 8px}
+ .camp-focus+.title-nav .title-menu:not(:has(.title-branch)){display:grid;grid-template-columns:1.12fr 1fr .88fr;gap:6px}
+ .camp-focus+.title-nav .short-label{display:inline}
+ .camp-focus+.title-nav .full-label{display:none}
+ html:root[data-color-mode][data-theme] body .title-screen{
+  & .title-menu>li>button.title-item{border:1px solid #dfc28a45;background-color:#182433ea;min-height:50px;margin:0}
+  & .camp-focus+.title-nav .title-menu>li>button.title-item{justify-content:center;text-align:center;padding:6px;gap:6px;font-size:14px;min-height:44px;height:100%}
+  & .camp-focus+.title-nav .title-menu>li>button>.title-item-label{flex:none}
+  & .camp-focus+.title-nav .title-menu>li>button.title-item>svg:last-child{display:none}
+  & .camp-extras button{font-size:13px;box-shadow:none;padding:0 7px;gap:6px;background:transparent}
+  & .camp-extras svg{color:var(--camp-gold)}
+  & .camp-extras small{font-size:12px}
+ }
+ .recent-quests{padding-inline:var(--camp-gap)}
+ .recent-quests header{margin:0 0 4px}
+ .quest-shelf{grid-template-columns:1fr;gap:9px}
+ .quest-tile{--thumb:clamp(80px,23vw,150px);min-height:100px}
+ .recent-land{position:absolute;left:0;top:0;width:var(--thumb);height:100%;mask-image:linear-gradient(90deg,#000 70%,transparent);border-radius:7px 0 0 7px}
+ .recent-land .quest-scene{object-position:74% 40%}
+ .recent-info{margin:0;padding:7px 8px 0 calc(var(--thumb) + 6px)}
+ .recent-status{inset:auto auto 7px 5px;max-width:calc(var(--thumb) - 5px);font-size:11px}
+ .recent-card time{display:none}
+ .recent-face+.recent-face{margin-left:-9px}
+ .recent-info>span{margin-bottom:2px}
+ html:root[data-color-mode][data-theme] body .title-screen .recent-quests .quest-tile{
+  & button.recent-card{min-height:99px;padding-bottom:47px}
+  & button.recent-more{position:absolute;bottom:3px;right:6px;gap:4px;margin:0;width:calc(100% - var(--thumb) - 10px)}
+ }
+}
+@media(max-width:380px){
+ .camp-extras small,.camp-focus+.title-nav .title-menu>li>button>svg:first-child{display:none}
+ .recent-face+.recent-face{margin-left:-15px}
+ html:root[data-color-mode][data-theme] body .title-screen .quest-spotlight button{gap:6px;font-size:13px}
+ .quest-spotlight p{-webkit-line-clamp:1}
+}
+@media(max-width:760px) and (max-height:680px){
+ .title-panel:has(.title-branch) .camp-focus{display:none}
+}
+@media(max-height:480px) and (orientation:landscape){
+ .title-screen .camp-hero,.title-screen:not(:has(.recent-quests)) .camp-hero{padding:12px 4vw;align-items:flex-start;justify-content:center;flex-direction:column}
+ .title-screen:not(:has(.recent-quests)) .title-art{height:100%}
+ .title-screen:not(:has(.recent-quests)) .title-panel{width:min(49vw,320px)}
+ .title-panel{width:clamp(275px,49vw,360px)}
+ .title-panel:has(.title-branch) :is(.camp-mark,.camp-focus){display:none}
+ .camp-mark h1{font-size:32px}
+ .camp-mark>div{display:none}
+ .quest-spotlight p{-webkit-line-clamp:1}
+ .camp-extras{position:absolute;right:12px;bottom:10px;flex-direction:column}
+ .title-screen .title-art,.title-screen:has(.quest-tile:only-child) .title-art{height:100%;min-height:0}
+ html:root[data-color-mode][data-theme] body .title-screen .camp-extras button{background:#091321ef;box-shadow:inset 0 0 0 1px #ffedce61;padding:0 12px}
+ .title-screen .camp-hero .title-art::after{background:linear-gradient(90deg,#060e1bf5,#091323dd 38%,transparent 80%)}
+}
+@media(max-width:540px) and (max-height:480px) and (orientation:landscape){
+ .title-screen .camp-hero,.title-screen:not(:has(.recent-quests)) .camp-hero{padding-top:66px;align-items:stretch}
+ .title-screen .title-panel,.title-screen:not(:has(.recent-quests)) .title-panel{width:100%}
+ .camp-extras{position:static;flex-direction:row}
+ .title-screen .camp-hero .title-art{height:245px}
 }

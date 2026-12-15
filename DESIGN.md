@@ -40,7 +40,7 @@ The World step combines the previous direct prompt and conversation flows. It gi
 
 ## Title menu and quick start
 
-Camp holds the painted title, a vertical menu and quiet controls for mute and Sound. The recent quests panel shows up to three active adventures in order of most recent updates. Pinned quests stay at the top of the full library. Phones put the first quest above the menu with a shortcut to all saves. Arrow keys, Home and End move through the menu and Escape returns from its submenus.
+Camp opens on New quest for a new player and Continue quest for a returning player. The recent quests shelf shows up to three active adventures in order of most recent updates. Selecting a card changes the backdrop, chapter, recap and Continue destination. The party row opens a roster with the last known presence of other players. Pinned quests stay at the top of the full library. Arrow keys, Home and End move through the menu. Right from Continue enters the shelf, Left and Right select quests, and Escape returns to Continue. Watch trailer and How AI works sit together below the art.
 
 The shared header stays mounted, but its Camp/Adventures buttons are hidden on Camp because the menu already offers them. They keep their slots, so nothing moves when they return on other screens.
 
