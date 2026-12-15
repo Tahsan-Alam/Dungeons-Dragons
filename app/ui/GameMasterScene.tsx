@@ -12,7 +12,7 @@ import './gm-scene.css';
 const REGION:Record<Biome,string>={woodland:'lanternwood',ruins:'reach',coast:'saltreach'};
 export const regionScene=(biome:Biome,night:boolean)=>`/art/scenes/region-${REGION[biome]??'lanternwood'}-${night?'dusk':'day'}.svg`;
 
-/** A full-screen moment with the Game Master standing in the tale's place: the chapter opening and Ask.
+/** The full-screen chapter opening with the Game Master in the tale’s setting.
     The panel along the bottom holds what they say and the way back to the encounter. */
 export default function GameMasterScene({game,label,eyebrow,title,talking=false,onClose,children,action,onKeyDown,className=''}:{game:GameState;label:string;eyebrow:string;title:string;talking?:boolean;onClose:()=>void;children:ReactNode;action:string;onKeyDown?:React.KeyboardEventHandler<HTMLDialogElement>;className?:string}){
  const dialog=useRef<HTMLDialogElement>(null),close=useRef(onClose);
@@ -29,7 +29,7 @@ export default function GameMasterScene({game,label,eyebrow,title,talking=false,
   <WorldImage story={game.options.creation?.story} painted={backdrop.painted} className={`gm-backdrop${backdrop.painted?' painted':''}`} src={backdrop.src} alt="" aria-hidden="true"/>
   <div className="gm-wash" aria-hidden="true"/>
   <div className="gm-stage">
-   <div className={`gm-figure${figure.legacy?'':' gm-tower'}${talking&&figure.legacy?' speaking':''}`} aria-hidden="true"><GuideImage profile={game.options.creation?.narrator} alt=""/>{figure.legacy?<span className="gm-shadow"/>:null}</div>
+   <div className={`gm-figure${figure.legacy?'':' gm-tower'}${talking?' speaking':''}`} aria-hidden="true"><GuideImage profile={game.options.creation?.narrator} alt=""/>{figure.legacy?<span className="gm-shadow"/>:null}</div>
    <header className="gm-title"><p className="gm-eyebrow">{eyebrow}</p><h1>{title}</h1></header>
   </div>
   <section className="gm-panel">

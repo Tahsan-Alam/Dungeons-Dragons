@@ -4,7 +4,7 @@ import {planSounds,parseSoundRecipe,recipeForGame} from './sound-pack.ts';
 import {createGame} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
 import {parseStory,worldPresentation} from './creation.ts';
-import {worldSoundTheme} from './world-sound.ts';
+import {worldSoundTheme,cueTheme,soundDirectionsFor} from './world-sound.ts';
 import {GAME_MASTERS,HEROES,TALES} from './presets.ts';
 import {existsSync} from 'node:fs';
 import {SfxService} from '../server/sfx-service.ts';
@@ -87,5 +87,28 @@ test('a request for water drops reaches every clip without conflicting action or
  for(const {prompt} of planSounds(recipe)){
   assert.match(prompt,/water drops/);
   assert.doesNotMatch(prompt,/wood|metal|pier|SecretName/i);
+ }
+});
+
+test('individual sounds override a world theme without replacing unrelated sounds',()=>{
+ const brief='All sounds should be bubbles. Water drops for footsteps and thunder for attacks. Make doors sound like bells. Chests use laser sounds.';
+ const story=worldPresentation(TALES[1].story,brief);
+ assert.equal(story.soundTheme,'bubble');
+ assert.deepEqual(story.soundOverrides,{steps:'droplets',attacks:'thunder',doors:'bell',chests:'laser'});
+ assert.deepEqual(parseStory(story)?.soundOverrides,story.soundOverrides);
+ assert.equal(parseStory({...story,soundOverrides:{steps:'bogus'}}),null);
+ assert.equal(parseStory({...story,soundOverrides:{bogus:'cat'}}),null);
+ const edited=worldPresentation(story,'Dice should sound like cats',story);
+ assert.deepEqual(edited.soundOverrides,{...story.soundOverrides,dice:'cat'});
+ assert.equal(cueTheme('step-wood',edited.soundTheme,edited.soundOverrides),'droplets');
+ assert.equal(cueTheme('dice-throw',edited.soundTheme,edited.soundOverrides),'cat');
+ assert.equal(worldPresentation(edited,'Restore original sounds',edited).soundOverrides,undefined);
+ assert.deepEqual(soundDirectionsFor('Waves crash on stone steps. No laser sounds for attacks.').overrides,{});
+ const recipe=parseSoundRecipe({biome:'coast',classes:['mage'],voices:['v-imp'],seed:'sample',chapter:0,
+  soundTheme:edited.soundTheme,soundOverrides:edited.soundOverrides})!;
+ assert.equal(parseSoundRecipe({...recipe,soundOverrides:{doors:'invalid'}}),null);
+ const plan=planSounds(recipe);
+ for(const [cue,theme] of [['hit','thunder'],['gateway','bell'],['chest-open','laser'],['v-imp','bubble']]){
+  assert.match(plan.find(s=>s.cue===cue)!.prompt,new RegExp(theme));
  }
 });

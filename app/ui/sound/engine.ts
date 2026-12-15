@@ -6,7 +6,7 @@ import {CUES,MUSIC_ONCE,ambienceUrl,cueUrl,musicUrl,type AmbienceName,type Bed,t
 
 import {validGeneratedUrl,limitAudio,effectStart} from './generated-audio.ts';
 import {SCORE_RATE,worldEffect,worldSong} from './world-score.ts';
-import type {WorldSoundTheme} from '../../../game/world-sound.ts';
+import {cueTheme,type SoundOverrides,type WorldSoundTheme} from '../../../game/world-sound.ts';
 
 export interface SoundLevels {music:number;ambience:number;effects:number;interface:number}
 export interface PlayOptions {/** Seconds from now. */delay?:number;gain?:number;/** Playback rate before the cue's own pitch spread. */rate?:number;/** Which variation (1-based); random otherwise. */variation?:number}
@@ -15,6 +15,7 @@ const FADE=1.6;
 
 class SoundEngine{
  private theme?:WorldSoundTheme;
+ private overrides?:SoundOverrides;
  private localEffects=new Map<string,AudioBuffer>();
  private generated=new Map<string,AudioBuffer>();
  private generatedEpoch=0;
@@ -152,11 +153,12 @@ class SoundEngine{
   return buffer;
  }
  private themedEffect(name:CueName,variation:number){
-  if(!this.theme||CUES[name].bus!=='effects')return;
+  const theme=cueTheme(name,this.theme,this.overrides);
+  if(!theme||CUES[name].bus!=='effects')return;
   const key=name+'-'+variation;
   let buffer=this.localEffects.get(key);
   if(!buffer){
-   buffer=this.render(worldEffect(this.theme,name,variation));
+   buffer=this.render(worldEffect(theme,name,variation));
    this.localEffects.set(key,buffer);
   }
   return buffer;
@@ -182,9 +184,9 @@ class SoundEngine{
   for(const source of this.effects){try{source.stop()}catch{/* Already stopped. */}}
   this.effects.clear();
  }
- previewTheme(theme:WorldSoundTheme){
+ previewTheme(theme?:WorldSoundTheme,name:CueName='chest-open'){
   if(!this.ctx||!this.audible('effects'))return false;
-  this.play('chest-open',{},theme);
+  this.play(name,{},theme);
   return true;
  }
  play(name:CueName,options:PlayOptions={},preview?:WorldSoundTheme){
@@ -215,8 +217,9 @@ class SoundEngine{
  }
 
  /** Music and effects share the world's instruments but keep independent levels. */
- setMusic(name:MusicName|null,theme?:WorldSoundTheme){
-  if(theme!==this.theme){
+ setMusic(name:MusicName|null,theme?:WorldSoundTheme,overrides?:SoundOverrides){
+  if(theme!==this.theme||JSON.stringify(overrides)!==JSON.stringify(this.overrides)){
+   this.overrides=overrides;
    this.theme=theme;this.localEffects.clear();this.clearGenerated();this.cancelEffects();
   }
   this.wantedMusic=name;this.syncMusic();

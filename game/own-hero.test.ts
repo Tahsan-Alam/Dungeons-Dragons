@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseCreationRequest,parseHero,storyHeroIdeas,type StoryBlueprint} from './creation.ts';
-import {OWN_HERO_DEFAULT,heroIdeasRequest,editHeroIdea,ownHero,ownHeroClassName,ownHeroRole,parseOwnHeroInput} from './own-hero.ts';
+import {OWN_HERO_DEFAULT,editableHero,heroIdeasRequest,editHeroIdea,ownHero,ownHeroClassName,ownHeroRole,parseOwnHeroInput} from './own-hero.ts';
 import {createGame} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
 import {TALES,GAME_MASTERS} from './presets.ts';
@@ -80,4 +80,9 @@ test('custom appearance is bounded, stable across renames and only applied to it
  const game=createGame(players,{...DEFAULT_OPTIONS,creation:{hero,narrator:GAME_MASTERS[0].profile,story:TALES[0].story}});
  assert.deepEqual(game.actors.find(a=>a.playerId==='you')?.customHero?.look,hero.look);
  assert.equal(game.actors.find(a=>a.playerId==='bot')?.customHero,undefined);
+});
+
+test('a transferred seat can edit a drawing without losing appearance details',()=>{
+ const hero=ownHero({...OWN_HERO_DEFAULT,name:'Dav',lookSeed:993,paintDescription:'long red hair, medium skin, freckles, glasses, no beard'})!;
+ assert.deepEqual(ownHero(editableHero(hero)),hero);
 });

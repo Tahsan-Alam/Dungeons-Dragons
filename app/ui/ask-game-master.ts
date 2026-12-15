@@ -50,10 +50,15 @@ export async function askGameMaster({game,room,session,prompt,signal}:{game:Game
  }
 }
 
-/** Three questions that fit the moment: the first follows the encounter, then what to do and how to play. */
-export function suggestedQuestions(game:GameState):string[] {
+/** Keep all three prompts in reach on a phone. Only the full question is sent. */
+export function suggestedQuestions(game:GameState) {
  const foes=localActors(game).some(a=>a.enemy&&!a.defeated&&a.hp>0);
- const first=foes?'What do you know about the guardians?':currentRoom(game)?'How do I get back to the chapter?':!game.chest.opened?'What’s in the chest?':'How do I reach the gateway?';
+ const first=recall(game)?{label:'Our choices?',question:'What do you remember about our choices?'}
+  :foes?{label:'Guardians?',question:'What do you know about the guardians?'}
+  :currentRoom(game)?{label:'Way back?',question:'How do I get back to the chapter?'}
+  :!game.chest.opened?{label:'Loot?',question:'What’s in the chest?'}
+  :{label:'Gateway?',question:'How do I reach the gateway?'};
  const team=teamTactics(game)&&foes&&localActors(game).filter(a=>!a.enemy&&a.hp>0&&!a.defeated).length>1;
- return [recall(game)?'What do you remember about our choices?':first,'What should I do next?',team?'How can we work together?':'How do I play?'];
+ return [first,{label:'What next?',question:'What should I do next?'},team?
+  {label:'Teamwork?',question:'How can we work together?'}:{label:'Rules?',question:'How do I play?'}];
 }

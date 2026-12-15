@@ -7,7 +7,7 @@ import type {TurnSpeed} from '../controls';
 import {sound} from './engine';
 import {ambienceForPlay,cuesToPreload,musicForPlay,soundsForChange} from './game-sounds';
 import type {MusicName} from './catalog';
-import {isWorldSoundTheme} from '../../../game/world-sound';
+import {isWorldSoundTheme,isSoundOverrides} from '../../../game/world-sound';
 
 interface Direction {speed:TurnSpeed;screen:'home'|'games'|'solo'|'online'|'join'|'play'|'replay';game:GameState|null;adventureId:string|null;playerId:string;/** The between-chapters map is open. */road:boolean}
 
@@ -22,7 +22,8 @@ export function useSoundDirector({screen,game,adventureId,playerId,road,speed}:D
  const ambience=playing&&game.status==='playing'?ambienceForPlay(game,night):screen==='online'||screen==='join'?{beds:[{name:'fire' as const,gain:.8}],gulls:false}:{beds:[],gulls:false};
  const bedKey=JSON.stringify(ambience);
  const theme=playing?game.options.creation?.story.soundTheme:undefined;
- useEffect(()=>{sound.setMusic(music,isWorldSoundTheme(theme)?theme:undefined)},[music,theme]);
+ const overrides=playing?game.options.creation?.story.soundOverrides:undefined;
+ useEffect(()=>{sound.setMusic(music,isWorldSoundTheme(theme)?theme:undefined,isSoundOverrides(overrides)?overrides:undefined)},[music,theme,overrides]);
  useEffect(()=>{sound.setAmbience(ambience.beds,ambience.gulls)},[bedKey]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed by content
 
  // Fetch a chapter's voices as it opens.
@@ -37,6 +38,7 @@ export function useSoundDirector({screen,game,adventureId,playerId,road,speed}:D
   const ownAttack=game.events.some(event=>event.id>last.game!.eventSequence&&event.attack&&last.game!.actors.some(actor=>actor.id===event.actorId&&mine(actor)));
   const tumble=ownAttack?ROLL_TUMBLE_MS:sharedRollTiming(speed,true,false).tumble;
   for(const cue of soundsForChange(last.game,game,{tumble:reducedMotion?.15:tumble/1000,mine}))
-   sound.play(cue.cue,{delay:cue.at,gain:cue.gain,rate:cue.rate,variation:cue.variation});
+   // The personal chime waits for input to unlock in TurnBanner.
+   if(cue.cue!=='turn-yours')sound.play(cue.cue,{delay:cue.at,gain:cue.gain,rate:cue.rate,variation:cue.variation});
  },[game,adventureId,playing,playerId,reducedMotion,speed]);
 }

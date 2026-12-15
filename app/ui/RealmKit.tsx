@@ -38,15 +38,17 @@ export const Diamond=()=><span className="realm-diamond" aria-hidden="true"/>;
 export const CheckBadge=()=><span className="realm-check" aria-hidden="true"><Check/></span>;
 
 export const QUEST_STEPS=['Game Master','World','Hero','Set Out'] as const;
-export type QuestNavigation={current:number;done:boolean[];onGo:(step:number)=>void;busy?:boolean};
-export function QuestSteps({current,done,onGo,busy}:QuestNavigation){
+export type QuestNavigation={choices?:string[];camp?:string;current:number;done:boolean[];onGo:(step:number)=>void;busy?:boolean};
+export function QuestSteps({current,done,onGo,busy,camp,choices}:QuestNavigation){
  return <nav className="creator-nav" aria-label="Quest setup">
   {QUEST_STEPS.map((step,i)=>{
    const locked=i===3&&!done.every(Boolean);
+   const missing=QUEST_STEPS.slice(0,3).filter((_,index)=>!done[index]);
+   const hint=i<3?choices?.[i]:camp?`Camp · ${camp}`:locked?`${3-missing.length} of 3 ready`:'Review quest';
    return <button key={step} type="button" disabled={locked||busy} aria-current={i===current?'step':undefined} onClick={()=>onGo(i)}
-    aria-label={step} title={locked?'Choose a Game Master, world and hero to unlock Set Out':undefined}>
-    {locked?<LockKeyhole size={15}/>:done[i]?<span className="creator-check" aria-label="Ready"><Check size={13}/></span>:<span className="realm-step-mark" aria-hidden="true"/>}
-    {step}
+    aria-label={step} title={locked?`Finish ${missing.join(', ')} to unlock Set Out`:hint}>
+    {locked?<LockKeyhole size={15}/>:done[i]?<span className="creator-check" aria-label="Ready"><Check size={13}/></span>:<span className="quest-num" aria-hidden="true">{i+1}</span>}
+    <span className="quest-step-text">{step}{hint?<small>{hint}</small>:null}</span>
    </button>;
   })}
  </nav>;

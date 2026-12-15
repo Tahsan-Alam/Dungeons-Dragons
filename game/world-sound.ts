@@ -20,7 +20,7 @@ const voices:Record<WorldSoundTheme,RegExp>={
 };
 
 /** Match explicit sound instructions, not incidental scenery such as a bell tower. */
-export function worldSoundTheme(brief:string):WorldSoundTheme|undefined{
+function globalTheme(brief:string):WorldSoundTheme|undefined{
  let selected:WorldSoundTheme|undefined;
  for(const part of brief.split(/[.!?;,\n]|\bbut\b/i)){
   const clause=part.split(/\binstead of\b/i)[0];
@@ -46,4 +46,68 @@ export function worldSoundTheme(brief:string):WorldSoundTheme|undefined{
   }
  }
  return selected;
+}
+
+export const SOUND_GROUPS=['steps','attacks','chests','doors','creatures','dice'] as const;
+export type SoundGroup=typeof SOUND_GROUPS[number];
+export type SoundOverrides=Partial<Record<SoundGroup,WorldSoundTheme>>;
+export function isSoundOverrides(value:unknown):value is SoundOverrides{
+ return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.entries(value).every(
+  ([key,theme])=>SOUND_GROUPS.some(group=>group===key)&&isWorldSoundTheme(theme));
+}
+
+const names:Record<SoundGroup,RegExp>={
+ steps:/\b(?:footsteps?|steps?|walking|walk|movement)\b/i,
+ attacks:/\b(?:attacks?|attacking|hits?|weapons?|swords?|combat|arrows?|spells?)\b/i,
+ chests:/\b(?:chests?|treasure|loot|shards?)\b/i,
+ doors:/\b(?:doors?|gates?|gateways?|passages?|portals?)\b/i,
+ creatures:/\b(?:monsters?|creatures?|enemies|enemy|growls?|roars?)\b/i,
+ dice:/\b(?:dice|die rolls?|rolling)\b/i,
+};
+
+/** Keep specific requests out of the fallback for all the other effects. */
+export function soundDirectionsFor(brief:string){
+ const overrides:SoundOverrides={},other:string[]=[];
+ for(const phrase of brief.split(/[.!?;,\n]|\b(?:and|but|while|then)\b/i)){
+  const text=phrase.split(/\binstead of\b/i)[0];
+  if(/\b(?:no|not|never|without|avoid|don['’]t|remove|stop)\b/i.test(text))continue;
+  const group=SOUND_GROUPS.find(key=>names[key].test(text));
+  const global=/\b(?:all|every)\s+(?:the\s+)?(?:sounds?|noises?|effects?|sfx|audio)\b/i.test(text);
+  if(group&&!global){
+   const [before,after]=text.split(names[group]);
+   const explicit=globalTheme(text);
+   const forGroup=/\b(?:for|on|when|as)\s+(?:(?:opening|rolling|the|a|my|all|every)\s+)*$/i.test(before);
+   const afterGroup=/^\s*(?:[:=-]|(?:should |must )?(?:use|play|make|like|as|be|go)\b)/i.test(after);
+   const theme=explicit??(forGroup?globalTheme(before.replace(/\b(?:for|on|when|as)\s+.*$/i,' sounds')):undefined)
+    ??(afterGroup?globalTheme('sounds '+after.replace(/^\s*(?:(?:should|must)\s+)?(?:use|play|make|go)\b/i,'')):undefined);
+   if(theme){overrides[group]=theme;continue;}
+  }
+  other.push(text);
+ }
+ return {theme:globalTheme(other.join('. ')),overrides};
+}
+
+// Only strip a whole, recognized instruction from offline story prose. Any
+// unrecognized words may be part of the premise, so leave those sentences alone.
+export function soundInstruction(sentence:string){
+ const {theme,overrides}=soundDirectionsFor(sentence);
+ if(!theme&&!Object.keys(overrides).length)return false;
+ let rest=sentence;
+ for(const pattern of [...Object.values(voices),...Object.values(names)])
+  rest=rest.replace(new RegExp(pattern.source,'gi'),' ');
+ rest=rest.replace(/\b(?:please|make|use|add|play|hear|like|want|i|all|every|everything|each|to|the|a|an|game|my|on|and|as|with|of|from|into|for|be|must|should|noises?|sounds?|effects?|audio|sfx|fx|themed|inspired|based|everywhere|when|opening|gentle|little|soft|tiny)\b/gi,'');
+ return !/[\p{L}\p{N}]/u.test(rest);
+}
+
+export function worldSoundTheme(brief:string){return soundDirectionsFor(brief).theme;}
+
+export function cueTheme(cue:string,fallback?:WorldSoundTheme,overrides?:SoundOverrides){
+ if(!overrides)return fallback;
+ if(cue.startsWith('step-'))return overrides.steps??fallback;
+ if(cue.startsWith('dice-'))return overrides.dice??fallback;
+ if(cue.startsWith('chest-')||cue.startsWith('shard'))return overrides.chests??fallback;
+ if(cue==='gateway')return overrides.doors??fallback;
+ if(/^(?:v-|keeper-)/.test(cue))return overrides.creatures??fallback;
+ if(/^(?:swing|hit|clash|blade|knife|arrow|quiver|spell|heal|song|roots|shield|guard|release)(?:-|$)/.test(cue))return overrides.attacks??fallback;
+ return fallback;
 }

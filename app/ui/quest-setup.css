@@ -1,7 +1,7 @@
 /* Quest setup: Game Master, World and Hero in any order, then Set Out. Desktop follows the 1280 × 720 design canvas; phones stack each screen. */
 /* The setup is a full-window screen with no app header (its own Back leads home); it scrolls only when the window is too short. --qs-h is the height left for a step. */
 .app-root:is([data-screen=solo],[data-screen=online],[data-screen=join]) .app-header{display:none}
-.app-root:is([data-screen=solo],[data-screen=online],[data-screen=join])>.app-content>.qs{height:100%}
+.app-root:is([data-screen=solo],[data-screen=online],[data-screen=join],[data-screen=play])>.app-content>.qs{height:100%}
 .qs{--qs-h:calc(100dvh - 176px);box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;gap:14px;width:100%;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:20px clamp(16px,3.6vw,48px) 20px;
  background:radial-gradient(ellipse at 60% 40%,#18202c,#0a0e14 75%)}
 /* Give the buttons their own row. Scroll the heading with the step to leave room
@@ -307,3 +307,5 @@ html[data-color-mode][data-theme] .qs .saved-heroes button.saved-hero-pick{displ
 .saved-hero-pick strong,.saved-hero-pick small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 14px/1.5 var(--body);color:var(--realm-ink)}
 .saved-hero-pick small{font-size:12px;font-weight:400;color:#b7c4d1}
 .saved-heroes .qs-link{min-width:38px;min-height:40px}
+
+.qs-setout .review-edit{flex:none;margin-left:auto;min-height:38px;padding:4px}

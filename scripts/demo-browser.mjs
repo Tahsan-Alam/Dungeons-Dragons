@@ -672,7 +672,9 @@ async function heroAndSound(page,world,origin){
   await world.reload();
   assert.equal(await sound.inputValue(),'water');
   await sound.selectOption('');
-  assert.equal(await world.getByRole('button',{name:/Preview sound/}).count(),0);
+  assert.equal(await sound.inputValue(),'');
+  await click(world,/Preview sound/);
+  await world.getByRole('status').filter({hasText:/Turn on game effects/}).waitFor();
   await world.close();
   console.log('Hero reuse, saved copies, explicit portrait requests and water sound selection passed');
 }
@@ -704,7 +706,7 @@ async function assistedQuest(page,origin){
   await page.locator('#master-direction').fill('A jester with brass bells');
   assert.equal(paints.length,0);
   await click(page,/^Generate$/i);
-  await page.getByText('Bells',{exact:true}).waitFor();
+  await page.locator('strong').filter({hasText:/^Bells$/}).waitFor();
   assert.equal(await page.locator('.gm-setup-art').getAttribute('src'),'/api/ai/image/'+id);
   await click(page,/^Illustration$/);
   assert.equal(await page.locator('.gm-setup-art').getAttribute('src'),'/art/guides/jester.webp');
@@ -843,7 +845,7 @@ async function titleAudio(page,origin){
   console.log('First press mute, mix restoration and direct sound settings passed');
 }
 
-async function aiDiagrams(page, origin) {
+async function aiDiagrams(page, origin, sizes) {
   const requests=[];
   page.on('request',r=>{if(/\/(ai|system)-pipeline\//.test(r.url()))requests.push(r.url())});
   await page.goto(origin);
@@ -865,7 +867,7 @@ async function aiDiagrams(page, origin) {
   };
   await launch.waitFor();
   assert.deepEqual(requests,[]);
-  for(const [width,height] of screens){
+  for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     await launch.scrollIntoViewIfNeeded();
     await capture('settings-'+width);
@@ -933,7 +935,7 @@ async function aiDiagrams(page, origin) {
   await page.keyboard.press('Escape');
   await launch.waitFor({state:'detached'});
   const campLink=page.getByRole('button',{name:'Game & AI diagrams',exact:true});
-  for(const [width,height] of screens){
+  for(const [width,height] of sizes){
     await page.setViewportSize({width,height});
     await campLink.focus();
     await capture('camp-'+width);
@@ -1081,6 +1083,17 @@ async function quickStart(page, origin) {
   await page.locator('.ph-action').filter({hasText:'Guard'}).hover();
   await page.locator('.app-button-tooltip:visible').filter({hasText:/lower die/i}).waitFor();
   console.log('Hero hover, keyboard inspection, power and guard explanations passed');
+  for(const name of ['Abilities','Pack']){
+    await page.locator('.ph-kit-buttons').getByRole('button',{name,exact:true}).click();
+    const panel=page.locator('dialog.field-kit');
+    await panel.getByText(name==='Abilities'?/Refills each new chapter/:/If you fall/).first().waitFor();
+    await page.keyboard.press('Escape');
+    await panel.waitFor({state:'detached'});
+  }
+  const object=page.locator('.board-object[data-board-hit="chest"]');
+  await object.press('Enter');
+  await page.locator('dialog.board-choice').getByText(/Defeat the guardians/).waitFor();
+  await page.keyboard.press('Escape');
   const chest=page.locator('.game-board [aria-label="Chest"]');
   const bubble=page.locator('.board-thought');
   const lookAtChest=async()=>{
@@ -1236,7 +1249,7 @@ async function quickStart(page, origin) {
   }
   await click(page,/^Roll Investigation$/);
   await trial.waitFor({state:'detached'});
-  await page.locator('.ph-action:disabled').filter({hasText:'Guard'}).waitFor();
+  await page.locator('.ph-action').filter({hasText:'Guard'}).waitFor({state:'detached'});
   await page.locator('.ph-ask').click();
   assert.equal(await page.locator('.gm-idea').count(),0);
   await click(page,/What do you remember about our choices/);
@@ -1407,8 +1420,15 @@ async function solo(page, origin) {
   });
   await page.goto(origin);
   for (const name of [/New quest/i, /Create your own/i, /Next portrait/i, /Continue to world/i]) await click(page,name);
-  await page.locator('#world-message').fill('On the fogbound coast, find Mira in a flooded signal tower. Save a stranded ferry.');
-  for (const name of [/^Create world$/i, /Accept world/i, /Heroes from this world/i]) await click(page,name);
+  await page.locator('#world-message').fill('On the fogbound coast, find Mira in a flooded signal tower. Save a stranded ferry. Water drops for footsteps and thunder for attacks.');
+  await click(page,/^Create world$/i);
+  await page.locator('.world-cues summary').click();
+  assert.equal(await page.getByRole('combobox',{name:'Footsteps',exact:true}).inputValue(),'droplets');
+  assert.equal(await page.getByRole('combobox',{name:'Combat',exact:true}).inputValue(),'thunder');
+  await page.getByRole('combobox',{name:'Combat',exact:true}).selectOption('bell');
+  await click(page,/^Preview combat$/i);
+  await page.locator('.world-cues summary').click();
+  for (const name of [/Accept world/i, /Heroes from this world/i]) await click(page,name);
   const ideas = page.locator('dialog.hero-ideas .idea-card');
   await ideas.first().waitFor();
   assert.equal(await ideas.count(),3);
@@ -1447,13 +1467,21 @@ async function solo(page, origin) {
 }
 
 async function party(host, guest, phone, origin) {
+  // Give the guest a deterministic speech device that keeps reading until interrupted.
+  await guest.addInitScript(()=>{
+    window.heard=[];
+    Object.defineProperty(window,'speechSynthesis',{value:Object.assign(new EventTarget(),{
+      getVoices:()=>[],speak:line=>{window.heard.push(line.text);line.onstart?.()},cancel(){},pause(){},resume(){}
+    })});
+    Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class {constructor(text){this.text=text;}}});
+  });
   await host.goto(origin);
-  for (const name of [/Play with friends/i, /Gather party/i, /Next portrait/i, /Continue to world/i,
-    /Browse starter worlds/i, /Use this world/i, /Play as /i, /Gather the Party/i]) {
-    await click(host,name);
-  }
+  for (const name of [/Play with friends/i, /Gather party/i]) await click(host,name);
   const code = await host.locator('.camp-code').innerText();
   const invite = origin+'/?room='+code;
+  await host.locator('.pace-setting select').selectOption('30');
+  await click(host,/^Create quest$/);
+  await click(host,/Next portrait/i);
   await guest.goto(invite);
   await click(guest,/^Join party/i);
   await checkLayout(guest, 'main[aria-labelledby="jp-hero-title"]',
@@ -1462,9 +1490,17 @@ async function party(host, guest, phone, origin) {
   await guest.locator('input[name="own-hero-name"]').fill('Rook');
   await click(guest,/^Done$/);
   await click(guest,/^Join as Rook$/);
+  await guest.locator('.camp-action').getByText(/Waiting for the host/).waitFor();
+  for (const name of [/Continue to world/i, /Browse starter worlds/i, /Use this world/i, /Play as /i, /Save quest to camp/i]) await click(host,name);
   await host.locator('.camp-list').getByText('Rook',{exact:true}).waitFor();
   await host.locator('.camp-list li').filter({hasText:'Rook'}).getByText(/Online/).waitFor();
+  await click(guest,/^Edit hero$/);
+  await click(guest,/^Save as Rook$/);
+  await host.locator('.camp-list li').filter({hasText:'Rook'}).getByText('Not ready',{exact:true}).waitFor();
+  await click(host,/Add companion/i);
   await host.locator('.camp-list [data-state="Bot"]').first().waitFor();
+  await click(host,/Add companion/i);
+  await guest.locator('.camp-list li').nth(3).waitFor();
   await click(guest,/^Ready$/i);
   await guest.getByRole('button',{name:/Not ready yet/}).waitFor();
   // Wait for the host to receive the guest's ready command before changing the roster.
@@ -1490,6 +1526,29 @@ async function party(host, guest, phone, origin) {
   await click(host, /^Enter /i);
   const later = host.getByRole('button',{name:/^Later$/i});
   if (await later.isVisible()) await later.click();
+  await click(guest, /^Continue$/i);
+  await click(guest, /^Enter /i);
+  const guestLater=guest.getByRole('button',{name:/^Later$/i});
+  if(await guestLater.isVisible())await guestLater.click();
+  await guest.setViewportSize({width:390,height:844});
+  await host.locator('.ph-ask').click();
+  await host.locator('#ask-own').fill('Which way should we go?');
+  await click(host,/^Speak$/);
+  await guest.waitForFunction(()=>window.heard.length>0);
+  await guest.locator('.ph-ask').click();
+  const chat=guest.locator('.gm-chat');
+  await chat.getByText('Which way should we go?',{exact:true}).waitFor();
+  assert.ok((await chat.boundingBox()).height<844*.85);
+  for(const name of ['Pause Game Master','Resume Game Master','Stop Game Master','Mute Game Master replies','Expand chat','Compact chat']){
+    await chat.getByRole('button',{name,exact:true}).click();
+  }
+  const heard=await guest.evaluate(()=>window.heard.length);
+  await host.locator('#ask-own').fill('Are there more foes?');
+  await click(host,/^Speak$/);
+  await chat.getByText('Are there more foes?',{exact:true}).waitFor();
+  assert.equal(await guest.evaluate(()=>window.heard.length),heard);
+  for(const p of [guest,host])await click(p,/Return to the encounter/i);
+  console.log('Shared chat, local voice transport and independent mute passed');
   await click(host, /^Menu$/i);
   await click(host, /^Switch devices$/i);
   await phone.setViewportSize({width:390,height:844});
@@ -1822,7 +1881,10 @@ try {
   }
   await titleAudio(await browser.newPage({reducedMotion:'reduce'}),origin);
   await campTrailer(await player(),origin);
-  await aiDiagrams(await player(),origin);
+  // Chromium stops issuing download events after the 20 individual files in one
+  // browser profile. Exercise the two mobile archive links on a fresh profile.
+  await aiDiagrams(await player(),origin,screens.filter(([w])=>w>=1000));
+  await aiDiagrams(await player(),origin,screens.filter(([w])=>w<1000));
   await recoverAI(await player(), origin);
   await gameMasterReveal(await player('no-preference'), await player('reduce'), origin);
   await draftControls(await player(),origin);

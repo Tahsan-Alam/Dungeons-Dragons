@@ -55,13 +55,14 @@ export function turnGuidance(game:GameState,actor:Actor|undefined,myTurn:boolean
   const targets=getValidTargets(game,actor,tool==='ability');
   if(!targets.length){
    if(healing&&!game.actors.some(a=>!a.enemy&&!a.defeated&&a.hp<a.maxHp))return 'Your allies are at full health. Choose another action.';
-   if(actor.movement===0)return healing?'No injured ally in reach. Choose another action or end your turn.':support?'No ally in reach. Choose another action or end your turn.':'No enemy in reach. Guard, use a potion, or end your turn.';
+   if(actor.movement===0)return healing?'No injured ally in reach. Choose another action or end your turn.':support?'No ally in reach. Choose another action or end your turn.':'No enemy in reach. Guard or choose another available action.';
    return healing?'No injured ally in reach. Choose Move to get closer with a clear line of sight.':support?'No ally in reach. Choose Move to get closer.':'No enemy in reach. Choose Move to get closer with a clear line of sight.';
   }
   const count=`${targets.length} ${targets.length===1?'target':'targets'} available`;
   return `${tool==='ability'?CLASS_INFO[actor.heroClass].ability:'Attack'}: ${count}. Select a highlighted ${support?'ally':'enemy'}.`;
  }
- return (actor.movement>0?'Select a highlighted tile to move, or an enemy to attack.':'Movement used. Attack, use a power, or guard; then end turn.')+marked;
+ if(actor.movement>0)return 'Select a highlighted tile to move, or a foe to see your attack odds.'+marked;
+ return (getValidTargets(game,actor).length?'Movement used. Select a foe to see your attack odds.':'Movement used. No foe in reach. Guard or choose another available action.')+marked;
 }
 
 /** Standing on a Keeper's marked tiles: the one thing worth saying before anything else. */

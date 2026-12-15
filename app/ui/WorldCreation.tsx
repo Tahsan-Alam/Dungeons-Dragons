@@ -1,6 +1,7 @@
 'use client';
 import {sound} from './sound/engine';
-import {WORLD_SOUND_THEMES,isWorldSoundTheme,worldSoundTheme} from '../../game/world-sound';
+import type {CueName} from './sound/catalog';
+import {WORLD_SOUND_THEMES,SOUND_GROUPS,isWorldSoundTheme,soundDirectionsFor,type SoundGroup} from '../../game/world-sound';
 import {themeForStory} from '../../game/world-theme';
 import {WorldImage} from './WorldInk';
 import {useEffect,useRef,useState} from 'react';
@@ -44,6 +45,11 @@ export function restoreWorldDraft(raw:unknown,approved=false):WorldDraft{
   proposal:parseStory(d.proposal)??undefined,
   roll:typeof d.roll==='number'&&Number.isInteger(d.roll)&&INSPIRATIONS[d.roll]?d.roll:undefined};
 }
+const soundSamples:Record<SoundGroup,[string,CueName]>={
+ steps:['Footsteps','step-stone'],attacks:['Combat','hit'],chests:['Treasure','chest-open'],
+ doors:['Doors & gates','gateway'],creatures:['Creatures','v-wolf'],dice:['Dice','dice-throw']
+};
+const themeChoices=WORLD_SOUND_THEMES.map(key=><option value={key} key={key}>{key==='droplets'?'Water drops':key==='water'?'Water splashes':key[0].toUpperCase()+key.slice(1)}</option>);
 type Props={controls:DraftControls;scope:string;profile:NarratorProfile;navigation:QuestNavigation;nextLabel:string;draft:WorldDraft;update:(patch:Partial<WorldDraft>)=>void;personality:GameMasterPersonality;initialBrief:string;approved:StoryBlueprint|null;onApprove:(story:StoryBlueprint,brief:string)=>void;onBack:()=>void;onContinue:()=>void};
 
 export default function WorldCreation({controls,scope,profile,navigation,nextLabel,draft,update,personality,initialBrief,approved,onApprove,onBack,onContinue}:Props){
@@ -64,10 +70,21 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
  const heading=useRef<HTMLHeadingElement>(null),stage=useRef<HTMLElement>(null),prompt=useRef<HTMLTextAreaElement>(null);
  const shown=proposal??approved;
  const [soundHint,setSoundHint]=useState('');
- function changeSound(value:string){
+ function sample(group?:SoundGroup){
+  const [name,cue]=group?soundSamples[group]:['World','chest-open' as const];
+  const choice=group?shown?.soundOverrides?.[group]??shown?.soundTheme:shown?.soundTheme;
+  setSoundHint(sound.previewTheme(choice,cue)?`${name} · Local sample. Generated clips can vary.`:'Turn on game effects to hear the sample.');
+ }
+ function changeSound(value:string,group?:SoundGroup){
   if(!shown||busy)return;
   const next={...shown};
-  if(isWorldSoundTheme(value))next.soundTheme=value;
+  if(group){
+   const overrides={...next.soundOverrides};
+   if(isWorldSoundTheme(value))overrides[group]=value;
+   else delete overrides[group];
+   if(Object.keys(overrides).length)next.soundOverrides=overrides;
+   else delete next.soundOverrides;
+  }else if(isWorldSoundTheme(value))next.soundTheme=value;
   else delete next.soundTheme;
   setSoundHint('');
   if(proposal)update({proposal:next});
@@ -117,7 +134,8 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
   if(!result||version.current!==sent)return null;
   remember(said||'Surprise me.',result.reply);
   // Some guide replies acknowledge the request without returning a revised story.
-  const story=result.story??result.guide?.proposal?.story??(current&&worldSoundTheme(said)?current:undefined);
+  const audio=soundDirectionsFor(said);
+  const story=result.story??result.guide?.proposal?.story??(current&&(audio.theme||Object.keys(audio.overrides).length)?current:undefined);
   setSoundHint('');
   if(story){
    const parsed=parseStory(story);
@@ -130,6 +148,8 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
    if(reroll&&shown){
     if(shown.soundTheme)proposal.soundTheme=shown.soundTheme;
     else delete proposal.soundTheme;
+    if(shown.soundOverrides)proposal.soundOverrides=shown.soundOverrides;
+    else delete proposal.soundOverrides;
    }
    update({proposal,brief:current?[brief,said].filter(Boolean).join(' ').slice(-WORLD_PROMPT_LIMIT):said,
     editing:false,revision:fromVoice||reroll?revision:'',...(!current?{roll}:{})});
@@ -214,10 +234,22 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
       <div className="world-sound-choice">
        <label>Sound effects <select value={shown.soundTheme??''} disabled={busy} onChange={e=>changeSound(e.target.value)}>
         <option value="">Original sounds</option>
-        {WORLD_SOUND_THEMES.map(key=><option value={key} key={key}>{key==='droplets'?'Water drops':key==='water'?'Water splashes':key[0].toUpperCase()+key.slice(1)}</option>)}
+        {themeChoices}
        </select></label>
-       {shown.soundTheme?<button type="button" className="world-link" disabled={busy} onClick={()=>setSoundHint(sound.previewTheme(shown.soundTheme!)?'Local sample. Generated clips can vary.':'Turn on game effects to hear the sample.')}><Volume2/>Preview sound</button>:null}
+       <button type="button" className="world-link" disabled={busy} onClick={()=>sample()}><Volume2/>Preview sound</button>
       </div>
+      <details className="world-cues">
+       <summary>Customize individual sounds{shown.soundOverrides?` · ${Object.keys(shown.soundOverrides).length} changed`:''}</summary>
+       {SOUND_GROUPS.map(group=><div key={group} className="world-sound-choice">
+        <label>{soundSamples[group][0]}
+         <select disabled={busy} value={shown.soundOverrides?.[group]??''} onChange={e=>changeSound(e.target.value,group)}>
+          <option value="">Use world sound</option>{themeChoices}
+         </select>
+        </label>
+        <button type="button" className="world-link" aria-label={`Preview ${soundSamples[group][0].toLowerCase()}`} disabled={busy} onClick={()=>sample(group)}><Volume2/></button>
+       </div>)}
+       <small>Try “Water drops for footsteps and thunder for attacks” in your world description.</small>
+      </details>
       {soundHint?<p role="status" className="world-art-source">{soundHint}</p>:null}
       {proposal?artHint:null}
       <div className="world-actions">
@@ -284,7 +316,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
    {liveActive||live.transcript.length>0?<LiveTranscript lines={live.transcript} active={liveActive} onClear={live.clearTranscript}/>
     :<p className="world-voice-note">Voice uses your allowance. Calls send mic audio to OpenAI.</p>}
   </div>:null}
-  <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}>Back</RealmButton>
+  <footer className="qs-footer"><RealmButton onClick={()=>leave(onBack)}>{navigation.camp?'Camp':'Back'}</RealmButton>
    {busy?<div className="world-progress" role="status">{status}
     {creation.pending?<button type="button" className="world-link" onClick={creation.cancel}>Cancel generation</button>:null}
    </div>:shown&&!editing?proposal?<button className="world-link" type="button" disabled={busy}

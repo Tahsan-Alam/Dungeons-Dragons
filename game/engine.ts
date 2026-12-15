@@ -253,7 +253,7 @@ export function createGame(players: PlayerSpec[], options: GameOptions): GameSta
   if(options.difficulty!==undefined&&!DIFFICULTIES.includes(options.difficulty))throw new Error('Choose a supported difficulty.');
   if(options.creation&&(!parseBlueprint(options.creation)||players[0].name!==options.creation.hero.name||players[0].heroClass!==options.creation.hero.heroClass))throw new Error('Review the selected story and character.');
   if(lastPlannedChapter(options.creation?.story)>ADVENTURE_CHAPTERS[options.duration??'standard'])throw new Error('Choose a length that includes every requested chapter.');
-  const game: GameState = { schemaVersion: 1, travel: {boards: {}, furthestScene: 0}, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, tactics: TACTICS_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
+  const game: GameState = { schemaVersion: 1, chestLimit: true, travel: {boards: {}, furthestScene: 0}, structure: {site: null, room: -1, clearedRooms: []}, lore: LORE_EDITION, tactics: TACTICS_EDITION, options: { ...options }, rng: hash(`${options.seed}|${options.biome}`), status: 'playing', width: WIDTH, height: HEIGHT,
     tiles: [], actors: [], activeActorId: '', turnOrder: [], round: 1, scene: 0, sceneName: '', objective: '', relics: 0,
     exit: { x: 18, y: 7 }, chest: { x: 10, y: 7, opened: false }, events: [], eventSequence: 0 };
   // The player's own hero (always the first player) keeps the painted portrait they chose, if any.
@@ -753,8 +753,16 @@ function perform(game: GameState, actor: Actor, action: GameAction) {
     playRealmEvent(game, false);
     game.chest.opened = true; game.relics++;
     const supplies = gameMasterDisposition(game.options.creation?.narrator) !== 'severe';
-    if (supplies) for (const a of game.actors.filter(a => !a.enemy)) a.potions = Math.min(3, a.potions + 1);
-    event(game, 'story', `${actor.name} lifts a lantern shard from the chest. ${game.relics} of ${storyGoal(game)} recovered! The gateway flickers awake${supplies ? ', and everyone finds a fresh potion.' : '.'}${decisionEcho(game)}`, actor.id);
+    let reward = supplies ? ', and everyone finds a fresh potion.' : '.';
+    if (game.chestLimit) {
+      const recipients = game.actors.filter(a => supplies && !a.enemy && a.potions < 3);
+      for (const hero of recipients) hero.potions++;
+      reward = !supplies ? '. No potions inside.' : !recipients.length ? '. All potion packs are full.' :
+        `. +1 potion each for ${recipients.map(a => a.name).join(', ')}.`;
+    } else if (supplies) {
+      for (const a of game.actors.filter(a => !a.enemy)) a.potions = Math.min(3, a.potions + 1);
+    }
+    event(game, 'story', `${actor.name} lifts a lantern shard from the chest. ${game.relics} of ${storyGoal(game)} recovered! The gateway flickers awake${reward}${decisionEcho(game)}`, actor.id);
     game.objective = 'Bring the lantern shard to the glowing gateway.';
   } else if (action.type === 'advance') {
     if (currentRoom(game)) throw new Error('Return to the chapter to use its gateway.');

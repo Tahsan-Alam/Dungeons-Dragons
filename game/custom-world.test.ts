@@ -57,3 +57,13 @@ test('each themed place has a connected board for a full party and old saves kee
   assert.deepEqual(begin(plan,10).tiles,game.tiles);
  }
 });
+
+test('a sound direction never becomes a quest objective or changes a reviewed story',()=>{
+ const prompt='Follow the fox through the hollow. Water drops for footsteps and thunder for attacks.';
+ const story=creationFixture({...input,prompt}).story!;
+ assert.doesNotMatch(story.synopsis,/water drops|thunder/i);
+ assert.match(story.synopsis,/follow the fox/i);
+ const edited=creationFixture({...input,story,message:'Make doors sound like lasers.'}).story!;
+ assert.deepEqual(edited.soundOverrides,{steps:'droplets',attacks:'thunder',doors:'laser'});
+ assert.deepEqual({...edited,soundOverrides:undefined},{...story,soundOverrides:undefined});
+});

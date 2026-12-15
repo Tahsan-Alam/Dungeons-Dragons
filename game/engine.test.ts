@@ -289,3 +289,23 @@ test('companions keep the names they were given at the table', () => {
   assert.equal(game.actors.find(a => a.playerId === 'c1')!.name, 'Talen');
   assert.equal(game.story!.campaign.characters.find(c => c.id === 'c1')!.name, 'Talen');
 });
+
+test('a shard chest adds supplies only to packs with space and preserves legacy replays',()=>{
+  const game = newGame();
+  clearEnemies(game);
+  const hero = active(game);
+  hero.x = game.chest.x - 1; hero.y = game.chest.y;
+  hero.potions = 4;
+  const full = applyAction(game,player.id,{type:'interact'});
+  assert.equal(active(full).potions,4);
+  assert.match(full.events.at(-1)!.text,/full/);
+  hero.potions=1;
+  const granted = applyAction(game,player.id,{type:'interact'});
+  assert.equal(active(granted).potions,2);
+  assert.match(granted.events.at(-1)!.text,/\+1 potion each for Clover/);
+  delete game.chestLimit;
+  hero.potions=4;
+  const old = applyAction(game,player.id,{type:'interact'});
+  assert.equal(active(old).potions,3);
+  assert.match(old.events.at(-1)!.text,/everyone finds/);
+});

@@ -29,6 +29,18 @@ export function ownHero(input:OwnHeroInput):HeroProfile|null{
  return parseHero({name,background,...(input.lookSeed!==undefined?{look:drawingFor(input)}:{}),personality:input.personality??[...TRAITS[input.heroClass]],heroClass:input.heroClass,color:input.color,...(ownPortrait(input)?{portrait:ownPortrait(input)}:{})});
 }
 
+// A transferred seat has its approved appearance, but no local editor notes.
+export function editableHero(h:HeroProfile):OwnHeroInput{
+ const look=h.look;
+ const notes=look?[look.hair&&look.hair+' hair',look.tint&&look.tint+' hair',look.skin&&look.skin+' skin',
+  look.glasses===undefined?'':look.glasses?'glasses':'no glasses',
+  look.freckles===undefined?'':look.freckles?'freckles':'no freckles',
+  look.beard===undefined?'':look.beard?'beard':'no beard'].filter(Boolean).join(', '):'';
+ return {name:h.name,heroClass:h.heroClass,color:h.color,who:h.background,personality:h.personality,
+  lookSeed:look?.seed,presentation:look?.style,paintDescription:notes,mode:h.portrait?'paint':'draw',
+  portrait:h.portrait,paintings:h.portrait?[h.portrait]:[]};
+}
+
 /** Request only the reviewed setting. No painting references, previous drafts, or voice history. */
 export function heroIdeasRequest(story:StoryBlueprint,narrator:NarratorProfile,enabled:boolean,note=''):Omit<CreationRequest,'scope'|'requestId'>{
  const world={...story},speaker={...narrator};

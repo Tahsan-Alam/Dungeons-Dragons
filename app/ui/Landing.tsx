@@ -62,7 +62,7 @@ export default function Landing({onNew,onQuick,onJoin,onGames,onHelp,onSettings,
    back,
   ],
   friends:[
-   {id:'host',label:'Gather party',detail:'Create an adventure, then invite friends to your camp.',icon:'people',run:()=>onNew('online'),locked:disabled},
+   {id:'host',label:'Gather party',detail:'Invite friends now. Create your quest while they choose heroes.',icon:'people',run:()=>onNew('online'),locked:disabled},
    {id:'join',label:'Join party',detail:'Enter a six-letter party code.',icon:'link',run:onJoin,locked:disabled},
    back,
   ],

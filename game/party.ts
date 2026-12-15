@@ -41,3 +41,8 @@ export function quickCompanions(seed:string,hero:HeroClass):HeroClass[]{
  const second=pick(classes.filter(c=>c!==first));
  return [first,second,pick(classes.filter(c=>c!==first&&c!==second))];
 }
+
+/** Seconds of inactivity before someone else can call for a timer. */
+export const REMINDER_MS=60_000;
+export const TURN_TIMERS=[0,30,60,90];
+export const DEFAULT_TIMER=60;

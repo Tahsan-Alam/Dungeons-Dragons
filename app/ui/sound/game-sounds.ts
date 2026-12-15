@@ -85,7 +85,7 @@ export function soundsForChange(prev:GameState|undefined,next:GameState,options:
  const fresh:GameEvent[]=next.events.filter(e=>e.id>prev.eventSequence);
  // A new chapter: the gateway carries the party through; nothing else from the old board sounds.
  if(next.scene!==prev.scene){add('gateway',0);return out}
- if(boardKey(next)!==boardKey(prev)){add(room?.terrain==='timber'?'step-wood':'step-stone',0);return out}
+ if(boardKey(next)!==boardKey(prev)){add(next.options.creation?.story.soundOverrides?.doors?'gateway':room?.terrain==='timber'?'step-wood':'step-stone',0);return out}
  const moved=new Set<string>();
  for(const event of fresh){
   const actor=event.actorId?after.get(event.actorId):undefined,was=event.actorId?before.get(event.actorId):undefined;

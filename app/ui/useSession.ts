@@ -192,7 +192,7 @@ export function useSession(){
    throw e;
   }
  }
- async function createRoom(name:string,heroClass:HeroClass,options:GameOptions,heroId?:string){return guarded(()=>admit('/api/rooms',heroId?{name,heroClass,heroId,options}:{name,heroClass,options}));}
+ async function createRoom(name:string,heroClass:HeroClass,options:GameOptions,heroId?:string,draft=false){return guarded(()=>admit('/api/rooms',{name,heroClass,heroId,options,...(draft?{draft}:{})}));}
  async function joinRoom(code:string,name:string,heroClass:HeroClass,heroId?:string,customHero?:HeroProfile){return guarded(()=>admit('/api/rooms/join',{code:code.trim().toUpperCase(),name,heroClass,heroId,customHero}));}
  async function receiveSeat(value:unknown){
   const {session:auth,room:incoming}=parseData(value);
@@ -286,7 +286,22 @@ export function useSession(){
    const differentIntent=recovering&&JSON.stringify(pending.payload.command)!==JSON.stringify(value);
    pendingCommand.current=pending;write(COMMAND_KEY,pending,sessionStorage);write(commandKey,pending,sessionStorage);
    let data:ApiData;
-   try{data=await retryOnce(()=>api(`/api/rooms/${s.code}`,pending.payload,s));}
+   // Unrelated seat changes can arrive while a player is editing a lobby form.
+   // Revalidate this seat on the newest lobby once. Never retry stale combat commands.
+   const post=()=>retryOnce(()=>api(`/api/rooms/${s.code}`,pending.payload,s));
+   try{
+    try{data=await post();}
+    catch(e){
+     const edit=object(value)&&['hero','editing','configure','addBot','ready'].includes(String(value.type));
+     if(recovering||!edit||!(e instanceof ApiError)||e.code!=='STALE_VERSION'||!e.room||e.room.game||r.game)throw e;
+     const before=r.players.find(p=>p.id===s.playerId),after=e.room.players.find(p=>p.id===s.playerId);
+     if(!before||!after||r.hostId!==e.room.hostId||before.editing!==after.editing||before.name!==after.name||before.heroId!==after.heroId)throw e;
+     if(value.type==='ready'&&(r.preparing!==e.room.preparing||JSON.stringify(r.options)!==JSON.stringify(e.room.options)))throw e;
+     pending.payload.version=e.room.version;
+     write(COMMAND_KEY,pending,sessionStorage);write(commandKey,pending,sessionStorage);
+     data=await post();
+    }
+   }
    catch(e){if(e instanceof ApiError&&!e.uncertain&&e.status!==429){pendingCommand.current=null;write(COMMAND_KEY,null,sessionStorage);write(commandKey,null,sessionStorage);}throw e;}
    pendingCommand.current=null;write(COMMAND_KEY,null,sessionStorage);write(commandKey,null,sessionStorage);
    if(!mounted.current||latest.current.session?.token!==s.token)return;

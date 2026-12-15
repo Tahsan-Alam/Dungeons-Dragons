@@ -48,3 +48,10 @@ test('quick mute restores the saved mix across reloads and respects individual s
  const legacy=normalizeAudioPreferences({musicOn:false,effectsOn:false,interfaceOn:false,beforeMute:'bad'});
  assert.deepEqual(normalizeAudioPreferences({...legacy,...toggleGameMute(legacy)}),DEFAULT_AUDIO_PREFERENCES);
 });
+
+test('a personal reply mute survives reloads independently of the saved voice level',()=>{
+ assert.equal(normalizeAudioPreferences({}).muteReplies,false);
+ const mix=normalizeAudioPreferences({muteReplies:true,voiceVolume:.6});
+ assert.deepEqual(normalizeAudioPreferences(JSON.parse(JSON.stringify(mix))),mix);
+ assert.equal(normalizeAudioPreferences({muteReplies:'yes'}).muteReplies,false);
+});

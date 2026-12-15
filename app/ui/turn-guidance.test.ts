@@ -55,3 +55,11 @@ test('spent turns, waiting and cleared objectives provide the appropriate next a
  game.status='defeat';
  assert.match(turnGuidance(game,actor,false,'move'),/party has fallen/);
 });
+
+test('a spent move with no target never suggests an unavailable attack',()=>{
+ const {game,actor}=fixture();
+ actor.movement=0;
+ const hint=turnGuidance(game,actor,true,'move');
+ assert.match(hint,/No foe in reach/);
+ assert.doesNotMatch(hint,/attack/i);
+});

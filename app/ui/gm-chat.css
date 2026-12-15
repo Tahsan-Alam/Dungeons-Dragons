@@ -1,0 +1,112 @@
+/* The board stays visible and interactive. The conversation scrolls independently
+   of its title, voice controls and composer. */
+dialog.gm-chat[open]{
+ --panel-pad:14px;--gutter:16px;
+ box-sizing:border-box;inset:auto var(--gutter) min(15dvh,136px) auto;z-index:15;
+ display:flex;flex-direction:column;align-items:stretch;gap:0;
+ width:min(410px,100vw - var(--gutter)*2);height:min(520px,69dvh);padding:0;margin:0;
+ overflow:hidden;border:1px solid #60788d;border-radius:10px;
+ background:#0e141bf9;box-shadow:0 16px 55px #03060b99,0 0 0 4px #080f1a66;
+ font:500 14px/1.4 var(--body)
+}
+dialog.gm-chat[open][data-expanded=true]{
+ width:min(620px,100vw - var(--gutter)*2);height:min(800px,86dvh);bottom:7dvh
+}
+.gm-chat .gm-panel{
+ border:0;border-radius:0;box-shadow:none;background:none;min-height:0;flex:1;max-height:none
+}
+.gm-chat .gm-body{flex:1;min-height:0;padding:var(--panel-pad);scrollbar-width:thin}
+.gm-chat .gm-panel>footer{padding:9px var(--panel-pad) 12px;min-width:0}
+.gm-chat-head,.gm-chat-bar,.gm-chat-voice,.gm-transport,.gm-chat footer .gm-custom{
+ display:flex;align-items:center;gap:6px;min-width:0
+}
+.gm-chat-head{
+ flex:none;padding:10px 10px 10px var(--panel-pad);border-bottom:1px solid #435263;
+ background:radial-gradient(ellipse at 8% 0,#38516a9e,transparent 72%),#171f2a
+}
+.gm-chat .gm-figure{
+ width:46px;height:46px;overflow:hidden;border-radius:50%;border:1px solid var(--realm-edge-hi);
+ background:#1b2834;box-shadow:0 0 0 3px #09152377;margin-right:6px
+}
+.gm-chat .gm-figure img{object-fit:cover;object-position:center 27%;filter:none}
+.gm-chat .gm-title{flex:1;text-align:left;overflow:hidden}
+.gm-chat .gm-title::after{display:none}
+.gm-chat .gm-title strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 19px/1.3 var(--realm-prose)}
+.gm-chat .gm-title span{display:flex;align-items:center;gap:6px;color:#c5d7e5;font-size:12px}
+.gm-chat .gm-title i{height:6px;width:6px;background:#a5d9b1;border-radius:50%}
+.gm-chat-head button,.gm-chat-voice button,.ph-popover .gm-transport button,.gm-chat .gm-transport button{
+ display:inline-grid;place-items:center;min-width:32px;min-height:34px;padding:0;color:#d1e1ec;
+ background:transparent;border:1px solid transparent;border-radius:4px;cursor:pointer
+}
+.gm-chat-head button:hover,.gm-chat-voice button:hover,.gm-transport button:hover{background:#2a3b4b;border-color:#435263}
+.gm-chat .gm-line{font:400 19px/1.32 var(--realm-prose)}
+.gm-chat .gm-reading{margin-top:6px}
+.gm-history,.gm-history .gm-exchange{display:flex;flex-direction:column;gap:8px}
+.gm-chat .gm-answer-tools{gap:4px 12px}
+.gm-chat .gm-answer-tools .gm-link{font-size:12px;min-height:30px}
+.gm-history .gm-asked{
+ display:flex;flex-direction:column;align-self:flex-end;gap:2px;max-width:90%;padding:8px 12px;
+ border:1px solid #435d76;border-radius:9px 9px 2px 9px;background:#1b3145;font:500 14px/1.45 var(--body)
+}
+.gm-history .gm-asked b{font-size:12px;color:#a8d6f5}
+.gm-history .gm-asked span{color:#f0ede5}
+.gm-chat .gm-ask-grid{flex-direction:column}
+.gm-chat .gm-ask-choices{width:auto;padding:12px 0 0;border:0;border-top:1px solid #394554}
+.gm-chat footer .gm-custom{flex-direction:row}
+.gm-chat .gm-custom input{min-width:0;flex:1;border-radius:4px;border-color:#546f88}
+.gm-chat .gm-custom .gm-primary{flex:none;min-height:44px;width:46px;min-width:46px;padding:6px}
+.gm-chat .gm-actions .gm-primary{min-width:0;flex:1;padding:6px 12px;font-size:12px;min-height:40px}
+.gm-chat .gm-chat-bar{justify-content:space-between}
+.gm-chat .gm-chat-voice,.gm-chat .gm-transport{gap:2px}
+.gm-chat .gm-chat-voice input{accent-color:#9cc9ea;width:clamp(54px,17vw,100px);min-width:0;min-height:24px;padding:0;margin:0}
+.gm-chat .gm-idea{white-space:nowrap}
+.gm-chips{
+ display:flex;gap:6px;padding:4px 0 8px
+}
+.gm-chat .gm-chips button{
+ flex:1 1 auto;min-height:34px;padding:4px 6px;border:1px solid #41556b;
+ color:#c5deef;background:#172434;border-radius:16px;font:500 13px/1.3 var(--body)
+}
+.gm-chat .gm-chips button:hover{border-color:#9cc9ea;background:#22384e}
+.gm-chat button:disabled{cursor:default;opacity:.55}
+.gm-notice.gm-scene{
+ position:fixed;inset:76px 12px auto auto;width:min(320px,100vw - 24px);height:auto;z-index:12;
+ padding:0;border-radius:6px;background:none;box-shadow:0 10px 24px #03060b88
+}
+.gm-notice button{
+ display:block;padding:10px 14px;text-align:left;width:100%;border:1px solid #60788d;
+ border-radius:6px;color:#f1e5cf;background:#101b28f7;overflow-wrap:anywhere
+}
+.gm-notice button:hover{border-color:#9cc9ea}
+.gm-notice strong{font:600 12px/1.5 var(--body);color:#9cc9ea}
+.gm-notice span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:400 18px/1.3 var(--heading)}
+.gm-chat[data-phase=Thinking] .gm-title i{background:#efd29b}
+.gm-chat[data-phase=Paused] .gm-title i{background:#adb7bf}
+.gm-chat[data-phase=Listening] .gm-title i,.gm-chat[data-phase=Speaking] .gm-title i{background:#9cc9ea}
+@keyframes gm-chat-listen{50%{transform:rotate(-4deg) scale(1.08)}}
+@keyframes gm-chat-think{50%{opacity:.45;transform:scale(.96)}}
+@keyframes gm-chat-talk{50%{transform:translateY(-1.5px) scale(1.05);filter:brightness(1.12)}}
+@keyframes gm-chat-ring{50%{box-shadow:0 0 0 3px #9cc9ea36,0 0 14px #9cc9ea82}}
+@media (prefers-reduced-motion:no-preference){
+ html:not([data-motion=reduced]) .gm-chat[data-phase=Listening] .gm-figure img{animation:gm-chat-listen 2s ease-in-out infinite}
+ html:not([data-motion=reduced]) .gm-chat[data-phase=Thinking] :is(.gm-title i,.gm-figure img){animation:gm-chat-think 1.25s ease-in-out infinite}
+ html:not([data-motion=reduced]) :is(.gm-chat[data-phase=Speaking] .gm-figure,.ph-gm.speaking>:first-child){animation:gm-chat-ring 1s ease-in-out infinite}
+ html:not([data-motion=reduced]) :is(.gm-chat[data-phase=Speaking] .gm-figure img,.ph-gm.speaking img){animation:gm-chat-talk .68s ease-in-out infinite}
+}
+@media(max-width:600px){
+ dialog.gm-chat[open],dialog.gm-chat[open][data-expanded=true]{--gutter:9px;--panel-pad:10px;bottom:max(var(--gutter),env(safe-area-inset-bottom))}
+ .gm-chat-head{gap:2px;padding:7px 8px}
+ .gm-chat .gm-figure{width:38px;height:38px}
+ .gm-chat .gm-transport button{min-width:30px}
+ .gm-chat .gm-actions{gap:5px}
+ .gm-chat .gm-idea{padding-inline:8px}
+ .gm-chat .gm-chips button{font-size:12px;padding-inline:4px}
+}
+@media(max-height:535px){
+ dialog.gm-chat[open],dialog.gm-chat[open][data-expanded=true]{--gutter:10px;--panel-pad:9px;bottom:var(--gutter);height:calc(100dvh - 20px)}
+ dialog.gm-chat[open]{width:min(390px,100vw - 20px)}
+ .gm-chat-head{padding:4px 8px}
+ .gm-chat .gm-figure{width:36px;height:36px}
+ .gm-chat .gm-panel>footer{padding-block:4px 6px}
+ .gm-chat .gm-chips{padding:2px 0 4px}
+}

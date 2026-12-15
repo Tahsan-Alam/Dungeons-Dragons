@@ -19,19 +19,25 @@ const speechAvailable=()=>'speechSynthesis'in window&&typeof window.SpeechSynthe
 const never=()=>()=>{};
 
 /** Device speech, and the levels of the sound engine (music, ambience, effects, interface). Levels and on/off choices persist;
-    nothing sounds before the player's first press or key, and narration always starts with a choice. */
+    nothing sounds before the player's first press or key, and chapter narration always starts with a choice. */
 export type VoiceSample=Pick<ReturnType<typeof useAudio>,'readCaption'|'stopSpeech'|'available'|'speaking'|'preferences'>;
 export function useAudio(){
- const[voice,setVoice]=useState(false),[speaking,setSpeaking]=useState(false);
+ const[voice,setVoice]=useState(false),[speaking,setSpeaking]=useState(false),[paused,setPaused]=useState(false);
  const preferences=useSyncExternalStore(subscribeLevels,levelsSnapshot,()=>DEFAULT_AUDIO_PREFERENCES),available=useSyncExternalStore(never,speechAvailable,()=>false);
  const interfaceAudio=useInterfaceAudio(preferences.hoverSounds);
  const voices=useSyncExternalStore(subscribeVoices,deviceVoices,()=>[] as SpeechSynthesisVoice[]);
  const voiceEnabled=useRef(false),lastCaption=useRef(''),lastPersonality=useRef<string|null>(null),currentLine=useRef<SpeechSynthesisUtterance|null>(null),mounted=useRef(true);
  const stopSpeech=useCallback(()=>{
   const line=currentLine.current;currentLine.current=null;
-  if(line){line.onstart=null;line.onend=null;line.onerror=null;if('speechSynthesis'in window)window.speechSynthesis.cancel();}
-  if(mounted.current)setSpeaking(false);
+  if(line){line.onstart=null;line.onend=null;line.onerror=null;if('speechSynthesis'in window){window.speechSynthesis.cancel();if(window.speechSynthesis.paused)window.speechSynthesis.resume();}}
+  if(mounted.current){setSpeaking(false);setPaused(false)}
  },[]);
+ const togglePause=useCallback(()=>{
+  if(!currentLine.current)return;
+  const speech=window.speechSynthesis;
+  if(paused)speech.resume();else speech.pause();
+  setPaused(!paused);
+ },[paused]);
  const applyEngine=useCallback((p:AudioPreferences)=>sound.setLevels({music:p.musicVolume,ambience:p.ambienceVolume,effects:p.effectsVolume,interface:p.interfaceVolume},{music:p.musicOn,ambience:p.effectsOn,effects:p.effectsOn,interface:p.interfaceOn}),[]);
  const updatePreferences=useCallback((patch:Partial<AudioPreferences>)=>{
   const next=normalizeAudioPreferences({...levelsSnapshot(),...patch});audioLevels=next;window.dispatchEvent(new Event(AUDIO_CHANGE));
@@ -52,9 +58,9 @@ export function useAudio(){
    const levels=levelsSnapshot(),lines=narratorUtterances(text,{personality,voices:deviceVoices(),chosen:levels.narratorVoice,rate:levels.speechRate,volume:levels.voiceVolume});
    const line=lines.at(-1);if(!line)return;currentLine.current=line;
    lines[0].onstart=()=>{if(currentLine.current===line&&mounted.current)setSpeaking(true)};
-   for(const piece of lines.slice(0,-1))piece.onerror=event=>{if(currentLine.current===line&&event.error!=='canceled'&&event.error!=='interrupted'){currentLine.current=null;window.speechSynthesis.cancel();if(mounted.current)setSpeaking(false)}};
-   line.onend=()=>{if(currentLine.current!==line)return;currentLine.current=null;if(mounted.current)setSpeaking(false)};
-   line.onerror=event=>{if(currentLine.current!==line)return;currentLine.current=null;if(mounted.current)setSpeaking(false);if(event.error==='canceled'||event.error==='interrupted')return;voiceEnabled.current=false;if(mounted.current)setVoice(false)};
+   for(const piece of lines.slice(0,-1))piece.onerror=event=>{if(currentLine.current===line&&event.error!=='canceled'&&event.error!=='interrupted'){currentLine.current=null;window.speechSynthesis.cancel();if(mounted.current){setSpeaking(false);setPaused(false)}}};
+   line.onend=()=>{if(currentLine.current!==line)return;currentLine.current=null;if(mounted.current){setSpeaking(false);setPaused(false)}};
+   line.onerror=event=>{if(currentLine.current!==line)return;currentLine.current=null;if(mounted.current){setSpeaking(false);setPaused(false)};if(event.error==='canceled'||event.error==='interrupted')return;voiceEnabled.current=false;if(mounted.current)setVoice(false)};
    for(const piece of lines)window.speechSynthesis.speak(piece);
   }catch{stopSpeech();voiceEnabled.current=false;if(mounted.current)setVoice(false)}
  },[stopSpeech]);
@@ -72,11 +78,12 @@ export function useAudio(){
  const setAmbienceVolume=useCallback((value:number)=>updatePreferences({ambienceVolume:value}),[updatePreferences]);
  const setEffectsVolume=useCallback((value:number)=>updatePreferences({effectsVolume:value}),[updatePreferences]);
  const toggleInterfaceSounds=useCallback(()=>updatePreferences({interfaceOn:!levelsSnapshot().interfaceOn}),[updatePreferences]);
+ const setMuteReplies=useCallback((value:boolean)=>{if(value)stopSpeech();updatePreferences({muteReplies:value})},[stopSpeech,updatePreferences]);
  const setVoiceVolume=useCallback((value:number)=>updatePreferences({voiceVolume:value}),[updatePreferences]);
  const setSpeechRate=useCallback((value:number)=>updatePreferences({speechRate:value}),[updatePreferences]);
  const setNarratorVoice=useCallback((value:string)=>updatePreferences({narratorVoice:value}),[updatePreferences]);
  const setMusicVolume=useCallback((value:number)=>updatePreferences({musicVolume:value}),[updatePreferences]);
  const setInterfaceVolume=useCallback((value:number)=>updatePreferences({interfaceVolume:value}),[updatePreferences]);
  const setHoverSounds=useCallback((value:boolean)=>updatePreferences({hoverSounds:value}),[updatePreferences]);
- return{voice,speaking,muted:gameMuted(preferences),toggleMute,music:preferences.musicOn,effects:preferences.effectsOn,interfaceSounds:preferences.interfaceOn,available,speak,readCaption,stopSpeech,toggleVoice,toggleMusic,toggleEffects,setGeneratedSfx,toggleInterfaceSounds,preferences,setVoiceVolume,setSpeechRate,setNarratorVoice,voices,setMusicVolume,setAmbienceVolume,setEffectsVolume,previewVoice,...interfaceAudio,setInterfaceVolume,setHoverSounds};
+ return{voice,speaking:speaking&&!paused,paused,togglePause,setMuteReplies,muted:gameMuted(preferences),toggleMute,music:preferences.musicOn,effects:preferences.effectsOn,interfaceSounds:preferences.interfaceOn,available,speak,readCaption,stopSpeech,toggleVoice,toggleMusic,toggleEffects,setGeneratedSfx,toggleInterfaceSounds,preferences,setVoiceVolume,setSpeechRate,setNarratorVoice,voices,setMusicVolume,setAmbienceVolume,setEffectsVolume,previewVoice,...interfaceAudio,setInterfaceVolume,setHoverSounds};
 }

@@ -28,12 +28,12 @@ import RequestedStructures from './RequestedStructures';
 import {usePaintedFigure} from './painted-portrait';
 import SavedHeroes,{useHeroLibrary} from './SavedHeroes';
 import OwnHeroBench,{ownHeroPreset,stagePlacement} from './OwnHeroBuilder';
-import {OWN_HERO_DEFAULT,ownHero,parseOwnHeroInput,type OwnHeroInput} from '../../game/own-hero';
+import {OWN_HERO_DEFAULT,ownHero,editableHero,parseOwnHeroInput,type OwnHeroInput} from '../../game/own-hero';
 import {ownPortrait,parsePaintings} from '../../game/own-paintings';
 import {playSound} from './sound/engine';
 import './quest-setup.css';
 
-type Props={sampleAudio:VoiceSample;library:SavedAdventure[];mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;onAISettings?:()=>void};
+type Props={camp?:{code:string;count:number;options:GameOptions;heroId?:string;taken:Record<string,string>};sampleAudio:VoiceSample;library:SavedAdventure[];mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;onAISettings?:()=>void};
 type Saved=MasterDraft&HeroDraft&{v:2;step:number;bench:Bench|null;ideas:HeroProfile[]|null;ideaNote:string;role:'All'|Role;advanced:boolean;useBuiltIn:boolean;worldDraft:WorldDraft;heroChosen:boolean;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;storyHero?:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';difficulty:Difficulty;seed:string;companions:number};
 type Bench={kind:'own'}|{kind:'story';draft:OwnHeroInput};
 const ROLES:('All'|Role)[]=['All','Tank','Damage','Support','Control'];
@@ -117,8 +117,11 @@ function rollQuest(recent:SavedAdventure[],previous?:Saved){
   seed:'quest-'+crypto.randomUUID().slice(0,8)};
 }
 
-export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy,quick=false,onAISettings}:Props){
- const key='painted-realms-setup-v2-'+mode;
+export default function QuestSetup({camp,sampleAudio,library,mode,onBack,onStart,busy,quick=false,onAISettings}:Props){
+ // A poll during editing must never replace work in progress.
+ const [entry]=useState(camp);
+ const inCamp=!!entry;
+ const key='painted-realms-setup-v2-'+mode+(camp?'-'+camp.code:'');
  // Freeze the last two choices so background party updates never reroll the review screen.
  const [recent]=useState(()=>library.filter(g=>g.kind==='solo'&&g.taleTitle).sort((a,b)=>b.createdAt-a.createdAt).slice(0,2));
  const [s,setS]=useState<Saved>(fresh),[ready,setReady]=useState(false);
@@ -149,24 +152,43 @@ export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy
  useEffect(()=>{
   let next=fresh();
   if(quick)next={...next,step:3,length:'short',...rollQuest(recent)};
-  else try{next=restoreDraft(JSON.parse(localStorage.getItem(key)??localStorage.getItem('painted-realms-setup-v1-'+mode)??'null'),next);}catch{/* Setup works without storage. */}
+  else try{next=restoreDraft(JSON.parse(localStorage.getItem(key)??(inCamp?null:localStorage.getItem('painted-realms-setup-v1-'+mode))??'null'),next);}catch{/* Setup works without storage. */}
+  if(entry?.options.creation){
+   const {story,narrator,hero}=entry.options.creation;
+   // Resume an already configured camp even after moving to a different device.
+   if(!next.masterReady&&!next.world&&!next.heroChosen&&!next.bench){
+    const options=entry.options;
+    next={...next,world:story,step:3,seed:options.seed,length:options.duration??'standard',rules:options.rules,
+     difficulty:options.difficulty??'adventurer',useBuiltIn:!options.aiEnabled,masterReady:true,heroChosen:true,
+     personality:narrator.disposition??DEFAULT_GAME_MASTER_PERSONALITY,guise:narrator.guise??'wizard',
+     gameMasterName:narrator.displayName??'',masterVoice:narrator.voiceStyle,masterPortrait:narrator.portrait,
+     masterPaintings:narrator.portrait?[narrator.portrait]:[]};
+   }
+   if(next.heroChosen&&!next.bench){
+    const local=next.hero==='story'?next.storyHero:next.hero==='own'?next.ownHero:undefined;
+    if(entry.heroId)next.hero=entry.heroId;
+    else if(!local||JSON.stringify(ownHero(local))!==JSON.stringify(hero)){
+     next.hero='own';next.ownHero=editableHero(hero);
+    }
+   }
+  }
   // A new visit starts in the ether. Reloading the same history entry restores the editor in place.
-  const entering=!history.state?.editingQuest;
-  const savedStep=entering?next.step:history.state?.resumeStep;
+  const entering=!inCamp&&!history.state?.editingQuest;
+  const savedStep=inCamp?null:entering?next.step:history.state?.resumeStep;
   const resume=!quick&&next.masterReady&&[0,1,2,3].includes(savedStep);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   setResumeStep(resume?savedStep:null);
   setS(resume&&entering?{...next,step:0,bench:null}:next);setReady(true);
- },[key,mode,quick,recent]);
+ },[key,mode,quick,recent,inCamp,entry]);
  useEffect(()=>{
   if(!ready||quick)return;
-  if(!history.state?.editingQuest||history.state.resumeStep!==resumeStep)
+  if(!inCamp&&(!history.state?.editingQuest||history.state.resumeStep!==resumeStep))
    history.replaceState({...history.state,editingQuest:true,resumeStep},'');
   let failed=false;
   try{localStorage.setItem(key,JSON.stringify(s));}catch{failed=true;}
   // eslint-disable-next-line react-hooks/set-state-in-effect -- reflect storage errors only when a write fails or recovers
   setSaveFailed(failed);
- },[ready,quick,key,s,resumeStep]);
+ },[ready,quick,key,s,resumeStep,inCamp]);
  useEffect(()=>{
   heading.current?.closest('.qs-scroll')?.scrollTo(0,0);
   heading.current?.focus({preventScroll:true});
@@ -182,7 +204,7 @@ export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy
  const savedIdea=ideaDraft&&inspired?storyHeroPreset(ideaDraft,inspired,ideaArt):null;
  const hero=editingStory?storyHeroPreset(draft,ownHeroProfile,paintedHero):selected==='own'?ownHeroPreset(draft,ownHeroProfile,paintedHero):HEROES.find(h=>h.id===selected)??HEROES[0];
  const heroDone=!!ownHeroProfile&&(draft.mode!=='paint'||!!paintedHero);
- const heroReady=selected!=='own'&&selected!=='story'||heroDone;
+ const heroReady=!camp?.taken[hero.id]&&(selected!=='own'&&selected!=='story'||heroDone);
  const story=s.world??TALES[0].story;
  // The approved world's scene (a checked painting, or curated art); the thumbnail is the same picture when painted.
  const sceneView=useWorldScene(story,story.biome,'preview'),curated=SCENE_FOR_BIOME[CURATED_SCENES[curatedSceneOf(story,story.biome)].biome];
@@ -205,7 +227,8 @@ export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy
   setRevision(value=>value+1);
  }
  const draftControls={access,enabled:savedAI&&!(s.step===3&&useBuiltIn),onAISettings,step:s.step,disabled:busy||!ready||summoning,saveFailed,onReset:reset};
- const navigation={current:s.step,done,onGo:go,busy:busy||summoning};
+ const navigation={current:s.step,done,camp:camp?.code,
+  choices:[done[0]?masterName(master):'',done[1]?story.title:'',done[2]?hero.short:''],onGo:go,busy:busy||summoning};
  const next=[1,2].map(offset=>(s.step+offset)%3).find(index=>!done[index])??3;
  const nextLabel=next===3?'Review quest':'Continue to '+(next===0?'Game Master':QUEST_STEPS[next].toLowerCase());
  function confirmStep(){
@@ -238,7 +261,7 @@ export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy
   setBench(null);
  };
  const back=()=>{if(bench)setBench(null);else if(sheet)setSheet(false);else onBack();};
- const wait=ownHeroProfile?draft.paintings?.length?'Pick a painting':'Portrait needed':draft.name.trim()?'Choose another name':'Name them first';
+ const wait=camp?.taken[hero.id]?'Choose a free hero':ownHeroProfile?draft.paintings?.length?'Pick a painting':'Portrait needed':draft.name.trim()?'Choose another name':'Name them first';
  const storyOptions=quick?<div className="qs-storyteller">
   <div role="status"><strong>Quick start · No live AI</strong>
    <span className="qs-note">{hero.short} in {story.title}. Built-in story and artwork. Saves on this device.</span></div>
@@ -260,7 +283,7 @@ export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy
  const forward=bench?<RealmButton variant="primary" minWidth={190} disabled={!heroDone} onClick={saveHero}>{heroDone?(editingStory?'Save story hero':'Done'):wait}<Arrow/></RealmButton>
   :s.step===0?<RealmButton variant="primary" minWidth={190} disabled={!ready||!done[0]||summoning} onClick={confirmStep}>{nextLabel}<Arrow/></RealmButton>
   :s.step===2?<RealmButton variant="primary" minWidth={220} disabled={!heroReady||summoning} onClick={confirmStep}>{heroReady?<>Play as {hero.short}</>:wait}<Arrow/></RealmButton>
-  :<RealmButton variant="primary" minWidth={240} disabled={busy||!complete||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':aiBlocked?'Review storyteller':<>{mode==='online'?'Gather the Party':'Begin Adventure'}</>}<Arrow/></RealmButton>;
+  :<RealmButton variant="primary" minWidth={240} disabled={busy||!complete||!s.world||!heroReady} onClick={begin}>{busy?'Preparing…':aiBlocked?'Review storyteller':<>{camp?'Save quest to camp':mode==='online'?'Gather the Party':'Begin Adventure'}</>}<Arrow/></RealmButton>;
 
  return <main key={revision} className="realm qs" aria-labelledby="qs-title">
   <div className="qs-scroll">
@@ -272,15 +295,15 @@ export default function QuestSetup({sampleAudio,library,mode,onBack,onStart,busy
       setResumeStep(null);
       if(resumeStep!==3||done[1]&&done[2])visit(resumeStep);
      }}}/>
-    :s.step===2?<HeroStep generating={summoning} hero={hero} role={role} setRole={role=>update({role})} pick={id=>update({hero:id,heroChosen:true})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
+    :s.step===2?<HeroStep taken={camp?.taken} generating={summoning} hero={hero} role={role} setRole={role=>update({role})} pick={id=>update({hero:id,heroChosen:true})} sheet={sheet} openSheet={()=>setSheet(true)} sealed={false}
      generator={<HeroGenerator setBusy={setSummoning} scope={creationScope} access={access} story={s.world} narrator={narrator} draft={s} update={update} previous={s.storyHero}
       onHero={(storyHero,heroRoll)=>{heroLibrary.remember(storyHero);update({hero:'story',heroChosen:true,storyHero,heroRoll});heading.current?.closest('.qs-scroll')?.scrollTo(0,0);}}/>}
      own={{library:heroLibrary,recall:ownHero=>update({ownHero,bench:{kind:'own'}}),saved:handmade?ownHeroPreset(s.ownHero,handmade,handmadeArt):null,open:openBench,story:savedIdea,
       editStory:()=>{if(s.storyHero)editIdea(s.storyHero)},ideas:s.world?()=>setShowIdeas(true):undefined}}/>
-    :<SetOutStep narrator={narrator} quickGuide={quick?<QuickGuide guise={s.guise} personality={s.personality} disabled={busy}
+    :<SetOutStep onEdit={quick?undefined:go} narrator={narrator} quickGuide={quick?<QuickGuide guise={s.guise} personality={s.personality} disabled={busy}
      onPick={(guise,personality)=>update({guise,personality})}/>:null} s={s} plan={plan} storyOptions={storyOptions} hero={hero} art={art.scene} thumb={art.thumb} painted={sceneView.painted} update={update} advanced={advanced} setAdvanced={advanced=>update({advanced})} mode={mode}/>}
   </div>
-  <footer className="qs-footer"><RealmButton disabled={summoning||busy} onClick={back}><BackArrow/><span>{bench||sheet?'Heroes':'Back'}</span></RealmButton>{quick||bench||sheet?null:<span className="creator-progress">{complete?'Ready to set out':'Choose in any order'} · {done.filter(Boolean).length} / 3</span>}{forward}</footer>
+  <footer className="qs-footer"><RealmButton disabled={summoning||busy} onClick={back}><BackArrow/><span>{bench||sheet?'Heroes':camp?'Camp':'Back'}</span></RealmButton>{quick||bench||sheet?null:<span className="creator-progress">{camp?`${camp.code} · ${camp.count} at camp`:complete?'Ready to set out':`Next · ${QUEST_STEPS[next]}`} · {done.filter(Boolean).length} / 3</span>}{forward}</footer>
   {showIdeas?<HeroIdeas scope={creationScope} story={story} narrator={narrator} generated={s.ideas} note={s.ideaNote} setNote={ideaNote=>update({ideaNote})} onGenerate={ideas=>update({ideas})} onEdit={editIdea} onClose={()=>setShowIdeas(false)}/>:null}
  </main>;
 }
@@ -364,11 +387,12 @@ export function HeroStep({hero,role,setRole,pick,sheet,openSheet,taken={},sealed
  </div>;
 }
 
-type SetOutProps={s:Saved;quickGuide:ReactNode;narrator:ReturnType<typeof masterProfile>;plan:ReturnType<typeof questPlan>;storyOptions:ReactNode;hero:HeroPreset;art:string;thumb:string;painted:boolean;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
-function SetOutStep({s,narrator,quickGuide,plan,storyOptions,hero,art,thumb,painted,update,advanced,setAdvanced,mode}:SetOutProps){
+type SetOutProps={onEdit?:(step:number)=>void;s:Saved;quickGuide:ReactNode;narrator:ReturnType<typeof masterProfile>;plan:ReturnType<typeof questPlan>;storyOptions:ReactNode;hero:HeroPreset;art:string;thumb:string;painted:boolean;update:(p:Partial<Saved>)=>void;advanced:boolean;setAdvanced:(v:boolean)=>void;mode:'solo'|'online'};
+function SetOutStep({s,narrator,onEdit,quickGuide,plan,storyOptions,hero,art,thumb,painted,update,advanced,setAdvanced,mode}:SetOutProps){
  const {story,summary}=plan;
  const personality=GAME_MASTER_PERSONALITIES[s.personality];
  const label=gameMasterLabel(narrator);
+ const edit=(step:number)=>onEdit?<button type="button" className="qs-link review-edit" aria-label={`Edit ${QUEST_STEPS[step]}`} onClick={()=>onEdit(step)}>Edit</button>:null;
  const seg=<T extends string>(label:string,value:T,items:readonly (readonly [T,string,string])[],set:(v:T)=>void)=><div className="qs-field">
   <span className="realm-eyebrow">{label}</span>
   <div className="qs-seg" role="radiogroup" aria-label={label}>{items.map(([id,name])=><button key={id} type="button" role="radio" aria-checked={value===id} className="realm-choice qs-seg-option" onClick={()=>set(id)}>{value===id?<CheckBadge/>:null}{name}</button>)}</div>
@@ -380,13 +404,13 @@ function SetOutStep({s,narrator,quickGuide,plan,storyOptions,hero,art,thumb,pain
     <span className="qs-setout-shadow" style={{left:'68%'}} aria-hidden="true"/>
     <img className="qs-setout-hero" src={hero.art} alt=""/>
    </section>
-   {quickGuide??<div className="qs-line realm-panel"><GameMasterPortrait profile={narrator}/><p><span className="realm-eyebrow">Game Master · {personality.label}</span><strong>{label}</strong>“{personality.opening}”</p></div>}
+   {quickGuide??<div className="qs-line realm-panel"><GameMasterPortrait profile={narrator}/><p><span className="realm-eyebrow">Game Master · {personality.label}</span><strong>{label}</strong>“{personality.opening}”</p>{edit(0)}</div>}
    {storyOptions}
   </div>
   <section className="qs-summary realm-panel" aria-label="Your quest">
    <div className="qs-summary-rows">
-    <div className="qs-summary-row"><WorldImage story={story} painted={painted} src={thumb} alt="" className="qs-summary-thumb"/><div><span className="realm-eyebrow">World</span><strong>{story.title}</strong><span>{settingLine(story)}</span></div></div>
-    <div className="qs-summary-row"><Portrait art={hero.art} face={hero.face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/><div><span className="realm-eyebrow">Hero</span><strong>{hero.name}</strong><span>{hero.className} · {hero.subclass}</span></div></div>
+    <div className="qs-summary-row"><WorldImage story={story} painted={painted} src={thumb} alt="" className="qs-summary-thumb"/><div><span className="realm-eyebrow">World</span><strong>{story.title}</strong><span>{settingLine(story)}</span></div>{edit(1)}</div>
+    <div className="qs-summary-row"><Portrait art={hero.art} face={hero.face} ratio={HERO_ART_RATIO} width={44} height={44} scale={1.6}/><div><span className="realm-eyebrow">Hero</span><strong>{hero.name}</strong><span>{hero.className} · {hero.subclass}</span></div>{edit(2)}</div>
    </div>
    {seg('Length',s.length,LENGTHS,v=>update({length:v}))}
    {summary?<p role="status" className="qs-note qs-fold">{summary}</p>:null}

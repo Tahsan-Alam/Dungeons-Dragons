@@ -39,8 +39,8 @@ export default function JournalDrawer({game,entries,thread,narratorName,host,tab
     return <li key={entry.key} className={`${e.kind} ${by?by.enemy?'foe':'ally':''}`}>{e.roll!==undefined?<span className="ph-log-die" aria-label={`d20 ${e.roll}`}>{e.roll}</span>:null}<p>{e.text}</p>{e.attack?<span className={`ph-log-result ${e.attack.hit?e.attack.critical?'crit':'hit':'miss'}`}>{e.attack.hit?`−${e.attack.damage}`:'Miss'}</span>:null}</li>;
    })}</ol>
    :tab==='dialogue'?<div className="ph-dialogue">
-    {thread.length?thread.map(entry=><div key={entry.id} className="ph-exchange"><p className="ph-asked">You asked: <span>{entry.question}</span></p><p className="ph-answer">“{entry.answer}”<small>{entry.local?'Built-in guidance':'AI guidance'}</small></p></div>)
-     :<p className="ph-note">Questions you ask {narratorName} appear here.</p>}
+    {thread.length?thread.map(entry=><div key={entry.id} className="ph-exchange"><p className="ph-asked">{entry.name??'You'} asked <span>{entry.question}</span></p><p className="ph-answer">“{entry.answer}”<small>{entry.local?'Built-in guidance':'AI guidance'}</small></p></div>)
+     :<p className="ph-note">Questions for {narratorName} appear here.</p>}
     <div className="ph-row">{host&&onNarrate?<button type="button" className="ph-secondary" disabled={pending||busy} onClick={()=>void tell()}><Icon name="sound" size={15}/>Tell this moment</button>:null}<button type="button" className="ph-secondary" onClick={onAsk}><Icon name="book" size={15}/>Ask {narratorName}</button></div>
    </div>
    :<div className="ph-story">
