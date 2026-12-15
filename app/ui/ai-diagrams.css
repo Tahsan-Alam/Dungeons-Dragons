@@ -1,0 +1,92 @@
+/* The field guide is available even when the server has no AI access. */
+.options-menu .diagram-link{
+ display:flex;align-items:center;gap:14px;width:100%;padding:0 18px 0 8px;margin:6px 0 3px;
+ background:linear-gradient(90deg,#112237b3,#152335ef 45%,#111e30ba),url('/art/world/creator-dawn.webp') center 47%/cover;
+ border:1px solid #50647a;border-radius:3px;text-align:left;color:#fff1d6
+}
+.options-menu .diagram-link:hover{border-color:#9cc9ea}
+.diagram-link img{width:64px;height:84px}
+.diagram-link span{flex:1;font:600 22px/1.2 var(--mk-body)}
+.diagram-link small{display:block;margin-top:3px;font:400 14px/1.3 var(--mk-ui);color:#d1dce6}
+.diagram-link b{display:flex;align-items:center;gap:9px;color:var(--mk-select);font:600 14px var(--mk-ui)}
+
+dialog.diagram-gallery{
+ padding:0;width:min(1520px,calc(100vw - 36px),calc((100dvh - 194px)*16/9));min-width:min(95vw,670px);
+ max-width:100vw;max-height:calc(100dvh - 24px);margin:auto;border:1px solid #667487;border-radius:3px;
+ color:var(--mk-ink);background:#101822;box-shadow:0 24px 90px #030610c9;overscroll-behavior:contain
+}
+.diagram-gallery::backdrop{background:#030911e8;backdrop-filter:blur(5px)}
+.diagram-stage{outline:none}
+.diagram-stage :is(header,nav,footer,.diagram-actions,.diagram-present-tools){display:flex;align-items:center;gap:8px}
+.diagram-stage header,.diagram-stage footer{justify-content:space-between;padding:10px 18px;gap:16px}
+.diagram-stage h2{font:600 20px/1.2 var(--mk-display);color:var(--mk-ink)}
+.diagram-stage nav{gap:2px}
+.diagram-stage :is(nav,header,footer,.diagram-present-tools) :is(button,a){
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:0 13px;
+ border:1px solid transparent;border-radius:3px;font:600 14px/1.2 var(--mk-ui);color:#c5d3e1;text-decoration:none;white-space:nowrap
+}
+.diagram-stage nav button[aria-pressed=true]{background:#24384e;border-color:#547699;color:#c1e3fc}
+.diagram-stage footer{border-top:1px solid #344457;font:400 14px/1.45 var(--mk-ui);color:#c6d0dd;padding-block:14px}
+.diagram-stage footer strong{display:block;color:#f2dbb0;font:600 18px/1.3 var(--mk-body);margin-bottom:2px}
+.diagram-stage .diagram-actions a{border-color:#415267}
+.diagram-stage .diagram-actions button{background:#284b68;border-color:#587a99;color:#fff1d6}
+.diagram-stage :is(header,footer,.diagram-present-tools) :is(button,a):hover{color:white;background:#334e69}
+.diagram-stage :focus-visible{outline:2px solid #ffe0a7;outline-offset:1px}
+.diagram-viewport{width:100%;aspect-ratio:16/9;overflow:auto;overscroll-behavior:contain;background:#080f19;scrollbar-width:thin}
+.diagram-stage .diagram-image{display:block;position:relative;cursor:zoom-in;max-width:none}
+.diagram-stage .diagram-image:focus-visible{outline-offset:-3px}
+.diagram-image img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}
+.diagram-image svg{position:absolute;bottom:8px;right:8px;color:#eddfc5;opacity:.8}
+.diagram-image:has(.lucide-zoom-out){cursor:zoom-out}
+@media(max-width:1100px),(max-height:760px){
+ .diagram-stage header,.diagram-stage footer{padding:7px 10px;gap:8px}
+ .diagram-stage :is(nav,header,footer) :is(button,a){padding-inline:8px}
+ .diagram-stage footer{flex-wrap:wrap;justify-content:center}
+ .diagram-stage footer>div:first-child{display:none}
+ .diagram-stage h2{font-size:17px}
+ dialog.diagram-gallery{width:min(calc(100vw - 24px),calc((100dvh - 140px)*16/9));min-width:min(95vw,550px)}
+}
+@media(max-width:720px){
+ dialog.diagram-gallery{width:calc(100vw - 12px);min-width:0}
+ .diagram-stage header{flex-wrap:wrap;gap:0}
+ .diagram-stage nav{order:3;width:100%;justify-content:space-between;flex-wrap:wrap}
+ .diagram-gallery .diagram-stage nav button{font-size:13px;padding-inline:4px;flex:auto}
+ .options-menu .diagram-link{display:grid;grid-template-columns:60px 1fr;gap:3px 8px;padding:0 10px 0 0}
+ .diagram-link img{grid-row:span 2;height:80px;width:60px}
+ .diagram-link small{display:none}
+ .diagram-link span{align-self:end}
+ .diagram-link b{align-self:start}
+ .diagram-stage .diagram-actions{display:grid;grid-template-columns:repeat(2,1fr);width:100%}
+ .diagram-stage footer{padding:14px}
+ .diagram-stage footer>div:first-child{display:block}
+}
+@media(max-width:369px){
+ .diagram-stage header{padding-inline:5px}
+ .diagram-gallery .diagram-stage nav button{font-size:12px;padding-inline:1px}
+}
+@media(max-height:540px){
+ dialog.diagram-gallery{width:100vw;max-height:100dvh;border:0}
+ .diagram-stage header{padding:2px 8px}
+ .diagram-stage header h2,.diagram-stage footer>div:first-child{display:none}
+ .diagram-stage nav{order:initial;width:auto;flex:1;justify-content:center}
+ .diagram-stage .diagram-actions{display:flex;width:auto;flex-wrap:wrap;justify-content:center;gap:4px}
+ .diagram-stage footer{padding:3px}
+ .diagram-viewport{width:min(100%,calc((100dvh - 95px)*16/9));margin:auto}
+}
+
+/* Full-window fallback for browsers that don't support the Fullscreen API. */
+dialog.diagram-gallery[data-presenting=true]{
+ width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;background:#000
+}
+.diagram-gallery[data-presenting=true] .diagram-stage{
+ position:relative;width:100%;height:100%;display:grid;place-items:center;background:#000
+}
+.diagram-gallery[data-presenting=true] :is(header,footer){display:none}
+.diagram-gallery[data-presenting=true] .diagram-viewport{width:min(100vw,calc(100dvh*16/9));overflow:hidden}
+.diagram-gallery[data-presenting=true] .diagram-image{cursor:pointer;outline:none}
+.diagram-stage .diagram-present-tools{
+ position:absolute;bottom:max(12px,env(safe-area-inset-bottom));padding:3px;gap:2px;
+ border:1px solid #435263;border-radius:4px;background:#101822f5;color:#f1e5cf;font:600 14px var(--mk-ui)
+}
+.diagram-stage[data-idle=true] .diagram-present-tools:not(:has(:focus-visible)){opacity:0;pointer-events:none}
+.diagram-stage[data-idle=true] .diagram-image{cursor:none}

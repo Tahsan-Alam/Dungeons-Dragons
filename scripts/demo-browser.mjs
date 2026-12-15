@@ -760,6 +760,69 @@ async function titleAudio(page,origin){
   console.log('First press mute, mix restoration and direct sound settings passed');
 }
 
+async function aiDiagrams(page, origin) {
+  const requests=[];
+  page.on('request',r=>{if(r.url().includes('/ai-pipeline/'))requests.push(r.url())});
+  await page.goto(origin);
+  await page.locator('.title-screen[aria-busy="false"]').waitFor();
+  await click(page,/^Game settings$/);
+  await page.getByRole('tab',{name:'AI Features'}).click();
+  const launch=page.getByRole('button',{name:/How AI works/});
+  const gallery=page.getByRole('dialog',{name:'How AI works'});
+  const image=gallery.locator('img');
+  const capture=async name=>{
+    if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/realms-qa/diagrams-'+name+'.png'});
+  };
+  const download=async label=>{
+    const link=gallery.getByRole('link',{name:label,exact:true});
+    const file=await link.getAttribute('href');
+    const [result]=await Promise.all([page.waitForEvent('download'),link.click()]);
+    assert.ok(readFileSync(await result.path()).equals(readFileSync('public'+file)),file);
+    await result.delete();
+  };
+  await launch.waitFor();
+  assert.deepEqual(requests,[]);
+  for(const [width,height] of screens){
+    await page.setViewportSize({width,height});
+    await launch.scrollIntoViewIfNeeded();
+    await capture('settings-'+width);
+    await launch.click();
+    await gallery.waitFor();
+    await image.evaluate(el=>el.decode());
+    await capture('gallery-'+width);
+    assert.ok(await gallery.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Gallery overflow at '+width);
+    await click(page,'Zoom in');
+    await page.getByRole('button',{name:'Fit diagram'}).click();
+    if(width===1366){
+      for(const name of ['Overview','Creation','Art','Gameplay','Audio']){
+        await gallery.getByRole('button',{name,exact:true}).click();
+        await image.evaluate(el=>el.decode());
+        assert.equal(await gallery.locator('nav [aria-pressed=true]').innerText(),name);
+        assert.equal(await gallery.getByRole('link',{name:'SVG'}).getAttribute('href'),await image.getAttribute('src'));
+        await download('4K PNG');
+        await download('SVG');
+      }
+    }else if(width===390){
+      await download('Download all');
+    }
+    await click(page,/^Present$/);
+    await gallery.locator('.diagram-present-tools').waitFor();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    assert.match(await image.getAttribute('src'),/01-Creation/);
+    await image.click();
+    assert.match(await image.getAttribute('src'),/02-Illustrations/);
+    await click(page,'Previous diagram');
+    await click(page,/^Exit$/);
+    await gallery.getByRole('button',{name:'Creation',pressed:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await gallery.waitFor({state:'detached'});
+    assert.ok(await launch.evaluate(el=>el===document.activeElement));
+  }
+  await page.close();
+  console.log('AI diagram browsing, downloads, zoom and presentation passed');
+}
+
 async function campTrailer(page, origin) {
   const movie='**/trailer/roll-for-persuasion.mp4';
   const requests=[];
@@ -1560,6 +1623,7 @@ try {
   }
   await titleAudio(await browser.newPage({reducedMotion:'reduce'}),origin);
   await campTrailer(await player(),origin);
+  await aiDiagrams(await player(),origin);
   await recoverAI(await player(), origin);
   await gameMasterReveal(await player('no-preference'), await player('reduce'), origin);
   await draftControls(await player(),origin);
