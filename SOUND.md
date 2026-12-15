@@ -79,9 +79,18 @@ Budget: the whole set is about 18 MB (music 15 MB). Music is 96 kb/s stereo, amb
 
 When creating a world, ask for **fart sound effects**, **bell sounds** or **bubble noises** to give it a matching instrument. For example, “make all the sounds effects farts” gives footsteps, powers, creature calls and other play cues their own variations of a sputtering sound. A plucked melody answers a bass line played on that instrument. The dance changes pace at dusk and in danger. Interface sounds, spoken narration, ambient beds and the short road and ending pieces retain their usual roles.
 
-The approved story stores a small theme identifier. `app/ui/sound/world-score.ts` synthesizes the tune and cues locally, including while generation is off, pending or unavailable. Music and effects keep their independent mute and volume controls. The optional FAL path adds the theme to the existing effects prompts, keeps the same number and duration of jobs, and caches themed clips separately. The local instrument stays in the mix when a generated effect arrives so the player’s chosen sound remains recognizable. Raw world descriptions stay out of the sound requests.
+The approved story stores a small theme identifier. `app/ui/sound/world-score.ts` synthesizes the tune and cues locally, including while generation is off, pending or unavailable. Music and effects keep their independent mute and volume controls. The optional FAL path uses the approved sound plan when available. The local instrument stays in the mix when a generated effect arrives so the player’s chosen sound remains recognizable. Raw world descriptions stay out of the sound requests.
 
-Generated effects under Game settings → AI Features opts into chapter preparation through `POST /api/audio/prepare`. The server uses bounded template prompts, durable queue jobs, shared spending reservations and R2 clips; the existing cue timing selects ready generated audio or the local recording. Room preparation is host-only and all seats share a manifest. Fixture mode uses the catalogue recordings without provider calls. See [FAL-SETUP.md](FAL-SETUP.md).
+Generated effects under Game settings → AI Features opts into chapter preparation through `POST /api/audio/prepare`. Luna writes an acoustic direction alongside each new world and prioritizes explicit requests. For example, a squeak requested for footsteps plays on every walking surface. The server reuses matching recordings across adventures and submits only missing effects, up to ten new two-second clips per chapter. It uses durable queue jobs, shared spending reservations and R2 clips. The existing cue timing selects ready generated audio or the local recording. Room preparation is host-only and all seats share a manifest. Fixture mode uses the catalogue recordings without provider calls. See [FAL-SETUP.md](FAL-SETUP.md).
+
+**Choosing a trigger.** Ask for a sound when something happens. For example, "The Ice Slime squelches as it moves and cracks like breaking glass when it attacks. The bridge creaks underfoot." The game can distinguish the following events.
+
+- Movement on grass, wood, stone and water, plus entering and leaving structures.
+- Movement, strikes, hurt reactions and defeat for named enemies. Boss warnings, releases and falls have separate triggers.
+- Hero and enemy turns, critical hits, misses, guards, clashes, revivals, specific attacks and spells, summons and skill check results.
+- Wall breaks, thorns, landmarks, waystones, relics, closing rifts, rescuing captives, chapter events, victory and defeat.
+
+These are short effects. Music, continuous ambience, narration and interface audio keep their existing controls. The director uses the outgoing board's clips for door and gateway transitions. Reopening a save does not play earlier actions.
 
 ## Next
 

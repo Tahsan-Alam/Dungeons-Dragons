@@ -20,15 +20,17 @@ export class MemorySfxStore implements SfxStore {
  async savePack(pack:SfxPack){if(!this.packs.has(pack.id))this.packs.set(pack.id,structuredClone(pack));}
  async claimPoll(id:string,now:number){if((this.polls.get(id)??0)>now)return false;this.polls.set(id,now+3000);return true;}
 }
-export interface SfxMedia {put(id:string,bytes:Uint8Array,contentType:string):Promise<void>;get(id:string):Promise<{bytes:ArrayBuffer;contentType:string}|null>}
+export interface SfxMedia {has(id:string):Promise<boolean>;put(id:string,bytes:Uint8Array,contentType:string):Promise<void>;get(id:string):Promise<{bytes:ArrayBuffer;contentType:string}|null>}
 export class R2SfxMedia implements SfxMedia {
  private bucket:R2Bucket;
  constructor(bucket:R2Bucket){this.bucket=bucket;}
+ async has(id:string){return !!(await this.bucket.head('sfx/'+id));}
  async put(id:string,bytes:Uint8Array,contentType:string){await this.bucket.put('sfx/'+id,bytes,{httpMetadata:{contentType}});}
  async get(id:string){const obj=await this.bucket.get('sfx/'+id);return obj?{bytes:await obj.arrayBuffer(),contentType:obj.httpMetadata?.contentType??'application/octet-stream'}:null;}
 }
 export class MemorySfxMedia implements SfxMedia {
  files=new Map<string,{bytes:ArrayBuffer;contentType:string}>();
+ async has(id:string){return this.files.has(id);}
  async put(id:string,bytes:Uint8Array,contentType:string){this.files.set(id,{bytes:Uint8Array.from(bytes).buffer,contentType});}
  async get(id:string){return this.files.get(id)??null;}
 }

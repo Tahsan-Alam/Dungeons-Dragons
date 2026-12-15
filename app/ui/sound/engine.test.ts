@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {setImmediate} from 'node:timers/promises';
+import {namedCue} from '../../../game/sound-pack.ts';
 import {sound} from './engine.ts';
 import {worldSong,worldEffect,SCORE_RATE} from './world-score.ts';
 import {WORLD_SOUND_THEMES} from '../../../game/world-sound.ts';
@@ -29,7 +30,7 @@ test('muted buses skip downloads and obsolete music never starts after a fast sc
   createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},setTargetAtTime(){}}};}
   createBufferSource(){return {buffer:{id:-1},playbackRate:{value:1},connect(){},disconnect(){},start(){started.push(this.buffer.id)},stop(){}};}
   createBuffer(_channels:number,size:number){return {id:size,getChannelData:()=>new Float32Array(size)};}
-  async decodeAudioData(bytes:ArrayBuffer){return {id:new Uint8Array(bytes)[0],duration:1};}
+  async decodeAudioData(bytes:ArrayBuffer){return {id:new Uint8Array(bytes)[0],duration:1,numberOfChannels:1,getChannelData:()=>new Float32Array([.5])};}
  }
  const browser=Object.assign(new EventTarget(),{AudioContext:AudioGraph});
  const page=Object.assign(new EventTarget(),{hidden:false});
@@ -90,4 +91,17 @@ test('muted buses skip downloads and obsolete music never starts after a fast sc
  sound.setMusic('reach-day');sound.play('v-imp',{variation:1});
  assert.deepEqual(requests.slice(9).map(x=>x.url),['/audio/music/reach-day.mp3','/audio/sfx/v-imp-1.mp3']);
  sound.setMusic(null);
+ // A named enemy has priority over a general cue only for that enemy.
+ const first=requests.length;
+ sound.installGenerated({'enemy-steps':'/api/audio/clips/'+'a'.repeat(64),
+  [namedCue('enemy-steps','Ice Slime')]:'/api/audio/clips/'+'b'.repeat(64)});
+ for(const request of requests.slice(first))request.complete();
+ await setImmediate();
+ sound.play('step-stone',{effect:'enemy-steps',enemy:'ice slime'});
+ sound.play('step-stone',{effect:'enemy-steps',enemy:'forest imp'});
+ assert.deepEqual(started.slice(-2),[first+1,first]);
+ const before=started.length;
+ sound.clearGenerated();
+ sound.play('step-stone',{effect:'structure-exit',generatedOnly:true});
+ assert.equal(started.length,before);
 });

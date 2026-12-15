@@ -199,3 +199,36 @@ test('the world writer supplies reusable assets for arbitrary settings and revis
  assert.equal(edited.source,'openai');
  assert.deepEqual(edited.guide?.proposal?.story?.visualTheme,{...visualTheme,chest:'black lacquer piano case'});
 });
+
+test('Luna supplies a bounded MMAudio plan in the world response and preserves it through guided revisions',async()=>{
+ const inferred={prompt:'Ice sheets crack with a long glassy ring',requests:[]};
+ const requested={...inferred,requests:[{cue:'chest',prompt:'Two high duck quacks'}]};
+ const base=creationFixture(input).story!;
+ let calls=0;
+ const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async(_url,options)=>{
+  const body=JSON.parse(String(options?.body)),context=JSON.parse(body.input);
+  assert.equal(body.model,'gpt-6-luna');
+  assert.match(context.task,/MMAudio/);
+  assert.match(context.task,/Infer prompt/);
+  const schema=body.text.format.schema.properties;
+  const story=schema.story??schema.guide.properties.proposal.anyOf[0].properties.story.anyOf[0];
+  assert.ok(story.required.includes('soundPlan'));
+  assert.equal(story.properties.soundPlan.properties.requests.maxItems,10);
+  const targets=story.properties.soundPlan.properties.requests.items;
+  assert.ok(targets.required.includes('enemy'));
+  for(const cue of ['enemy-steps','enemy-attack','enemy-hurt','boss-warning','check-pass','turn-yours','structure-enter']){
+   assert.ok(targets.properties.cue.enum.includes(cue));
+  }
+  assert.match(context.task,/all ONLY/);
+  calls++;
+  if(context.action==='story')return envelope({reply:'An ice palace.',story:{...base,soundPlan:inferred}});
+  assert.deepEqual(context.story.soundPlan,inferred);
+  assert.match(context.message,/quacks/);
+  return envelope({reply:'Quack!',guide:{proposal:{baseVersion:3,narrator:null,hero:null,story:{...base,soundPlan:requested}}}});
+ });
+ const first=await ai.createDraft({...input,prompt:'An ice palace at the far pole.'});
+ assert.deepEqual(first.story?.soundPlan,inferred);
+ const edit=await ai.createDraft({...input,action:'guide',focus:'story',story:first.story,draftVersion:3,message:'Opening a chest makes two high duck quacks.'});
+ assert.deepEqual(edit.guide?.proposal?.story?.soundPlan,requested);
+ assert.equal(calls,2);
+});

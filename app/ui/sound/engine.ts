@@ -6,10 +6,11 @@ import {CUES,MUSIC_ONCE,ambienceUrl,cueUrl,musicUrl,type AmbienceName,type Bed,t
 
 import {validGeneratedUrl,limitAudio} from './generated-audio.ts';
 import {SCORE_RATE,worldEffect,worldSong} from './world-score.ts';
-import type {WorldSoundTheme} from '../../../game/world-sound.ts';
+import {effectFor,namedCue,type GeneratedCue} from '../../../game/sound-pack.ts';
+import type {EventEffect,WorldSoundTheme} from '../../../game/world-sound.ts';
 
 export interface SoundLevels {music:number;ambience:number;effects:number;interface:number}
-export interface PlayOptions {/** Seconds from now. */delay?:number;gain?:number;/** Playback rate before the cue's own pitch spread. */rate?:number;/** Which variation (1-based); random otherwise. */variation?:number}
+export interface PlayOptions {effect?:EventEffect;enemy?:string;generatedOnly?:boolean;/** Seconds from now. */delay?:number;gain?:number;/** Playback rate before the cue's own pitch spread. */rate?:number;/** Which variation (1-based); random otherwise. */variation?:number}
 
 const FADE=1.6;
 
@@ -153,11 +154,12 @@ class SoundEngine{
   return buffer;
  }
  clearGenerated(){this.generatedEpoch++;this.generated.clear();}
- installGenerated(clips:Partial<Record<CueName,string>>){
+ installGenerated(clips:Partial<Record<CueName|GeneratedCue,string>>){
   if(!this.ctx||!this.audible('effects'))return;
   const epoch=this.generatedEpoch;
   for(const [name,url] of Object.entries(clips)){
-   if(!(name in CUES)||CUES[name as CueName].bus!=='effects'||!validGeneratedUrl(url))continue;
+   const allowed=name==='all'||effectFor(name)||(Object.hasOwn(CUES,name)&&CUES[name as CueName].bus==='effects');
+   if(!allowed||!validGeneratedUrl(url))continue;
    void this.load(url).then(buffer=>{
     if(!buffer||buffer.duration<=0||buffer.duration>4||epoch!==this.generatedEpoch)return;
     const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
@@ -173,6 +175,12 @@ class SoundEngine{
  play(name:CueName,options:PlayOptions={}){
   const ctx=this.ctx,cue:Cue=CUES[name];
   if(!ctx||this.pausedForVideo||!this.on[cue.bus]||this.levels[cue.bus]<=0||document.hidden)return;
+  const effect=options.effect;
+  const specific=effect&&cue.bus==='effects'
+   ? (options.enemy?this.generated.get(namedCue(effect,options.enemy)):undefined)??this.generated.get(effect)
+   : undefined;
+  const generated=specific??this.generated.get(options.generatedOnly?'all':name);
+  if(options.generatedOnly&&!generated)return;
   let variation=options.variation??1;
   if(options.variation===undefined&&cue.variations>1){
    const last=this.lastVariation.get(name);
@@ -182,7 +190,7 @@ class SoundEngine{
   const at=ctx.currentTime+(options.delay??0),epoch=this.effectEpoch;
   // A provider can capture the action but miss the requested timbre. Keep
   // the world's instrument audible and layer the generated detail underneath.
-  const accent=this.themedEffect(name,variation),generated=this.generated.get(name);
+  const accent=specific?undefined:this.themedEffect(name,variation);
   const playBuffer=(buffer:AudioBuffer|null|undefined,mix=1)=>{
    if(!buffer||!this.ctx||epoch!==this.effectEpoch||document.hidden||!this.on[cue.bus]||this.levels[cue.bus]<=0||this.ctx.currentTime>at+.25)return;
    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
