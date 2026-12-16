@@ -33,9 +33,9 @@ export function bearer(request:Request) {
   if(!value || !/^Bearer [a-f0-9]{64}$/.test(value))throw new RoomError('Reconnect to your room to continue.',401,'UNAUTHORIZED');
   return value.slice(7);
 }
-// Only routes that carry a whole reviewed world need the larger envelope.
-export async function body(request:Request,kind:'command'|'world'='command'):Promise<Record<string,unknown>> {
-  const limit=kind==='world'?16_384:8_192;
+// A room setup can contain both a reviewed world and several UTF-8 character briefs.
+export async function body(request:Request,kind:'command'|'world'|'setup'='command'):Promise<Record<string,unknown>> {
+  const limit=kind==='setup'?49_152:kind==='world'?16_384:8_192;
   const origin=request.headers.get('origin');
   if(origin && origin!==new URL(request.url).origin)throw new RoomError('Use this game’s own page to make changes.',403,'ORIGIN_MISMATCH');
   if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))throw new RoomError('Send this request as JSON.',415,'INVALID_CONTENT_TYPE');

@@ -160,3 +160,11 @@ html:root[data-color-mode][data-theme] body .realm button.camp-remove:is(:hover,
  .jp-waiting{padding:0}
 }
 @media(max-width:500px){.jp-main{grid-template-columns:minmax(0,1fr)}}
+
+.camp-prep{padding:12px 16px}
+.camp-tasks{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #303b48}
+.camp-tasks span:first-child{min-width:0}
+.camp-tasks small{display:block}
+.camp-tasks b{font:600 18px/1.25 var(--realm-serif)}
+@media(max-width:930px){.camp-title{order:-2}.camp-invite{order:-1}.camp-art{order:1}.camp-prep,.camp-seats{order:0}}
+@media(min-width:931px){.camp-content{min-height:485px}}

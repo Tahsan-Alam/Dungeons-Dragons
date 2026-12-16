@@ -31,3 +31,31 @@
 @keyframes keeper-mark{from{stroke-opacity:.45}to{stroke-opacity:1}}
 @media (prefers-reduced-motion:reduce){.keeper-plan .keeper-edge,.keeper-plan .keeper-quarry{animation:none}}
 .game-board .board-actor.defeated.yielded{opacity:.85}
+
+/* Interactive silhouettes live above the paint so scenery never swallows a tap. */
+.board-object{cursor:pointer}
+.board-object:focus-visible{outline:none}
+.board-object:hover rect,.board-object:focus-visible rect{
+ stroke:var(--world-marker,#f1c46e);stroke-width:2.5;vector-effect:non-scaling-stroke;
+ fill:#ffd37e;fill-opacity:.12
+}
+.game-board .board-object:focus-visible rect{stroke-width:3.5;stroke-dasharray:4 2}
+html[data-color-mode][data-theme] dialog.modal.board-choice{width:min(390px,calc(100% - 24px))}
+html[data-color-mode][data-theme] dialog.modal.board-choice .modal-head{padding:12px 16px;gap:12px}
+html[data-color-mode][data-theme] dialog.modal.board-choice .modal-head h2{font-size:20px}
+html[data-color-mode][data-theme] dialog.modal.board-choice::backdrop{background:rgba(5,8,12,.32);backdrop-filter:none}
+html[data-color-mode][data-theme] dialog.modal.board-choice.approaching{margin-block:auto max(12px,env(safe-area-inset-bottom))}
+html[data-color-mode][data-theme] dialog.modal.board-choice.approaching::backdrop{background:rgba(5,8,12,.12)}
+.board-options{display:grid;gap:10px;padding:14px 16px 16px;font-size:14px;line-height:1.5}
+.board-options p{margin:0}
+.board-step{font-size:13px;color:var(--forest);text-wrap:pretty}
+.board-step[data-danger=true]{color:var(--warning)}
+.board-confirm{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.board-confirm .button{flex:1 1 auto;min-height:44px;font-size:13px;padding:9px 12px;white-space:normal}
+.board-pick{display:flex;gap:10px;align-items:center;text-align:left;color:var(--ink);background:var(--surface-raised);border:1px solid var(--line-strong);padding:8px;border-radius:var(--button-radius);line-height:1.35}
+.board-pick[data-target=true]{background:var(--accent-soft);border-color:var(--forest)}
+.board-pick:is(:hover,:focus-visible){border-color:var(--ink)}
+.board-pick>svg{width:40px;height:40px;flex-shrink:0}
+.board-pick>span{font-size:14px;overflow-wrap:anywhere}
+.board-pick small{display:block;font-size:12px;opacity:.8}
+.board-pick b{margin-left:auto;color:var(--forest);font-size:12px;max-width:42%;text-align:right}

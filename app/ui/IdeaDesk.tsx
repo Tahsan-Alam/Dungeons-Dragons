@@ -1,4 +1,5 @@
 'use client';
+import {PLAYER_PROMPT_LIMIT} from '../../game/player-prompt.ts';
 import {useEffect,useRef,useState} from 'react';
 import type {RoomView,Session,TrialAction} from '../../game/types';
 import type {TrialPlan} from '../../game/trials';
@@ -42,7 +43,7 @@ export default function IdeaDesk({plans,room,session,onTrial,onBack,onClose}:{
    <div className="gm-ask-head"><span className="gm-speaker">Try an idea</span><button type="button" disabled={busy} className="gm-link" onClick={onBack}>Back to questions</button></div>
    <form className="gm-custom" onSubmit={e=>{e.preventDefault();void propose()}}>
     <label htmlFor="gm-intent">What would you like to try?</label>
-    <input id="gm-intent" maxLength={400} value={text} disabled={busy} onChange={e=>{setText(e.target.value);select(undefined);setMessage('')}}
+    <input id="gm-intent" maxLength={PLAYER_PROMPT_LIMIT} value={text} disabled={busy} onChange={e=>{setText(e.target.value);select(undefined);setMessage('')}}
      placeholder={plans.some(p=>p.action.skill==='search')?'I search the area for supplies…':approaches[0].label+'…'}/>
     <div className="gm-actions left"><button type="submit" className="gm-secondary small" disabled={!text.trim()||busy}>Preview idea</button></div>
    </form>

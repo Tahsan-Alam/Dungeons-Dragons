@@ -48,21 +48,21 @@ export default function GuideBook({onClose,onCustomize,moveKeys,panKeys}:Props){
  const pages:[ReactNode,ReactNode][]=[
   [<>
    <h3>Your turn</h3>
-   <p className="gb-lede">Every hero moves, then does one thing. That’s a turn.</p>
+   <p className="gb-lede">Move and take one action, in either order.</p>
    <ol className="gb-steps">
     <li><span className="gb-ink">{STEP_ICONS.move}</span><div><b>1 · Move</b><span>Choose a lit tile{moveKeys?<span className="desk-only"> or use <kbd>{moveKeys}</kbd></span>:null}. Each step spends some of your movement.</span></div></li>
-    <li><span className="gb-ink">{STEP_ICONS.act}</span><div><b>2 · One action</b><span>Attack, use your power, guard, or drink a potion.</span></div></li>
+    <li><span className="gb-ink">{STEP_ICONS.act}</span><div><b>2 · One action</b><span>Open <strong>Abilities</strong> to check range, uses and when powers return.</span></div></li>
     <li><span className="gb-ink">{STEP_ICONS.end}</span><div><b>3 · End turn</b><span>Then everyone else takes theirs. Companions and foes play themselves.</span></div></li>
    </ol>
-   <div className="gb-goal"><span className="gb-goal-title">Each chapter</span><ol className="gb-chain">{STATIONS.map(([icon,label])=><li key={label}><i>{icon}</i>{label}</li>)}</ol><p>Take each chapter’s shard; the last gateway ends the tale.</p></div>
+   <div className="gb-goal"><span className="gb-goal-title">Each chapter</span><ol className="gb-chain">{STATIONS.map(([icon,label])=><li key={label}><i>{icon}</i>{label}</li>)}</ol><p>Tap a chest or door to approach it. Tap again to loot or enter.</p></div>
   </>,<>
    <h3>The board</h3>
-   <p className="gb-lede">Look around before you move. Nothing here costs your turn.</p>
+   <p className="gb-lede">Check <strong>Pack</strong> for loot, lantern light and how to revive.</p>
    <ul className="gb-list">
     <li>{BOARD_ICONS.look}<span><strong>Look around:</strong> drag the board{panKeys?<span className="desk-only"> or use <kbd>{panKeys}</kbd></span>:null}, and scroll or pinch to come closer.</span></li>
     <li>{BOARD_ICONS.way}<span>Preview a walk on a lit tile. <strong>Sites</strong> finds runes and landmarks. After a foe falls, open <strong>Gear</strong> to choose a relic.</span></li>
     <li>{BOARD_ICONS.map}<span><strong>Scene or map:</strong> <em>Map</em> beside the zoom turns the board to the tactical map from above. Same board, same keys.</span></li>
-    <li>{BOARD_ICONS.foe}<span>Select a foe to see its plan and attack odds. In new adventures, <strong>follow up</strong> on an ally’s hit for advantage and +3 damage, or <strong>Guard</strong> beside them for +2 to their armour.</span></li>
+    <li>{BOARD_ICONS.foe}<span>Tap overlapping figures to pick a target. In new adventures, <strong>follow up</strong> on an ally’s hit for advantage and +3 damage, or <strong>Guard</strong> beside them for +2 to their armour.</span></li>
     <li>{BOARD_ICONS.journal}<span><strong>The journal</strong> keeps the tale so far, your questions to the Game Master and the story’s pace.</span></li>
     <li>{BOARD_ICONS.leave}<span><strong>Leave the table</strong> with the arrow at the top right (on a phone: Game settings, then <em>Save &amp; return</em>). Your game is kept.</span></li>
    </ul>

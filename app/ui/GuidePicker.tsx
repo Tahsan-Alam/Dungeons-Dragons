@@ -18,7 +18,7 @@ export default function GuidePicker({guides,onPick,onRandom,onDelete,onClose,err
  const [query,setQuery]=useState(''),[selection,setSelection]=useState(new Set<string>());
  const drag=useRef<boolean|null>(null),mousePick=useRef('');
  const entries=saved?guides:presets;
- const shown=entries.filter(g=>[g.name,g.personality,g.prompt,GUIDES[g.guise][1]].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
+ const shown=entries.filter(g=>[g.name,g.personality,g.temperament,g.prompt,GUIDES[g.guise][1]].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
  function reset(){setSelection(new Set());setManage(false);setConfirm(false);setQuery('');drag.current=null}
  function mark(id:string,add:boolean){
   setSelection(current=>{const next=new Set(current);if(add)next.add(id);else next.delete(id);return next});
@@ -65,7 +65,7 @@ export default function GuidePicker({guides,onPick,onRandom,onDelete,onClose,err
        onPointerEnter={e=>{if(manage&&e.buttons===1&&drag.current!==null)mark(g.id,drag.current)}}
        onClick={e=>{if(!manage)onPick(g);else if(!e.detail||mousePick.current!==g.id)mark(g.id,!selected);mousePick.current=''}}>
        <GuideImage showMissing profile={{...gameMasterProfile(g.personality,g.name,g.guise),portrait:g.portrait}} draggable={false} loading="lazy"/>
-       <strong>{g.name}</strong><span>{GAME_MASTER_PERSONALITIES[g.personality].label}</span>
+       <strong>{g.name}</strong><span>{g.temperament??GAME_MASTER_PERSONALITIES[g.personality].label}</span>
        {manage?<i aria-hidden="true">{selected?<Check size={14}/>:null}</i>:null}
       </button>;
      })}

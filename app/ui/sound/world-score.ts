@@ -7,6 +7,11 @@ export const SCORE_RATE=24000;
 type Instrument=WorldSoundTheme|'pluck';
 const turn=Math.PI*2;
 
+// A bubble rings upward as a drop enters water.
+function plink(time:number,pitch:number){
+ return time<0?0:Math.min(1,time*1100)*Math.exp(-time*54)*Math.sin(turn*pitch*(time+.0037*(Math.exp(-time*121)-1)));
+}
+
 function note(voice:Instrument,hz:number,duration:number,glide=false){
  const length=Math.round(duration*SCORE_RATE),samples=new Float32Array(length);
  const step=hz*turn/SCORE_RATE;
@@ -25,6 +30,33 @@ function note(voice:Instrument,hz:number,duration:number,glide=false){
    const flap=(.55+.45*Math.sin(.5*phase))*(.76+.24*Math.sin(turn*(7+hz*.04)*t));
    const buzz=Math.tanh(2.9*Math.sin(phase)+.9*Math.sin(3*phase)+air);
    sample=(flap*(buzz+.24*Math.sin(5*phase))+.22*air)*(1-x*x)*.68;
+  }else if(voice==='droplets'){
+   // A soft impact, a trapped air bubble and a smaller returning droplet.
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   air=.56*air+.44*(seed/2147483648-1);
+   const echo=t-duration*.41;
+   sample=.6*air*(Math.exp(-t*42)+(echo<0?0:.4*Math.exp(-echo*68)))+
+    .85*plink(t-.004,hz)+.32*plink(t-.009,hz*.56)+.16*plink(t-.025,hz*2.1)+.32*plink(echo,hz*1.38);
+  }else if(voice==='thunder'||voice==='water'||voice==='fire'){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   const noise=seed/2147483648-1;
+   air+=((voice==='thunder'?.045:.32)*(noise-air));
+   phase+=step*(1-.6*x);
+   if(voice==='thunder')sample=(air*2+.32*Math.sin(phase))*Math.exp(-3*x);
+   else if(voice==='water')sample=.65*plink(t,hz*3.7)+(air+.16*Math.sin(phase*(1+x)))*Math.sin(Math.PI*Math.sqrt(x));
+   else sample=(air*.5+(noise>.91?.55:0))*Math.exp(-2*x);
+  }else if(voice==='laser'||voice==='drum'){
+   phase+=step*(voice==='laser'?2.5*Math.exp(-4*x):1+3*Math.exp(-25*x));
+   sample=Math.sin(phase)*Math.exp(-4*x);
+  }else if(voice==='retro'){
+   phase+=step*(x<.3?1:x<.6?1.5:2);
+   sample=.45*Math.sign(Math.sin(phase))*(1-x);
+  }else if(voice==='ghost'||voice==='cat'){
+   phase+=step*(1+.5*Math.sin(Math.PI*x)+.04*Math.sin(turn*8*t));
+   sample=(.6*Math.sin(phase)+.22*Math.sin(phase*(voice==='cat'?3:1.03)))*Math.sin(Math.PI*x);
+  }else if(voice==='metal'){
+   phase+=step;
+   sample=(.4*Math.sin(phase)+.32*Math.sin(3.17*phase)+.22*Math.sin(4.23*phase))*Math.exp(-5*x);
   }else if(voice==='bubble'){
    phase+=step*(1+x*(glide?3:.55));
    sample=Math.sin(phase)*Math.exp(-4*x);
@@ -35,7 +67,7 @@ function note(voice:Instrument,hz:number,duration:number,glide=false){
    phase+=step;
    sample=(.6*Math.sin(phase)+.3*Math.sin(2*phase)+.1*Math.sin(3*phase))*Math.exp(-4*x);
   }
-  samples[i]=envelope*sample;
+  samples[i]=envelope*Math.max(-1,Math.min(1,sample));
  }
  return samples;
 }
@@ -44,8 +76,15 @@ export function worldEffect(theme:WorldSoundTheme,cue:CueName,variation:number){
  const hash=hashSound(cue+'-'+variation);
  const short=cue.startsWith('step-'),long=cue.startsWith('v-')||cue.startsWith('keeper-')||cue==='gateway';
  const duration=short?.1:long?.48:.19+(hash%13)/100;
- const hz={fart:68,bell:480,bubble:240}[theme]*(1+((hash>>>8)%80)/100)*(cue.startsWith('keeper-')?.6:cue.startsWith('v-')?1.55:1);
+ const hz={fart:68,bell:480,bubble:240,thunder:85,laser:510,retro:290,ghost:330,metal:390,drum:95,water:245,droplets:840,fire:150,cat:440}[theme]*(1+((hash>>>8)%80)/100)*(cue.startsWith('keeper-')?.6:cue.startsWith('v-')?1.55:1);
  const samples=note(theme,hz,duration,true);
+ if(theme==='droplets'){
+  // Two faint, uneven reflections soften the tail without delaying the initial impact.
+  for(let i=0;i<samples.length;i++){
+   const reflections=.21*(samples[i-457]??0)+.13*(samples[i-741]??0);
+   samples[i]=Math.max(-1,Math.min(1,samples[i]+reflections*Math.min(1,(samples.length-i)/240)));
+  }
+ }
  for(let i=0;i<samples.length;i++)samples[i]*=.72;
  return samples;
 }
@@ -75,7 +114,7 @@ export function worldSong(theme:WorldSoundTheme,music:MusicName){
  for(let i=0;i<melody.length;i++){
   if(melody[i]!==-1)play(i,.94,'pluck',pitch(melody[i]+24),.22);
   const low=bass[Math.floor(i/4)]+(i%4===2?7:0);
-  if(i%2===0)play(i,.74,theme,pitch(low)*({fart:1,bubble:2,bell:4}[theme]),.28);
+  if(i%2===0)play(i,.74,theme,pitch(low)*(theme==='droplets'?11:theme==='bell'?4:theme==='bubble'?2:1),.28);
   else if(i<melody.length-1)play(i+.5,.44,'pluck',pitch(low+12),.17);
  }
  return samples;

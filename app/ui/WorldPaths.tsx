@@ -19,7 +19,7 @@ const troubles:Answer[]=[
 
 // Save each answer separately so the player can return to the first question
 // without losing their freeform prompt. Only the completed idea goes to story creation.
-export const answerLimit=Math.floor((WORLD_PROMPT_LIMIT-2)/2);
+export const answerLimit=WORLD_PROMPT_LIMIT;
 type DialogueProps={
  speaker:string;portrait:ReactNode;place?:string;answer:string;busy:boolean;blocked:boolean;
  onPlace:(value:string)=>void;onAnswer:(value:string)=>void;onCreate:(text:string)=>void;
@@ -27,9 +27,11 @@ type DialogueProps={
 };
 
 export function WorldDialogue({speaker,portrait,place,answer,busy,blocked,onPlace,onAnswer,onCreate,onAtlas,onPrompt}:DialogueProps){
+ const lead=place?place+(/[.!?]$/.test(place)?' ':'. '):'';
+ const remaining=answerLimit-lead.length;
  function respond(value:string){
   if(!place)onPlace(value);
-  else onCreate(place+(/[.!?]$/.test(place)?' ':'. ')+value);
+  else onCreate(lead+value);
  }
  const question=place?'Now, what’s gone wrong there?':'Close your eyes, traveller. Where do you find yourself?';
  return <>
@@ -39,17 +41,17 @@ export function WorldDialogue({speaker,portrait,place,answer,busy,blocked,onPlac
    {place?<p className="world-answer">{place}</p>:null}
    <h2 className="world-question" aria-live="polite">“{question}”</h2>
    <div className="world-choices">
-    {(place?troubles:locations).map(item=><button key={item.label} type="button" className="world-choice" disabled={busy||!!place&&blocked}
+    {(place?troubles:locations).map(item=><button key={item.label} type="button" className="world-choice" data-quest-action="" disabled={busy||!!place&&blocked||(item.brief??item.label).length>remaining}
      onClick={()=>respond(item.brief??item.label)}>
      <item.icon size={20} aria-hidden="true"/>{item.label}
     </button>)}
    </div>
    <form className="world-answer-form" onSubmit={event=>{event.preventDefault();if(answer.trim())respond(answer.trim());}}>
     <input aria-label={place?'What went wrong?':'Where does your adventure start?'} placeholder="Or answer in your own words…"
-     maxLength={answerLimit} disabled={busy} value={answer} onChange={event=>onAnswer(event.target.value)}/>
+     maxLength={Math.max(0,remaining)} disabled={busy||remaining<=0} value={answer} onChange={event=>onAnswer(event.target.value)}/>
     <button className="world-link" type="submit" disabled={busy||!!place&&blocked||!answer.trim()} aria-label={place?'Create world':'Next question'}><SendHorizontal size={19}/></button>
    </form>
-   {place?<p className="world-caption">Choose or write an answer to create your world.</p>:null}
+   {place?<p className="world-caption">{remaining<=0?'Your description is full. Choose “You decide” or shorten the place.':remaining<1000?remaining+' characters left for this answer.':'Choose or write an answer to create your world.'}</p>:null}
    <div className="world-actions">
     {place?<button className="world-link" disabled={busy} onClick={()=>onPlace('')}><ArrowLeft/>Change place</button>:
      <button className="world-link" disabled={busy} onClick={onAtlas}><BookOpen/>Browse starter worlds</button>}
@@ -92,7 +94,7 @@ export function StarterAtlas({tale,busy,onPick,onPrompt,onTwist,onChoose,cost}:A
    </div>
    {cost}
    <div className="world-actions">
-    <RealmButton variant="primary" disabled={busy} onClick={onChoose}>Use this world</RealmButton>
+    <RealmButton data-quest-action="" variant="primary" disabled={busy} onClick={onChoose}>Use this world</RealmButton>
     <button className="world-link" disabled={busy} onClick={onTwist}><Feather/>Add a twist</button>
    </div>
   </div>

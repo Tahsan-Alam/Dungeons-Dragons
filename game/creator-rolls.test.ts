@@ -72,3 +72,20 @@ test('repeating the same or empty brief varies hero and world drafts and preserv
   assert.equal(worlds.size,INSPIRATIONS.length);assert.equal(heroes.size,INSPIRATIONS.length);
  }
 });
+
+test('a short generated temperament survives play prompts without changing the rules or exposing names',()=>{
+ const master={name:'Pip',guise:'jester',disposition:'steady',temperament:'Softly sardonic'};
+ const result=parseCreationResult({master,reply:'A quiet welcome.'},request);
+ assert.equal(result?.master?.temperament,master.temperament);
+ const profile=gameMasterProfile('steady','Private','jester',master.temperament);
+ assert.deepEqual(parseNarrator(profile),profile);
+ const speaker=gameMasterStoryProfile(profile);
+ assert.equal(speaker?.temperament,master.temperament);
+ assert.equal(speaker?.displayName,undefined);
+ assert.equal(speaker?.disposition,'steady');
+ for(const temperament of ['','<script>','Too many words in this description','x'.repeat(41),false]){
+  assert.equal(parseNarrator({...profile,temperament}),null);
+  assert.equal(parseCreationResult({master:{...master,temperament},reply:'Hello'},request),null);
+ }
+ assert.equal(creationFixture({...request,prompt:'A sarcastic, curious elf'}).master?.temperament,'Sarcastic and curious');
+});

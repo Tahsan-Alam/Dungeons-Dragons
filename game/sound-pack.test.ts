@@ -4,7 +4,7 @@ import {namedCue,planSounds,parseSoundRecipe,recipeForGame} from './sound-pack.t
 import {createGame} from './engine.ts';
 import {DEFAULT_OPTIONS} from './types.ts';
 import {parseStory,worldPresentation} from './creation.ts';
-import {worldSoundTheme} from './world-sound.ts';
+import {worldSoundTheme,cueTheme,soundDirectionsFor} from './world-sound.ts';
 import {GAME_MASTERS,HEROES,TALES} from './presets.ts';
 import {existsSync} from 'node:fs';
 import {SfxService} from '../server/sfx-service.ts';
@@ -54,6 +54,63 @@ test('fixture packs resolve to bundled recordings without storage or credentials
  assert.equal(manifest.source,'fixture');assert.equal(manifest.state,'ready');assert.equal(store.assets.size,0);
  for(const url of Object.values(manifest.clips))assert.ok(existsSync(new URL('../public'+url,import.meta.url)));
  assert.equal(Object.keys((await ledger.read()).entries).length,0);
+});
+
+test('world sound prompts select a bounded effect and survive edits without leaking prompt text',()=>{
+ for(const [text,theme] of [
+  ['Use thunder sound effects','thunder'],['Make everything sound like a laser','laser'],
+  ['SFX: 8-bit','retro'],['Make the audio spooky','ghost'],['Use metallic sounds','metal'],
+  ['Drum sounds','drum'],['Sound effects like ocean waves','water'],['Crackling fire noises','fire'],['Cat sounds','cat']
+ ]){
+  const story=worldPresentation(TALES[0].story,'SecretName. '+text);
+  assert.equal(parseStory(story)?.soundTheme,theme);
+  assert.equal(worldPresentation(story,'Add a tower',story).soundTheme,theme);
+  const recipe=parseSoundRecipe({biome:'coast',classes:['mage'],voices:['v-imp'],seed:'sample',chapter:0,soundTheme:theme})!;
+  assert.ok(planSounds(recipe).every(s=>!s.prompt.includes('SecretName')&&s.duration===2));
+ }
+ assert.equal(worldSoundTheme('A haunted castle above a stormy ocean. No laser sounds.'),undefined);
+});
+
+test('a request for water drops reaches every clip without conflicting action or scenery directions',()=>{
+ for(const phrase of ['Water drops','Water drops for all sound effects','All sounds should be inspired by water droplets',
+  'Make all sound effects water-inspired noises, with water drops','water drops and water-themed noises','I want water drops everywhere','water-drop sound effects','make everything sound like water drops',
+  'make all the SFX tiny drops of water','Use water droplet noises','dripping water sounds','Water drops. Everything should be a water-inspired noise.']){
+  assert.equal(worldSoundTheme(phrase),'droplets',phrase);
+ }
+ for(const phrase of ['Water-inspired noises','water themed sound effects','Make every sound watery','water–based audio']){
+  assert.equal(worldSoundTheme(phrase),'water',phrase);
+ }
+ for(const phrase of ['No water drop sounds','Water drops glisten on leaves','Avoid dripping water SFX','A village by the water']){
+  assert.equal(worldSoundTheme(phrase),undefined,phrase);
+ }
+ const recipe=parseSoundRecipe({biome:'coast',classes:['ranger','mage'],voices:['v-imp'],seed:'SecretName',chapter:0,soundTheme:'droplets'})!;
+ for(const {prompt} of planSounds(recipe)){
+  assert.match(prompt,/water drops/);
+  assert.doesNotMatch(prompt,/wood|metal|pier|SecretName/i);
+ }
+});
+
+test('individual sounds override a world theme without replacing unrelated sounds',()=>{
+ const brief='All sounds should be bubbles. Water drops for footsteps and thunder for attacks. Make doors sound like bells. Chests use laser sounds.';
+ const story=worldPresentation(TALES[1].story,brief);
+ assert.equal(story.soundTheme,'bubble');
+ assert.deepEqual(story.soundOverrides,{steps:'droplets',attacks:'thunder',doors:'bell',chests:'laser'});
+ assert.deepEqual(parseStory(story)?.soundOverrides,story.soundOverrides);
+ assert.equal(parseStory({...story,soundOverrides:{steps:'bogus'}}),null);
+ assert.equal(parseStory({...story,soundOverrides:{bogus:'cat'}}),null);
+ const edited=worldPresentation(story,'Dice should sound like cats',story);
+ assert.deepEqual(edited.soundOverrides,{...story.soundOverrides,dice:'cat'});
+ assert.equal(cueTheme('step-wood',edited.soundTheme,edited.soundOverrides),'droplets');
+ assert.equal(cueTheme('dice-throw',edited.soundTheme,edited.soundOverrides),'cat');
+ assert.equal(worldPresentation(edited,'Restore original sounds',edited).soundOverrides,undefined);
+ assert.deepEqual(soundDirectionsFor('Waves crash on stone steps. No laser sounds for attacks.').overrides,{});
+ const recipe=parseSoundRecipe({biome:'coast',classes:['mage'],voices:['v-imp'],seed:'sample',chapter:0,
+  soundTheme:edited.soundTheme,soundOverrides:edited.soundOverrides})!;
+ assert.equal(parseSoundRecipe({...recipe,soundOverrides:{doors:'invalid'}}),null);
+ const plan=planSounds(recipe);
+ for(const [cue,theme] of [['hit','thunder'],['gateway','bell'],['chest-open','laser'],['v-imp','bubble']]){
+  assert.match(plan.find(s=>s.cue===cue)!.prompt,new RegExp(theme));
+ }
 });
 
 test('sound plans survive saves and prioritize requested sounds over a full party and enemy roster',()=>{
@@ -129,4 +186,15 @@ test('chapter plans prioritize requested encounters and include relevant structu
  assert.equal(plan[0].cue,'wall-break');
  for(const cue of ['structure-enter','boss-warning','boss-release'])assert.ok(plan.some(s=>s.cue===cue));
  assert.equal(parseSoundRecipe({...recipe,situations:['ui-click']}),null);
+});
+
+test('chapter requests and the local door instrument survive the same save and recipe',()=>{
+ const soundPlan={prompt:'Hollow chimes',requests:[{cue:'potion',prompt:'A soft chirp'}]};
+ const story=parseStory({...TALES[0].story,soundPlan,soundOverrides:{doors:'droplets'}})!;
+ const recipe=parseSoundRecipe({biome:story.biome,seed:'x',chapter:0,situations:['structure-enter'],classes:[],voices:[],
+  soundPlan:story.soundPlan,soundOverrides:story.soundOverrides})!;
+ const clips=planSounds(recipe);
+ assert.match(clips.find(s=>s.cue==='drink')!.prompt,/soft chirp/);
+ assert.match(clips.find(s=>s.cue==='structure-enter')!.prompt,/water drops/);
+ assert.match(clips.find(s=>s.cue==='hit')!.prompt,/Hollow chimes/);
 });

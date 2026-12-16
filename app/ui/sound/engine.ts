@@ -4,10 +4,10 @@
    it, and so do we); cues asked for before then are dropped, not queued. Files load on first use and stay cached. */
 import {CUES,MUSIC_ONCE,ambienceUrl,cueUrl,musicUrl,type AmbienceName,type Bed,type Bus,type Cue,type CueName,type MusicName} from './catalog.ts';
 
-import {validGeneratedUrl,limitAudio} from './generated-audio.ts';
+import {validGeneratedUrl,limitAudio,effectStart} from './generated-audio.ts';
 import {SCORE_RATE,worldEffect,worldSong} from './world-score.ts';
 import {effectFor,namedCue,type GeneratedCue} from '../../../game/sound-pack.ts';
-import type {EventEffect,WorldSoundTheme} from '../../../game/world-sound.ts';
+import {cueTheme,type EventEffect,type SoundOverrides,type WorldSoundTheme} from '../../../game/world-sound.ts';
 
 export interface SoundLevels {music:number;ambience:number;effects:number;interface:number}
 export interface PlayOptions {effect?:EventEffect;enemy?:string;generatedOnly?:boolean;/** Seconds from now. */delay?:number;gain?:number;/** Playback rate before the cue's own pitch spread. */rate?:number;/** Which variation (1-based); random otherwise. */variation?:number}
@@ -16,9 +16,11 @@ const FADE=1.6;
 
 class SoundEngine{
  private theme?:WorldSoundTheme;
+ private overrides?:SoundOverrides;
  private localEffects=new Map<string,AudioBuffer>();
  private generated=new Map<string,AudioBuffer>();
  private generatedEpoch=0;
+ private offsets=new WeakMap<AudioBuffer,number>();
  private effectEpoch=0;
  private effects=new Set<AudioBufferSourceNode>();
  private ctx:AudioContext|null=null;
@@ -39,6 +41,12 @@ class SoundEngine{
  private pausedForVideo=false;
  private listening=false;
  unlocked=false;
+ private unlockListeners=new Set<()=>void>();
+ whenUnlocked(callback:()=>void){
+  if(this.unlocked)callback();
+  else this.unlockListeners.add(callback);
+  return ()=>{this.unlockListeners.delete(callback)};
+ }
 
  /** Call once on the client: the first press or key opens the audio graph. */
  listen(){
@@ -61,6 +69,8 @@ class SoundEngine{
    void ctx.resume().catch(()=>{});
    this.unlocked=true;this.applyLevels();this.applyMaster();
    this.syncMusic();this.syncAmbience();
+   for(const notify of this.unlockListeners)notify();
+   this.unlockListeners.clear();
   }catch{this.ctx=null;this.unlocked=false}
  }
  private applyMaster(forceResume=false){
@@ -144,11 +154,12 @@ class SoundEngine{
   return buffer;
  }
  private themedEffect(name:CueName,variation:number){
-  if(!this.theme||CUES[name].bus!=='effects')return;
+  const theme=cueTheme(name,this.theme,this.overrides);
+  if(!theme||CUES[name].bus!=='effects')return;
   const key=name+'-'+variation;
   let buffer=this.localEffects.get(key);
   if(!buffer){
-   buffer=this.render(worldEffect(this.theme,name,variation));
+   buffer=this.render(worldEffect(theme,name,variation));
    this.localEffects.set(key,buffer);
   }
   return buffer;
@@ -159,11 +170,14 @@ class SoundEngine{
   const epoch=this.generatedEpoch;
   for(const [name,url] of Object.entries(clips)){
    const allowed=name==='all'||effectFor(name)||(Object.hasOwn(CUES,name)&&CUES[name as CueName].bus==='effects');
-   if(!allowed||!validGeneratedUrl(url))continue;
+   if(this.generated.has(name)||!allowed||!validGeneratedUrl(url))continue;
    void this.load(url).then(buffer=>{
     if(!buffer||buffer.duration<=0||buffer.duration>4||epoch!==this.generatedEpoch)return;
     const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
-    if(limitAudio(channels))this.generated.set(name,buffer);
+    if(limitAudio(channels)){
+     this.offsets.set(buffer,effectStart(channels,buffer.sampleRate));
+     this.generated.set(name,buffer);
+    }
    });
   }
  }
@@ -172,7 +186,12 @@ class SoundEngine{
   for(const source of this.effects){try{source.stop()}catch{/* Already stopped. */}}
   this.effects.clear();
  }
- play(name:CueName,options:PlayOptions={}){
+ previewTheme(theme?:WorldSoundTheme,name:CueName='chest-open'){
+  if(!this.ctx||!this.audible('effects'))return false;
+  this.play(name,{},theme);
+  return true;
+ }
+ play(name:CueName,options:PlayOptions={},preview?:WorldSoundTheme){
   const ctx=this.ctx,cue:Cue=CUES[name];
   if(!ctx||this.pausedForVideo||!this.on[cue.bus]||this.levels[cue.bus]<=0||document.hidden)return;
   const effect=options.effect;
@@ -188,28 +207,27 @@ class SoundEngine{
    this.lastVariation.set(name,variation);
   }
   const at=ctx.currentTime+(options.delay??0),epoch=this.effectEpoch;
-  // A provider can capture the action but miss the requested timbre. Keep
-  // the world's instrument audible and layer the generated detail underneath.
-  const accent=specific?undefined:this.themedEffect(name,variation);
-  const playBuffer=(buffer:AudioBuffer|null|undefined,mix=1)=>{
+  // Exactly one source per cue. A ready clip replaces the temporary local sound.
+  const playBuffer=(buffer:AudioBuffer|null|undefined)=>{
    if(!buffer||!this.ctx||epoch!==this.effectEpoch||document.hidden||!this.on[cue.bus]||this.levels[cue.bus]<=0||this.ctx.currentTime>at+.25)return;
    const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
    source.buffer=buffer;
    const spread=cue.pitch??0;source.playbackRate.value=(options.rate??1)*(1+(Math.random()*2-1)*spread);
-   gain.gain.value=cue.gain*(options.gain??1)*mix;
+   gain.gain.value=cue.gain*(options.gain??1);
    source.connect(gain);gain.connect(this.buses[cue.bus]!);
    this.effects.add(source);
    source.onended=()=>{this.effects.delete(source);source.disconnect();gain.disconnect()};
-   source.start(Math.max(at,this.ctx.currentTime));
+   source.start(Math.max(at,this.ctx.currentTime),this.offsets.get(buffer)??0);
   };
-  if(accent)playBuffer(accent,generated ? .72 : 1);
-  if(generated)playBuffer(generated,accent ? .36 : 1);
-  if(!accent&&!generated)void this.load(cueUrl(name,variation)).then(buffer=>playBuffer(buffer));
+  const ready=preview?this.render(worldEffect(preview,name,1)):generated??this.themedEffect(name,variation);
+  if(ready)playBuffer(ready);
+  else void this.load(cueUrl(name,variation)).then(playBuffer);
  }
 
  /** Music and effects share the world's instruments but keep independent levels. */
- setMusic(name:MusicName|null,theme?:WorldSoundTheme){
-  if(theme!==this.theme){
+ setMusic(name:MusicName|null,theme?:WorldSoundTheme,overrides?:SoundOverrides){
+  if(theme!==this.theme||JSON.stringify(overrides)!==JSON.stringify(this.overrides)){
+   this.overrides=overrides;
    this.theme=theme;this.localEffects.clear();this.clearGenerated();this.cancelEffects();
   }
   this.wantedMusic=name;this.syncMusic();

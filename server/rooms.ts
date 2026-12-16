@@ -1,3 +1,4 @@
+import {PLAYER_PROMPT_LIMIT,promptLength} from '../game/player-prompt.ts';
 import {BOON_IDS,DIFFICULTIES} from '../game/tactics.ts';
 import {isRelic} from '../game/relics.ts';
 import {isLandmark} from '../game/landmarks.ts';
@@ -8,17 +9,19 @@ import {NARRATION_LIMIT} from '../game/campaign.ts';
 import { ADVENTURE_CHAPTERS, DEFAULT_OPTIONS, HERO_COLORS } from '../game/types.ts';
 import {chapterDelivery} from './ai-speech.ts';
 import {lastPlannedChapter,parseBlueprint,parseHero} from '../game/creation.ts';
-import type { BoonId, GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session } from '../game/types.ts';
+import type { BoonId, GameAction, GameOptions, HeroClass, RoomPlayer, RoomView, Session, TableMessage } from '../game/types.ts';
 import { HERO_CLASSES } from '../game/types.ts';
 import { HEROES } from '../game/presets.ts';
-import { companion,HEARTBEAT_MS,OFFLINE_AFTER } from '../game/party.ts';
+import { DEFAULT_TIMER,REMINDER_MS,TURN_TIMERS,companion,HEARTBEAT_MS,OFFLINE_AFTER } from '../game/party.ts';
 import type { RoomPreview } from '../game/types.ts';
 import { applyAction, createGame, runBots } from '../game/engine.ts';
 import {chapterStructureRecipe,installChapterStructure,PREVIOUS_CHAPTER} from '../game/structure-board.ts';
 import {appendReplay,newReplay} from '../game/replay.ts';
 import type { RoomStore, StoredRoom } from './room-store.ts';
+import {masterDescription} from '../game/game-master.ts';
 import {cleanPrompt,installCampaign,acceptNarration,narrationFixture,applyStoryDirection} from '../game/campaign.ts';
-import {guidanceFixture} from '../game/guidance.ts';
+import {playerBoard} from '../game/travel.ts';
+import {guidancePosition,guidanceFixture} from '../game/guidance.ts';
 import {legalChoices,fixtureChoice,trialChoices} from '../game/legal-actions.ts';
 import {isSkill} from '../game/trials.ts';
 import type {GameAI} from './ai-service.ts';
@@ -31,6 +34,12 @@ const HOST_TRANSFER_AFTER = 90_000;
 const TRANSFER_LIFETIME = 3 * 60_000;
 const CLASSES: readonly HeroClass[] = HERO_CLASSES;
 export type RoomCommand =
+  | {type:'configure';options:GameOptions;heroId?:string}
+  | {type:'editing';editing:boolean}
+  | {type:'hero';heroId?:string;customHero?:unknown}
+  | {type:'ask';text:string}
+  | {type:'pace';seconds:number}
+  | {type:'countdown'|'resumeTurn'}
   | {type:'ready'; ready:boolean}
   | {type:'options'; options:GameOptions}
   | {type:'addBot'; heroClass?:HeroClass}
@@ -81,7 +90,12 @@ export function validateOptions(input: unknown): GameOptions {
   if (typeof o.seed !== 'string' || !o.seed.trim() || o.seed.length > 64 || /[\u0000-\u001f]/.test(o.seed)) return reject('Use an adventure seed between 1 and 64 characters.');
   if (!Number.isInteger(o.companions) || o.companions < 0 || o.companions > 9) return reject('Choose between 0 and 9 companions.');
   const prompts:Partial<GameOptions>={};
-  for(const key of ['storyPrompt','narratorPrompt','characterPrompt'] as const){if(o[key]!==undefined){if(typeof o[key]!=='string'||o[key]!.length>400)return reject('Keep each creative prompt within 400 characters.');prompts[key]=cleanPrompt(o[key]);}}
+  if(o.narratorPrompt!==undefined){
+   if(typeof o.narratorPrompt!=='string'||promptLength(masterDescription(o.narratorPrompt))>PLAYER_PROMPT_LIMIT)
+    return reject('Keep the Game Master description within '+PLAYER_PROMPT_LIMIT+' characters.');
+   prompts.narratorPrompt=cleanPrompt(o.narratorPrompt,o.narratorPrompt.length);
+  }
+  for(const key of ['storyPrompt','characterPrompt'] as const){if(o[key]!==undefined){if(typeof o[key]!=='string'||o[key]!.length>PLAYER_PROMPT_LIMIT)return reject('Keep each creative prompt within 3,000 characters.');prompts[key]=cleanPrompt(o[key]);}}
   if(o.aiEnabled!==undefined){if(typeof o.aiEnabled!=='boolean')return reject('Choose whether to use AI.');prompts.aiEnabled=o.aiEnabled;}
   if(o.duration!==undefined){if(!['short','standard','long'].includes(o.duration))return reject('Choose a supported adventure length.');prompts.duration=o.duration;}
   if(o.difficulty!==undefined){if(!DIFFICULTIES.includes(o.difficulty))return reject('Choose a supported difficulty.');prompts.difficulty=o.difficulty;}
@@ -152,16 +166,52 @@ function addBot(room: RoomView, heroClass?: HeroClass) {
   room.players.push({...companion(room.players,cls,crypto.randomUUID()),ready:true,lastSeen:0});
 }
 
+function setHero(room:RoomView,player:RoomPlayer,id:unknown,custom:unknown){
+ const preset=HEROES.find(h=>h.id===id);
+ const profile=preset?.profile??parseHero(custom);
+ if(!profile||id&&!preset||preset&&custom)return reject('Choose one valid hero.');
+ const heroId=heroOf(id,profile.heroClass,room.players.filter(p=>p.id!==player.id));
+ delete player.heroId;delete player.customHero;
+ if(heroId)player.heroId=heroId;
+ else player.customHero=profile;
+ Object.assign(player,{name:profile.name,heroClass:profile.heroClass,color:profile.color,ready:player.id===room.hostId});
+ delete player.editing;
+ if(player===room.players[0]&&room.options.creation)room.options.creation.hero=profile;
+}
+
+/** Let the bot defend once. These ordinary, replayable commands never change ownership,
+ * spend charges, move a hero, or make story choices. Only an authenticated active poll or
+ * a command settles a deadline, under the same compare-and-swap as a normal turn. */
+function settleTimer(room:RoomView,now:number){
+ const pace=room.pace,game=room.game;
+ if(!pace?.deadline||now<pace.deadline||!game||game.status!=='playing')return false;
+ const actor=game.actors.find(a=>a.id===game.activeActorId);
+ if(!actor?.playerId||actor.bot||actor.enemy)return false;
+ const playerId=actor.playerId;
+ room.replay??=newReplay(game,false);
+ const actions:GameAction[]=actor.actionUsed?[]:[{type:'guard'}];
+ actions.push({type:'end'});
+ for(const action of actions){
+  room.game=runBots(applyAction(room.game!,playerId,action));
+  room.replay=appendReplay(room.replay,{type:'action',playerId,action});
+  if(room.game.status!=='playing'||room.game.activeActorId!==actor.id)break;
+ }
+ room.pace={seconds:pace.seconds,since:now,assisted:actor.name};
+ room.version++;
+ return true;
+}
+
 export class RoomService {
   store: RoomStore;
   now: () => number;
   ai?:GameAI;
   constructor(store: RoomStore, now: () => number = Date.now, ai?:GameAI) { this.store=store; this.now=now;this.ai=ai; }
 
-  async create(input: {name:unknown;heroClass:unknown;heroId?:unknown;options?:unknown;requestId?:unknown}): Promise<{session:Session;room:RoomView}> {
+  async create(input: {draft?:unknown;name:unknown;heroClass:unknown;heroId?:unknown;options?:unknown;requestId?:unknown}): Promise<{session:Session;room:RoomView}> {
     const name=nameOf(input.name), heroClass=classOf(input.heroClass), heroId=heroOf(input.heroId,heroClass);
     const options=validateOptions(input.options ?? DEFAULT_OPTIONS);
-    const receipt=await admission('create',input.requestId,heroId?{name,heroClass,heroId,options}:{name,heroClass,options});
+    const draft=input.draft===true;
+    const receipt=await admission('create',input.requestId,{name,heroClass,...(heroId?{heroId}:{}),options,...(draft?{draft}:{} )});
     const {playerId,token}=receipt,tokenHash=await hash(token),now=this.now();
     for(let i=0;i<12;i++) {
       const code=makeCode(await hash(`${receipt.requestHash}:${i}`));
@@ -176,6 +226,7 @@ export class RoomService {
       }
       if(options.creation&&(options.creation.hero.name!==name||options.creation.hero.heroClass!==heroClass))return reject('The selected character must match your hero.');
       const room:RoomView={code,hostId:playerId,version:1,players:[{id:playerId,name,heroClass,color:options.creation?.hero.color??HERO_COLORS[0],bot:false,ready:true,lastSeen:now,...(heroId?{heroId}:{})}],options,game:null,createdAt:now};
+      if(draft){room.preparing=true;room.players[0].ready=false;}
       for(let j=0;j<options.companions;j++) addBot(room);
       const record:StoredRoom={revision:1,room,tokenHashes:{[playerId]:tokenHash},requests:[],admissions:[{kind:'create',requestHash:receipt.requestHash,payloadHash:receipt.payloadHash,playerId}],expiresAt:now+ROOM_LIFETIME};
       if(await this.store.insert(record)) return {session:{code,playerId,token},room:publicView(record)};
@@ -218,7 +269,7 @@ export class RoomService {
   async preview(codeInput: unknown): Promise<RoomPreview> {
     const code=this.code(codeInput), record=await this.load(code), room=record.room;
     const host=room.players.find(p=>p.id===room.hostId);
-    return {code,title:room.options.creation?.story.title??'An adventure',world:room.options.creation?.story.world??'',biome:room.options.biome,host:host?.name??'',
+    return {code,title:room.preparing?'Planning the quest':room.options.creation?.story.title??'An adventure',world:room.options.creation?.story.world??'',biome:room.options.biome,host:host?.name??'',
       started:!!room.game,capacity:ROOM_CAPACITY,players:room.players.map(p=>({name:p.name,heroClass:p.heroClass,bot:p.bot,ready:p.ready,...(p.heroId?{heroId:p.heroId}:{})}))};
   }
 
@@ -294,6 +345,7 @@ export class RoomService {
       let touched=false;
       if(!passive&&now-player.lastSeen>=HEARTBEAT_MS) {player.lastSeen=now;touched=true;}
       if(!passive&&this.transferHost(next,now)) {next.room.version++;touched=true;}
+      if(!passive&&settleTimer(next.room,now))touched=true;
       if(touched) {
         this.bump(next,now);
         if(!await this.store.compareAndSwap(code,record.revision,next)) continue;
@@ -317,14 +369,22 @@ export class RoomService {
     if(!Number.isInteger(input.version) || Number(input.version)<1) return reject('A valid room version is required.');
     if(!input.command || typeof input.command!=='object') return reject('Choose a room action.');
     const command=input.command as RoomCommand;
+    // A heartbeat, another question or a move can race a slow reply. Commit the same
+    // answer against the newer log with its original board position, without calling AI twice.
+    let reply:Omit<TableMessage,'id'>|undefined;
     for(let i=0;i<16;i++) {
       const record=await this.load(code);
       // A repeated leave remains successful after its token has been removed.
       if(command.type==='leave' && record.requests.some(r=>r.id===input.requestId && r.playerId===`left:${tokenHash}`)) return {left:true};
       const playerId=this.authenticate(record,tokenHash);
       if(record.requests.some(r=>r.id===input.requestId && r.playerId===playerId)) return {room:publicView(record)};
-      if(record.room.version!==input.version) throw new RoomError('The room changed. Your view has been refreshed; try your action again.',409,'STALE_VERSION',publicView(record));
+      if(record.room.version!==input.version&&command.type!=='ask') throw new RoomError('The room changed. Your view has been refreshed; try your action again.',409,'STALE_VERSION',publicView(record));
       const next=structuredClone(record), room=next.room,now=this.now();
+      if(settleTimer(room,now)){
+        this.bump(next,now);
+        if(!await this.store.compareAndSwap(code,record.revision,next))continue;
+        throw new RoomError('The countdown ended. Your view has been refreshed.',409,'STALE_VERSION',publicView(next));
+      }
       // Rooms created before replay support retain a truthful partial replay.
       if(room.game&&!room.replay)room.replay=newReplay(room.game,false);
       const player=room.players.find(p=>p.id===playerId)!;
@@ -332,10 +392,67 @@ export class RoomService {
       const requireHost=()=>{if(room.hostId!==playerId) reject('Only the host can do that.',403,'HOST_ONLY');};
       const requireLobby=()=>{if(room.game) reject('That setting is locked once the adventure starts.',409,'ALREADY_STARTED');};
       switch(command.type) {
+        case 'configure': {
+          requireHost();requireLobby();
+          const options=validateOptions(command.options);
+          if(!options.creation)return reject('Choose a Game Master, world and hero first.');
+          const profile=options.creation.hero;
+          // The creator is the first seat in campaign recipes, even after a lobby host transfer.
+          room.players=[player,...room.players.filter(p=>p.id!==player.id)];
+          room.options=options;
+          setHero(room,player,command.heroId,command.heroId?undefined:profile);
+          delete room.preparing;
+          for(const other of room.players)if(!other.bot&&other!==player)other.ready=false;
+          break;
+        }
+        case 'editing':
+          requireLobby();
+          if(typeof command.editing!=='boolean')return reject('Choose an editing state.');
+          player.editing=command.editing;
+          player.ready=!player.editing&&room.hostId===playerId&&!room.preparing;
+          break;
+        case 'hero':
+          requireLobby();
+          setHero(room,player,command.heroId,command.customHero);
+          break;
+        case 'ask': {
+          if(!room.game||room.game.status!=='playing')return reject('Ask during the adventure.');
+          const question=cleanPrompt(command.text);
+          if(!question||command.text.length>PLAYER_PROMPT_LIMIT)return reject('Ask a question of up to 3,000 characters.');
+          if(!reply){
+            const view=playerBoard(room.game,playerId);
+            const result=this.ai&&room.game.options.aiEnabled===true?await this.ai.guide(code,room.game,playerId,question):
+              {reply:guidanceFixture(view,question,playerId),source:'fixture'};
+            reply={playerId,name:player.name,question,answer:result.reply,local:result.source!=='openai',position:guidancePosition(view)};
+          }
+          const messages=room.dialogue??[];
+          room.dialogue=[...messages,{id:(messages.at(-1)?.id??0)+1,...reply}].slice(-40);
+          break;
+        }
+        case 'pace':
+          requireHost();
+          if(!TURN_TIMERS.includes(command.seconds))return reject('Choose a supported countdown length.');
+          room.pace={seconds:command.seconds,since:now};
+          break;
+        case 'resumeTurn':
+        case 'countdown': {
+          const pace=room.pace,game=room.game;
+          const actor=game?.actors.find(a=>a.id===game.activeActorId);
+          if(!pace||!game||game.status!=='playing'||!actor?.playerId||actor.bot||actor.enemy)return reject('No player turn is waiting.');
+          if(command.type==='resumeTurn'){
+            if(actor.playerId!==playerId)return reject('Only the current player can resume.',403);
+            room.pace={seconds:pace.seconds,since:now};
+          }else{
+            if(!pace.seconds||pace.deadline||room.players.filter(p=>!p.bot).length<2||now-pace.since<REMINDER_MS||actor.playerId===playerId)
+              return reject('Only a waiting player can start a countdown after the reminder.');
+            pace.deadline=now+pace.seconds*1000;
+          }
+          break;
+        }
         case 'steer': {
           requireHost();
           if(!room.game?.story||room.game.status!=='playing')return reject('Start an active adventure to steer the story.');
-          if(typeof command.text!=='string'||!command.text.trim()||command.text.length>400)return reject('Keep story direction within 400 characters.');
+          if(typeof command.text!=='string'||!command.text.trim()||command.text.length>PLAYER_PROMPT_LIMIT)return reject('Keep story direction within 3,000 characters.');
           room.game=applyStoryDirection(room.game,command.text);room.replay=appendReplay(room.replay!,{type:'steer',text:cleanPrompt(command.text)});break;
         }
         case 'narrate': {
@@ -350,6 +467,7 @@ export class RoomService {
         case 'ready':
           requireLobby();
           if(typeof command.ready!=='boolean') return reject('Choose ready or not ready.');
+          if(command.ready&&(player.editing||room.preparing))return reject('Finish setup before marking ready.');
           player.ready=command.ready; break;
         case 'options':
           requireHost();requireLobby();room.options=validateOptions(command.options); break;
@@ -365,7 +483,8 @@ export class RoomService {
         }
         case 'start':
           requireHost();requireLobby();
-          if(room.players.some(p=>!p.ready && !p.bot)) return reject('Wait for everyone to be ready.',409,'NOT_READY');
+          if(room.preparing)return reject('Finish creating the quest first.',409,'NOT_READY');
+          if(room.players.some(p=>(!p.ready||p.editing)&&!p.bot)) return reject('Wait for everyone to be ready.',409,'NOT_READY');
           room.game=createGame(room.players,room.options);
           if(this.ai)room.game=installCampaign(room.game,await this.ai.plan(code,room.options,room.players));
           if(this.ai&&room.game.structure&&room.options.aiEnabled===true){
@@ -401,6 +520,13 @@ export class RoomService {
         }
         default:return reject('That room command is not supported.');
       }
+      if(room.game&&command.type==='leave'&&room.players.filter(p=>!p.bot).length<2&&room.pace){
+        delete room.pace.deadline;
+      }
+      if(room.game&&(command.type==='start'||command.type==='action'||command.type==='skip'||command.type==='leave'&&
+        record.room.game?.activeActorId!==room.game.activeActorId)){
+        room.pace={since:now,seconds:room.pace?.seconds??DEFAULT_TIMER};
+      }
       // One saved telling at chapter boundaries, never on polling or rendering.
       if(room.game?.options.aiEnabled===true&&room.game.story&&room.game.story.narrations.length<NARRATION_LIMIT&&
         (command.type==='start'||command.type==='action'&&((room.game.travel?.furthestScene??room.game.scene)>(record.room.game?.travel?.furthestScene??record.room.game?.scene??0)||room.game.status!==record.room.game?.status))){
@@ -432,7 +558,7 @@ export class RoomService {
       if(latest.room.version!==room.version)throw new RoomError('The room changed. Request the current caption.',409,'STALE_VERSION',publicView(latest));
       return {audio,version:room.version};
     }
-    if(typeof input.text!=='string'||!input.text.trim()||input.text.length>400)return reject('Enter an intention of up to 400 characters.');
+    if(typeof input.text!=='string'||!input.text.trim()||input.text.length>PLAYER_PROMPT_LIMIT)return reject('Enter an intention of up to 3,000 characters.');
     if(input.guidance===true){
       const reply=this.ai?await this.ai.guide(code,room.game,playerId,input.text):{reply:guidanceFixture(room.game,input.text,playerId),source:'fixture' as const};
       const latest=await this.load(code);this.authenticate(latest,await hash(token));

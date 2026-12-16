@@ -76,7 +76,7 @@ Each new image counts toward the selected provider's daily allowance. There is n
 | --- | ---: |
 | Pictures per try | 1 at 768 × 1024 for a hero or 896 × 896 for a Game Master |
 | Ledger reservation per try | $0.04 for either provider |
-| Player description | 3 to 200 characters for Game Masters, 3 to 240 for heroes |
+| Player description | 3 to 3,000 characters for Game Masters and heroes |
 | Stored picture size | 1.2 MB |
 
 Each try counts against the player and site allowances like text and speech. Failed or flagged tries keep their reservation and are never retried automatically.

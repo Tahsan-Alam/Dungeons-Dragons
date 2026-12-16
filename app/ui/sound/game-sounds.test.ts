@@ -103,6 +103,12 @@ test('a Keeper warns as it marks its attack and roars as it falls',()=>{
  assert.ok(cues(before,fallen).includes('keeper-fall'));
 });
 
+test('ordinary wolves use the same wolf cue as the generated chapter pack',()=>{
+ assert.equal(voiceOf({name:'Salt Wolf'}),'v-wolf');
+ assert.equal(voiceOf({name:'Grey Wolves'}),'v-wolf');
+ assert.equal(voiceOf({name:'Thorn Hound'}),'v-beast');
+});
+
 test('named foes have separate step, attack, hurt and defeat triggers while heroes keep their own actions',()=>{
  const game=runBots(createGame([player],options));
  const h=hero(game),enemy=game.actors.find(a=>a.enemy)!;

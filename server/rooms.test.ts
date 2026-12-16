@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { RoomService, RoomError, ROOM_LIFETIME } from './rooms.ts';
 import { MemoryRoomStore, D1RoomStore } from './room-store.ts';
 import {OWN_HERO_DEFAULT,ownHero} from '../game/own-hero.ts';
+import {HEROES,GAME_MASTERS,TALES} from '../game/presets.ts';
+import {reconstructReplay} from '../game/replay.ts';
 import {DEFAULT_OPTIONS} from '../game/types.ts';
 import type { Session, RoomView } from '../game/types.ts';
 
@@ -244,4 +246,113 @@ test('a guest profile is validated, bound to its seat and kept when the party st
  assert.deepEqual(actor.customHero,customHero);
  assert.equal(actor.portrait,customHero.portrait);
  assert.equal(room.game!.actors.find(a=>a.playerId===host.session.playerId)!.customHero,undefined);
+});
+
+async function send(s:RoomService,session:Session,value:unknown){
+ const result=await command(s,session,await roomOf(s,session),value);
+ assert.ok('room' in result);
+ return result.room;
+}
+
+test('friends can gather and edit independently while the host builds a quest',async()=>{
+ const s=new RoomService(new MemoryRoomStore());
+ const {session:host}=await s.create({name:'Host',heroClass:'ranger',options,draft:true});
+ const {session:guest}=await s.join({code:host.code,name:'Juniper',heroClass:'ranger'});
+ const configure={type:'configure',options:{...options,creation:{story:TALES[0].story,narrator:GAME_MASTERS[0].profile,hero:HEROES[0].profile}},heroId:HEROES[0].id};
+ await assert.rejects(()=>send(s,guest,configure),/Only the host/);
+ await assert.rejects(()=>send(s,host,{type:'start'}),/Finish creating/);
+ await send(s,host,{type:'editing',editing:true});
+ await send(s,guest,{type:'editing',editing:true});
+ const ready=await send(s,host,configure);
+ assert.equal(ready.players[1].editing,true);
+ assert.equal(ready.preparing,undefined);
+ await assert.rejects(()=>send(s,guest,{type:'hero',heroId:HEROES[0].id}),/already in/);
+ const chosen=await send(s,guest,{type:'hero',heroId:HEROES[1].id});
+ assert.equal(chosen.players[1].name,HEROES[1].profile.name);
+ assert.equal(chosen.players[1].ready,false);
+ await send(s,guest,{type:'ready',ready:true});
+ await send(s,guest,{type:'editing',editing:true});
+ await assert.rejects(()=>send(s,host,{type:'start'}),/Wait for everyone/);
+ const customHero=ownHero({...OWN_HERO_DEFAULT,name:'Fenn'})!;
+ await send(s,guest,{type:'hero',customHero});
+ await send(s,guest,{type:'ready',ready:true});
+ const started=await send(s,host,{type:'start'});
+ assert.ok(started.game?.actors.some(a=>a.playerId===guest.playerId&&a.name==='Fenn'));
+ await assert.rejects(()=>send(s,guest,{type:'hero',heroId:HEROES[1].id}),/locked/);
+});
+
+test('party answers are authenticated, shared, idempotent and do not consume a turn',async()=>{
+ const s=new RoomService(new MemoryRoomStore());
+ const {session:host}=await make(s);
+ const {session:guest}=await s.join({code:host.code,name:'Gully',heroClass:'mage'});
+ await send(s,guest,{type:'ready',ready:true});
+ const room=await send(s,host,{type:'start'});
+ const id=crypto.randomUUID(),ask={type:'ask',text:'Where do I go next?',name:'Fake',answer:'Fake'};
+ await command(s,guest,room,ask,id);
+ await command(s,guest,room,ask,id);
+ const after=await roomOf(s,host);
+ assert.equal(after.dialogue?.length,1);
+ assert.equal(after.dialogue?.[0].name,'Gully');
+ assert.equal(after.dialogue?.[0].local,true);
+ assert.notEqual(after.dialogue?.[0].answer,'Fake');
+ assert.deepEqual(after.game,room.game);
+ assert.deepEqual(after.pace,room.pace);
+ assert.ok(!('dialogue' in await s.preview(host.code)));
+ const longQuestion='Where do I go next?'.padEnd(3000,'a');
+ const asked=await send(s,guest,{type:'ask',text:longQuestion});
+ assert.equal(asked.dialogue?.at(-1)?.question,longQuestion);
+ await assert.rejects(()=>send(s,guest,{type:'ask',text:'a'.repeat(3001)}),/3,000/);
+});
+
+test('only a waiting player can start the configured timer, actions cancel it and expiry defends once',async()=>{
+ let now=200_000;
+ const s=new RoomService(new MemoryRoomStore(),()=>now);
+ const {session:host}=await make(s);
+ const {session:guest}=await s.join({code:host.code,name:'Gully',heroClass:'mage'});
+ await assert.rejects(()=>send(s,guest,{type:'pace',seconds:30}),/Only the host/);
+ await assert.rejects(()=>send(s,host,{type:'pace',seconds:10}),/supported/);
+ await send(s,host,{type:'pace',seconds:30});
+ await send(s,guest,{type:'ready',ready:true});
+ const room=await send(s,host,{type:'start'});
+ const current=room.game!.actors.find(a=>a.id===room.game!.activeActorId)!;
+ const [playing,waiting]=current.playerId===host.playerId?[host,guest]:[guest,host];
+ const countdown={type:'countdown'};
+ await assert.rejects(()=>send(s,waiting,countdown),/after the reminder/);
+ now+=60_000;
+ await assert.rejects(()=>send(s,playing,countdown),/waiting player/);
+ const timed=await send(s,waiting,countdown);
+ assert.equal(timed.pace?.deadline,now+30_000);
+ await assert.rejects(()=>send(s,waiting,{type:'resumeTurn'}),/current player/);
+ assert.equal((await send(s,playing,{type:'resumeTurn'})).pace?.deadline,undefined);
+ now+=60_000;
+ await send(s,waiting,countdown);
+ now+=30_001;
+ const [after,again]=await Promise.all([roomOf(s,playing),roomOf(s,waiting)]);
+ assert.equal(after.pace?.assisted,current.name);
+ assert.equal(after.pace?.deadline,undefined);
+ assert.equal(after.version,again.version);
+ assert.equal(after.game!.actors.find(a=>a.id===current.id)?.bot,false);
+ assert.deepEqual(after.replay?.commands.slice(-2).map(c=>c.type==='action'&&c.action.type),['guard','end']);
+ assert.deepEqual(reconstructReplay(after.replay!).at(-1),after.game);
+ assert.equal(after.game!.actors.find(a=>a.id===after.game!.activeActorId)?.playerId,waiting.playerId);
+ now+=60_000;
+ await send(s,playing,countdown);
+ const active=await send(s,waiting,{type:'action',action:{type:'guard'}});
+ assert.equal(active.pace?.deadline,undefined);
+ // Simulated inactivity can transfer hosting before the final pace change.
+ const currentHost=active.hostId===host.playerId?host:guest;
+ const latest=await send(s,currentHost,{type:'pace',seconds:0});
+ assert.equal(latest.pace?.seconds,0);
+ now+=60_000;
+ await assert.rejects(()=>send(s,playing,countdown),/waiting player/);
+});
+
+test('a full manuscript fits alongside the built-in voice direction in a room',async()=>{
+ const s=new RoomService(new MemoryRoomStore());
+ const {GAME_MASTER_PERSONALITIES}=await import('../game/game-master.ts');
+ const narratorPrompt=GAME_MASTER_PERSONALITIES.steady.direction+' '+'a'.repeat(3000);
+ const start=(text:string)=>s.create({name:'Lark',heroClass:'mage',options:{...options,narratorPrompt:text}});
+ const {room}=await start(narratorPrompt);
+ assert.equal(room.options.narratorPrompt,narratorPrompt);
+ await assert.rejects(()=>start(narratorPrompt+'x'),/3000/);
 });

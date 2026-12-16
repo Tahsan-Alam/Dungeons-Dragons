@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {HERO_ART_RATIO} from '../../game/presets';
+import type {Presentation} from '../../game/hero-look';
 import type {HeroClass} from '../../game/types';
 import {MAX_PAINTINGS} from '../../game/own-paintings';
 import {Portrait} from './RealmKit';
@@ -9,8 +10,8 @@ import {borrowedName} from '../../game/paint-words';
 import {requestPainting} from './request-painting';
 import {paintedFailed,usePaintedFigure} from './painted-portrait';
 
-export function useImageAccess(){
- const access=useAIAvailability();
+export function useImageAccess(enabled=true){
+ const access=useAIAvailability(enabled);
  return access?.imagesAvailable?access:null;
 }
 
@@ -25,8 +26,8 @@ function Option({id,checked,onPick,label}:{id:string;checked:boolean;onPick:()=>
 /** Paint mode: the player describes their hero in their own words and the image model paints one
     picture per try. Every painting stays in the list (newest first) to choose from; the chosen one is theirs.
     The hero's class is sent with the description so the gear fits. */
-export default function PaintPanel({description,setDescription,heroClass,paintings,portrait,onPainted,onChoose,placeholder,available,perDay}:{description:string;setDescription:(text:string)=>void;heroClass:HeroClass;
- paintings:string[];portrait?:string;onPainted:(id:string)=>void;onChoose:(id:string)=>void;placeholder:string;available:boolean;perDay?:number|null}){
+export default function PaintPanel({description,presentation,heroClass,paintings,portrait,onPainted,onChoose,available,perDay}:{description:string;presentation?:Presentation;heroClass:HeroClass;
+ paintings:string[];portrait?:string;onPainted:(id:string)=>void;onChoose:(id:string)=>void;available:boolean;perDay?:number|null}){
  const active=useRef<AbortController|null>(null);
  const accept=useRef(onPainted);
  useEffect(()=>{accept.current=onPainted;},[onPainted]);
@@ -38,18 +39,15 @@ export default function PaintPanel({description,setDescription,heroClass,paintin
   const controller=new AbortController();
   active.current=controller;
   try{
-   const id=await requestPainting({kind:'hero',heroClass},words,controller.signal);
+   const id=await requestPainting({kind:'hero',heroClass,presentation},words,controller.signal);
    if(!controller.signal.aborted)accept.current(id);
   }catch(e){setError(e instanceof Error?e.message:'The painter could not finish.');}
   finally{active.current=null;setPending(false);}
  }
  return <div className="qs-paint">
-  <label className="qs-own-who qs-paint-describe"><span className="realm-eyebrow">Describe them</span>
-   <textarea name="paint-description" value={description} maxLength={240} rows={3} placeholder={placeholder} onChange={e=>setDescription(e.target.value)}
-    onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void paint();}}}/></label>
   <div className="qs-paint-row">
-   <button type="button" className="qs-own-chip qs-paint-go" onClick={()=>void paint()} disabled={!available||pending||words.length<3||!!borrowed}>{pending?'Painting…':paintings.length?'Paint another':'Paint them'}</button>
-   <span className="qs-paint-hint">{available?perDay?`One picture per try · up to ${perDay} character paintings a day`:'Each portrait uses your daily allowance.':'Painting isn’t available here. Switch to Draw them.'}</span>
+   <button type="button" data-quest-action={!portrait?'':undefined} className="qs-own-chip qs-paint-go" onClick={()=>void paint()} disabled={!available||pending||words.length<3||!!borrowed}>{pending?'Painting…':paintings.length?'Generate again':'Generate portrait'}</button>
+   <span className="qs-paint-hint">{available?perDay?`One picture per try · up to ${perDay} character paintings a day`:'Each portrait uses your daily allowance.':'Turn on reuse to use the built-in art.'}</span>
   </div>
   {borrowed?<p className="qs-own-taken" role="status">“{borrowed}” belongs to another story. Describe how they look instead.</p>:null}
   {error?<p className="qs-own-taken" role="status">{error}</p>:null}
@@ -59,12 +57,9 @@ export default function PaintPanel({description,setDescription,heroClass,paintin
  </div>;
 }
 
-/** The two ways to make your own: draw them from our parts, or paint them with the image AI from your own words.
-    The AI way only appears where the server offers painting (or a creation was painted before, so it can be switched back). */
-export function ModeSwitch({mode,setMode,canPaint,drawHint}:{mode:'draw'|'paint';setMode:(m:'draw'|'paint')=>void;canPaint:boolean;drawHint:string}){
- if(!canPaint&&mode!=='paint')return null;
- return <div className="qs-mode" role="radiogroup" aria-label="How to make them">
-  <button type="button" role="radio" aria-checked={mode==='draw'} className="realm-choice qs-mode-pick" onClick={()=>setMode('draw')}><strong>Draw them</strong><span>{drawHint}</span></button>
-  <button type="button" role="radio" aria-checked={mode==='paint'} className="realm-choice qs-mode-pick" onClick={()=>setMode('paint')}><strong>Paint a portrait</strong><span>Describe them in your own words</span></button>
- </div>;
+export function ReuseArt({reuse,onChange,disabled,hint}:{reuse:boolean;onChange:(reuse:boolean)=>void;disabled?:boolean;hint:string}){
+ return <label className="hero-reuse">
+  <input type="checkbox" role="switch" aria-label="Reuse character art" checked={reuse} disabled={disabled} onChange={e=>onChange(e.target.checked)}/>
+  <span><strong>Reuse character art</strong><small>{hint}</small></span>
+ </label>;
 }

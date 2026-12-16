@@ -5,7 +5,10 @@ import {createBoardProjection,figureLayout} from './board-projection.ts';
 test('upright figures stagger only when standing one behind another',()=>{
  const hero={x:1,y:2,defeated:false},ally={...hero,y:3};
  const back=figureLayout(hero,[ally],80),front=figureLayout(ally,[hero],80);
- assert.ok(back.scale<1&&back.shift===-front.shift);
+ assert.equal(back.scale,1);assert.equal(front.scale,1);
+ assert.ok(back.shift===-front.shift&&front.shift>10&&front.shift<20);
+ assert.deepEqual(figureLayout(hero,[{...hero,x:2}],80),{shift:0,scale:1});
+ assert.deepEqual(figureLayout(ally,[hero,{...hero,y:4}],80),front);
  assert.deepEqual(figureLayout(hero,[{...ally,defeated:true}],80),{shift:0,scale:1});
 });
 import {boardPathKeyframes,initialBoardFrame,followBoardTarget} from './board-motion.ts';

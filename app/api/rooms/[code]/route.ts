@@ -6,5 +6,5 @@ export async function GET(request:Request,context:Context) {
     return {...state,checkedAt:Date.now()};});
 }
 export async function POST(request:Request,context:Context) {
-  return handle(async()=>{const {code}=await context.params;const token=bearer(request);const data=await body(request);await throttle(request,'command',token);return (await playerService(request)).command(code,token,{requestId:data.requestId,version:data.version,command:data.command});});
+  return handle(async()=>{const {code}=await context.params;const token=bearer(request);const data=await body(request,'setup');await throttle(request,'command',token);return (await playerService(request)).command(code,token,{requestId:data.requestId,version:data.version,command:data.command});});
 }

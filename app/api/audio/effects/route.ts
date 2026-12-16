@@ -8,7 +8,7 @@ import {RoomError} from '../../../../server/rooms.ts';
 export const dynamic='force-dynamic';
 export async function POST(request:Request){
  return handle(async()=>{
-  const input=parseFalAudioInput(await body(request));
+  const input=parseFalAudioInput(await body(request,'world'));
   if(!input)throw new RoomError('Provide a sound prompt, scope, enabled choice and duration from 1 to 30 seconds.',400,'INVALID_SOUND');
   if(env.DB)await throttle(request,'creator');
   if(!input.enabled)return falAudioFixture();

@@ -31,7 +31,7 @@ AI_ENABLE_IMAGES=I_ACCEPT_PAID_IMAGES
 
 OpenAI uses `gpt-image-2.6-flare` with a small style sample from the game's artwork. To use the team's trained fal style instead, select `AI_IMAGE_PROVIDER=fal` and supply both `FAL_KEY` and `FAL_LORA_URL` as private server settings. Both providers require the image switch. When the provider is omitted, paid OpenAI takes priority over a legacy fal configuration. Failed requests never trigger a second provider.
 
-With live adventures and **Character painting** available, **Generate** and **Generate hero** include one new painting. Players can disable character painting in Game settings → AI Features. Presets, browsing, typing and loading a saved portrait never request a new painting. **Paint portrait** changes an existing Game Master's look. When painting fails, players can retry or keep the character with built-in art.
+With live adventures and **Character painting** available, the Game Master’s **Generate** includes one new painting. **Generate hero** uses built-in art by default. Switch off **Reuse character art** to include a new painting. In the full editor, use **Generate portrait** to request a new image after describing the hero. Players can disable character painting in Game settings → AI Features. Presets, browsing, typing and loading a saved portrait never request a new painting. **Paint portrait** changes an existing Game Master's look. When painting fails, players can retry or keep the character with built-in art.
 
 D1 stores pictures in `painted_images`. Each attempt reserves $0.04 in the shared ledger. Hero and Game Master portraits draw from the same provider budget. Set `AI_IMAGES_PER_PLAYER_DAY` only for an additional count limit (up to 12). Tests use fixtures and need no keys.
 

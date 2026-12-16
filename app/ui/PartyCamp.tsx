@@ -1,4 +1,5 @@
 'use client';
+import {TurnPaceSettings} from './TurnClock';
 import {WorldImage} from './WorldInk';
 import {PresenceMark} from './Presence';
 import {seatPresence} from '../../game/party';
@@ -36,7 +37,7 @@ function CampFigure({art,wide,slot}:{art:string;wide:boolean;slot:[number,number
  </>;
 }
 
-export default function PartyCamp({room,session,busy,command,onMenu,reconnecting}:{room:RoomView;session:Session;busy:boolean;command:(c:unknown)=>unknown;onMenu:()=>void;reconnecting:boolean}){
+export default function PartyCamp({room,session,busy,command,onMenu,reconnecting,onEdit}:{onEdit:(kind:'hero'|'quest')=>void;room:RoomView;session:Session;busy:boolean;command:(c:unknown)=>unknown;onMenu:()=>void;reconnecting:boolean}){
  const host=room.hostId===session.playerId,me=room.players.find(p=>p.id===session.playerId);
  const [dialog,setDialog]=useState<'invite'|'move'|null>(null);
  const [removeId,setRemoveId]=useState<string|null>(null);
@@ -47,23 +48,23 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
  // The system share sheet exists mostly on phones; it is detected after mount so the first render matches everywhere.
  // eslint-disable-next-line react-hooks/set-state-in-effect
  useEffect(()=>{setCanShare(typeof navigator.share==='function')},[]);
- const story=room.options.creation?.story,title=story?.title||'The lost lantern',seats=openSeats(room.players.length);
+ const story=room.options.creation?.story,title=room.preparing?'Gather your party':story?.title||'The lost lantern',seats=openSeats(room.players.length);
  const narrator=room.options.creation?.narrator,gm=gameMasterArt(narrator).legacy,policy=gameMasterPolicy(narrator);
  const inviteUrl=()=>partyInviteUrl(location.origin,room.code);
  async function copy(){try{await navigator.clipboard.writeText(inviteUrl());setCopied(true);setCopyFailed(false);if(copyTimer.current)clearTimeout(copyTimer.current);copyTimer.current=setTimeout(()=>setCopied(false),2500)}catch{setCopyFailed(true)}}
  async function share(){try{await navigator.share({title:'Painted Realms',text:`Join my party for “${title}”. Party code: ${room.code}`,url:inviteUrl()})}catch(error){/* Closing the share sheet is not a failure. */if((error as Error)?.name!=='AbortError')void copy()}}
  useChangeCue(room.players.length,'ui-join');useChangeCue(room.players.filter(p=>p.ready).length,'ui-latch');
- const ready=room.players.filter(p=>p.ready),waiting=room.players.filter(p=>!p.ready).map(p=>p.name),canStart=waiting.length===0;
+ const ready=room.players.filter(p=>p.ready),waiting=room.players.filter(p=>!p.ready).map(p=>p.name),canStart=!room.preparing&&waiting.length===0;
  const waitingText=waiting.length?`Waiting for ${waiting.length>2?`${waiting.slice(0,2).join(', ')} and ${waiting.length-2} more`:waiting.join(' and ')}`:'Everyone is ready';
  // The creator's painting belongs to the first player, as in createGame.
  usePaintedTick();
  const party=room.players.map((p,i)=>{
   const hero=p.heroId?HEROES.find(h=>h.id===p.heroId):undefined;
   const figure=paintedFigure(p.customHero?.portrait??(i===0?room.options.creation?.hero.portrait:undefined))??hero;
-  return {p,art:figure?.art??customHeroArt(p),face:figure?.face??CUSTOM_FACE,wide:hero?.id==='mira'&&figure===hero};
+  return {p,art:figure?.art??customHeroArt({...p,look:p.customHero?.look??(i===0?room.options.creation?.hero.look:undefined)}),face:figure?.face??CUSTOM_FACE,wide:hero?.id==='mira'&&figure===hero};
  });
  const presence=(p:RoomPlayer)=>seatPresence(p,reconnecting?undefined:room.checkedAt);
- const status=(p:RoomPlayer)=>p.ready?<span className="camp-ready"><Check size={11}/>Ready</span>:<span className="camp-not-ready"><span aria-hidden="true"/>Not ready</span>;
+ const status=(p:RoomPlayer)=>p.ready?<span className="camp-ready"><Check size={11}/>Ready</span>:<span className="camp-not-ready"><span aria-hidden="true"/>{p.editing?p.id===room.hostId&&room.preparing?'Creating quest':'Editing':room.preparing?'In camp':'Not ready'}</span>;
  const remove=(p:RoomPlayer)=>host&&p.id!==session.playerId?<button type="button" className="camp-remove" aria-haspopup={p.bot?undefined:'dialog'} aria-label={`Remove ${p.name}`} data-tooltip={`Remove ${p.name}`} disabled={busy} onClick={()=>p.bot?command({type:'remove',playerId:p.id}):setRemoveId(p.id)}><Icon name="close" size={16}/></button>:null;
 
  return <div className="lobby-screen camp-scroll"><main className="realm camp" aria-labelledby="camp-title">
@@ -72,7 +73,7 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
     <div className="camp-heading">
      <p className="realm-eyebrow">Party camp</p>
      <h1 id="camp-title">{title}</h1>
-     <p className="camp-meta">{narrator?`Told by ${gameMasterName(narrator)}`:'Your narrator'} · {room.options.rules==='simple'?'Streamlined rules':'Classic rules'}</p>
+     <p className="camp-meta">{room.preparing?'Invite friends now. Everyone can choose a hero while the host prepares the quest.':`${narrator?'Told by '+gameMasterName(narrator):'Your narrator'} · ${room.options.rules==='simple'?'Streamlined rules':'Classic rules'}`}</p>
     </div>
     <div className="camp-leave-row">
      <button type="button" className="switch-link" disabled={busy} aria-haspopup="dialog" onClick={()=>setDialog('move')}>Switch devices</button>
@@ -88,9 +89,19 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
        {party.slice(0,SLOTS.length).map(({p,art,wide},i)=><CampFigure key={p.id} art={art} wide={wide} slot={SLOTS[i]}/>)}
       </div>
      </div>
+     <section className="camp-prep realm-panel" aria-label="Party setup">
+      <div className="camp-tasks">
+       <span><b>{room.preparing?'Quest setup':'Your hero'}</b><small>{room.preparing?host?'Choose your guide, world and hero.':'The host is preparing the adventure.':`${me?.name} · ${me&&CLASS_INFO[me.heroClass].name}`}</small></span>
+       <div className="camp-leave-row">
+        {host&&!room.preparing?<RealmButton small disabled={busy} onClick={()=>onEdit('quest')}>Edit quest</RealmButton>:null}
+        {!room.preparing?<RealmButton small disabled={busy} onClick={()=>onEdit('hero')}>Edit hero</RealmButton>:null}
+       </div>
+      </div>
+      <TurnPaceSettings room={room} session={session} command={command} busy={busy}/>
+     </section>
      <section className="camp-gm realm-panel" aria-label="Game Master">
       {narrator?<GameMasterPortrait profile={narrator} size={46}/>:null}
-      <p><span className="realm-eyebrow">{gameMasterLabel(narrator)??'Your narrator'}</span>“{policy?.opening??gm?.lines.setOut??story?.synopsis??'Gather round the fire. When everyone is ready, the road begins.'}”</p>
+      <p><span className="realm-eyebrow">{gameMasterLabel(narrator)??'Your narrator'}</span>“{room.preparing?'Share the six letters by the fire. The adventure begins when everyone is ready.':policy?.opening??gm?.lines.setOut??story?.synopsis??'Gather round the fire. When everyone is ready, the road begins.'}”</p>
      </section>
     </div>
     <div className="camp-party">
@@ -122,8 +133,12 @@ export default function PartyCamp({room,session,busy,command,onMenu,reconnecting
    </div>
   </div>
   <div className="camp-action">
-   <p role="status"><strong>{ready.length} of {room.players.length} ready</strong><span>{reconnecting?'Reconnecting…':waitingText}</span></p>
-   {host?<RealmButton variant="primary" minWidth={190} disabled={busy||!canStart} onClick={()=>command({type:'start'})}>Start Quest</RealmButton>
+   <p role="status"><strong>{ready.length} of {room.players.length} ready</strong><span>{reconnecting?'Reconnecting…':room.preparing?host?'Set up the quest when you’re ready.':'Waiting for the host’s quest.':waitingText}</span></p>
+   {host&&room.preparing?<RealmButton variant="primary" minWidth={190} disabled={busy} onClick={()=>onEdit('quest')}>Create quest</RealmButton>
+    :host&&(!me?.ready||me.editing)?<RealmButton disabled={busy} onClick={()=>command({type:'editing',editing:false})}>Finish editing</RealmButton>
+    :host?<RealmButton variant="primary" minWidth={190} disabled={busy||!canStart} onClick={()=>command({type:'start'})}>Start Quest</RealmButton>
+    :me?.editing?<RealmButton disabled={busy} onClick={()=>command({type:'editing',editing:false})}>Finish editing</RealmButton>
+    :room.preparing?<RealmButton variant="primary" disabled={busy} onClick={()=>onEdit('hero')}>Choose hero</RealmButton>
     :<RealmButton variant={me?.ready?'secondary':'primary'} minWidth={160} disabled={busy} aria-pressed={!!me?.ready} onClick={()=>command({type:'ready',ready:!me?.ready})}>{me?.ready?'Not ready yet':'Ready'}</RealmButton>}
   </div>
   {confirmLeave?<Modal title="Leave the party?" onClose={()=>setConfirmLeave(false)} className="realm party-devices">

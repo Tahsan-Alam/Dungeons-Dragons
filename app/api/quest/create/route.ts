@@ -22,8 +22,8 @@ const draftErrors:Record<DraftIssue,string>={
 
 export async function POST(request:Request){
  return handle(async()=>{
-  const input=parseCreationRequest(await body(request,'world'));
-  if(!input)throw new RoomError('Check your creation details and keep each world message within 1,600 characters.');
+  const input=parseCreationRequest(await body(request,'setup'));
+  if(!input)throw new RoomError('Check your creation details and keep each prompt within 3,000 characters.');
   if((input.action==='story'||input.action==='guide'&&input.focus==='story')&&!gameMasterPolicy(input.guideNarrator??input.narrator))throw new RoomError('Choose the Game Master’s personality in quest setup.');
   if(env.DB)await throttle(request,'creator');
   // Choosing AI must never silently substitute a local draft. A browser

@@ -67,14 +67,19 @@ html:root[data-color-mode][data-theme] body .realm .creator-nav button:last-chil
 html:root[data-color-mode][data-theme] body .realm .creator-nav button:hover:enabled{background:#352c2085}
 html:root[data-color-mode][data-theme] body .realm .creator-nav button[aria-current]{background:linear-gradient(120deg,#47331c,#624722 48%,#382918);color:#ffebbf;box-shadow:inset 0 0 0 1px #efd197}
 html:root[data-color-mode][data-theme] body .realm .creator-nav button:disabled{color:#929ca9;opacity:1;cursor:not-allowed}
-.creator-nav .realm-step-mark{display:inline-block;width:10px;height:10px;transform:rotate(45deg);box-sizing:border-box;border:1px solid currentColor}
-.creator-nav [aria-current] .realm-step-mark{background:#f5ce82;box-shadow:inset 0 0 0 2px #513b20}
+.quest-num{display:grid;place-items:center;width:18px;height:18px;border:1px solid currentColor;border-radius:50%;font:600 12px var(--body);letter-spacing:0}
+.quest-step-text{display:grid;min-width:0;gap:2px}
+.quest-step-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 12px/1.2 var(--body);letter-spacing:0;color:#ced4df}
+.creator-nav [aria-current] .quest-step-text small{color:#f1d9af}
 .creator-check{display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#cfe2c3;color:#132818}
 .creator-progress{font:600 13px var(--realm-serif);letter-spacing:.09em;color:#d6c7ac}
 @media(max-width:720px){
  html:root[data-color-mode][data-theme] body .realm .creator-nav button{gap:6px;min-height:54px;padding:5px 2px;flex-direction:column;font:600 13px/1.1 var(--body);letter-spacing:0}
  .creator-nav{grid-template-columns:1.48fr 1fr .86fr 1fr}
- .creator-nav .realm-step-mark{margin:3px}
+ .quest-step-text small{display:none}
+ .creator-nav button[aria-haspopup=dialog] svg{display:none}
+ .creator-nav button[aria-haspopup=dialog] small{display:block;font-size:0}
+ .creator-nav button[aria-haspopup=dialog] small:after{content:'See steps';font:500 11px var(--body);color:#ffda95}
  .creator-progress{display:none}
 }
 @media(max-width:370px){html:root[data-color-mode][data-theme] body .realm .creator-nav button{font-size:11.5px}}
@@ -102,3 +107,19 @@ html:root[data-color-mode][data-theme] body .realm button.realm-tool:active{back
  .qs-top>h1{flex:1 1 0;min-width:0}
  .qs-top .realm-tools{align-self:flex-start}
 }
+.quest-checklist-body{padding:16px clamp(16px,4vw,24px) 22px}
+.quest-checklist-body p{margin:0 0 14px;color:#c2cfdc;font:400 15px/1.45 var(--body)}
+html:root[data-color-mode][data-theme] body .quest-checklist button.quest-task{
+ display:grid;grid-template-columns:24px minmax(0,1fr) 18px;gap:10px;align-items:center;width:100%;text-align:left;
+ margin-top:9px;padding:13px 15px;min-height:64px;color:#f9dfaa;background:#1a2634;border:1px solid #987744;border-radius:4px
+}
+html:root[data-color-mode][data-theme] body .quest-checklist button.quest-task:disabled{color:#bbd7b3;border-color:#384859;background:#101921;opacity:1}
+html:root[data-color-mode][data-theme] body .quest-checklist button.quest-task:enabled:is(:hover,:focus-visible){border-color:#ffe2a6;background:#303b47}
+.quest-checklist .quest-task strong{font:600 17px var(--realm-serif)}
+.quest-checklist .quest-task small{display:block;margin-top:3px;color:#c9d6e3;font:400 14px/1.3 var(--body);overflow-wrap:anywhere}
+html:root[data-color-mode][data-theme] body .qs .quest-spotlight{outline:3px solid #ffd78a;outline-offset:3px;filter:drop-shadow(0 0 7px #ffc55daa)}
+@media(prefers-reduced-motion:no-preference){
+ .quest-spotlight{animation:quest-ring 1s ease-out 2}
+ @keyframes quest-ring{from{outline-offset:8px}to{outline-offset:3px}}
+}
+.hero-preview-note{font:500 14px/1.4 var(--body);color:#ffda95}

@@ -20,7 +20,7 @@ test('live transcript coalescing preserves corrections without repeating cumulat
  assert.equal(coalesceLiveTranscript('A sarcastic cat.','A sarcastic cat. Please show the proposed changes.'),'A sarcastic cat. Please show the proposed changes.');
  assert.equal(coalesceLiveTranscript('A sarcastic cat with glasses.','Actually, without glasses.'),'A sarcastic cat with glasses.\nActually, without glasses.');
  assert.equal(coalesceLiveTranscript('A sarcastic cat with glasses and a soft spoken voice.','with glasses and a soft spoken voice. Please show the changes.'),'A sarcastic cat with glasses and a soft spoken voice. Please show the changes.');
- assert.ok(coalesceLiveTranscript('a'.repeat(350),'b'.repeat(350)).length<=400);
+ assert.equal(coalesceLiveTranscript('a'.repeat(1800),'b'.repeat(1800)).length,3000);
 });
 
 test('speech received while guide work is pending is coalesced and processed after it',async()=>{

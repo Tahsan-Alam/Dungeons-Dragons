@@ -22,7 +22,7 @@ export function chapterDelivery(options:Pick<GameOptions,'creation'|'narratorPro
  const profile=gameMasterStoryProfile(narrator);
  const voice=masterVoice(narrator,options.narratorPrompt);
  if(voice&&profile)return {key:voice,style:JSON.stringify({
-  delivery:MASTER_VOICES[voice].direction,personality:profile.personality,speakingStyle:profile.speakingStyle,
+  delivery:MASTER_VOICES[voice].direction,personality:profile.personality,temperament:profile.temperament,speakingStyle:profile.speakingStyle,
  })};
  return {key:gameMasterDisposition(narrator),style:profile?JSON.stringify(profile):''};
 }

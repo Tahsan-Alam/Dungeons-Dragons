@@ -9,3 +9,4 @@ Read README.md for setup, CONTRIBUTING.md for the team workflow, and ROADMAP.md 
 - Use scripted AI fixtures by default. Connecting paid services or changing their spending limits requires explicit task authorization.
 - Keep secrets, generated build output and local databases out of Git. Preserve third-party credits and SRD attribution.
 - A code push does not authorize a deployment. Publish the hosted game only when the human asks to publish the current changes; preserve its audience and site identity.
+- When publishing a new Sites version, run `node scripts/stamp-site-version.mjs <latest_version_number>` with the current number from `get_site` before building the archive. Verify the saved version number matches `app/site-version.json` before deploying. Redeploying an existing archive keeps its original label.

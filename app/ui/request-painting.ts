@@ -1,8 +1,9 @@
 import {isPortraitId} from '../../game/creation';
 import {borrowedName} from '../../game/paint-words';
+import type {Presentation} from '../../game/hero-look';
 import type {HeroClass} from '../../game/types';
 
-type Subject={kind:'master'}|{kind:'hero';heroClass:HeroClass};
+type Subject={kind:'master'}|{kind:'hero';heroClass:HeroClass;presentation?:Presentation};
 
 export async function requestPainting(subject:Subject,description:string,signal:AbortSignal){
  if(borrowedName(description))throw new Error('Describe an original character in your own words.');

@@ -77,14 +77,18 @@ function fakeFal(options:{nsfw?:boolean[];urls?:string[];status?:number;flagged?
  return {fetcher,calls};
 }
 
-test('a paint request is the player description (required, up to 240 characters for heroes); other fields are ignored',()=>{
+test('a paint request is the player description (required, up to 3,000 characters for heroes); other fields are ignored',()=>{
  const raw={...request} as Record<string,unknown>;
  assert.deepEqual(parsePaintRequest(raw),request);
+ assert.deepEqual(parsePaintRequest({...raw,presentation:'feminine'}),{...request,presentation:'feminine'});
+ assert.equal(parsePaintRequest({...raw,presentation:'untrusted prompt'}),null);
+ assert.match(heroPaintPrompt({...request,presentation:'masculine'}),/masculine appearance, a retired lighthouse keeper/);
+ assert.equal(heroPaintPrompt({...request,presentation:'any'}),heroPaintPrompt(request));
  assert.deepEqual(parsePaintRequest({...raw,name:'Mother Ash',form:'owl',color:'#000000'}),request);
  assert.equal(parsePaintRequest({...raw,description:'x'.repeat(200)})?.description.length,200);
- assert.equal(parsePaintRequest({...raw,description:'x'.repeat(240)})?.description.length,240);
- assert.equal(parsePaintRequest({...raw,description:'x'.repeat(241)}),null);
- assert.equal(parsePaintRequest({...raw,kind:'master',description:'x'.repeat(201)}),null);
+ assert.equal(parsePaintRequest({...raw,description:'x'.repeat(3000)})?.description.length,3000);
+ assert.equal(parsePaintRequest({...raw,description:'x'.repeat(3001)}),null);
+ assert.equal(parsePaintRequest({...raw,kind:'master',description:'x'.repeat(3001)}),null);
  assert.equal(parsePaintRequest({...raw,description:''}),null);
  assert.equal(parsePaintRequest({...raw,description:'ab'}),null);
  assert.equal(parsePaintRequest({...raw,description:'<script>'}),null);
@@ -171,7 +175,7 @@ test('a hero paint request names a class, and the class sets the gear in the pro
 });
 test('a Game Master uses a square portrait, the existing painting ledger and a separate receipt from a hero',async()=>{
  const {fetcher,calls}=fakeFal(),store=new MemoryImageStore(),ledger=new BudgetLedger(new MemoryLedger());
- const raw={...request,kind:'master',description:'A clown in a velvet hat'};
+ const raw={...request,kind:'master',description:'A clown in a velvet hat.\n'+'x'.repeat(2950)+' with a gold brooch'};
  const master=parsePaintRequest(raw);
  assert.ok(master&&master.kind==='master');
  assert.equal('heroClass' in master,false);
@@ -183,7 +187,7 @@ test('a Game Master uses a square portrait, the existing painting ledger and a s
  const paints=calls.filter(call=>call.url.includes('fal.run'));
  assert.equal(paints.length,2);
  const params=JSON.parse(String(paints[0].init?.body));
- assert.match(params.prompt,/A clown in a velvet hat.*storyteller/);
+ assert.match(params.prompt,/A clown in a velvet hat.*gold brooch.*storyteller/);
  assert.equal(params.enable_safety_checker,true);
  assert.equal(params.image_size.width,params.image_size.height);
  assert.ok(params.image_size.width*params.image_size.height<=1_000_000);

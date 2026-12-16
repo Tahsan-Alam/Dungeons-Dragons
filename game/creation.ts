@@ -1,4 +1,5 @@
-import {characterName,GUIDES,GUISES,INSPIRATIONS,isGuise,rollHero,rollMaster,type Guise,type MasterDesign} from './creator-rolls.ts';
+import {PLAYER_PROMPT_LIMIT,promptLength} from './player-prompt.ts';
+import {characterName,GUIDES,GUISES,INSPIRATIONS,isGuise,isTemperament,rollHero,rollMaster,type Guise,type MasterDesign} from './creator-rolls.ts';
 import type {Biome,HeroClass} from './types.ts';
 import {HERO_CLASSES} from './types.ts';
 import {HERO_COLORS} from './types.ts';
@@ -7,7 +8,8 @@ import {asksGameMasterOrigin,GAME_MASTER_ORIGIN_REDIRECT,isGameMasterPersonality
 import {parseRealmChapters,realmChaptersSchema,type RealmChapter} from './realm-encounters.ts';
 import {parseWorldArt,type WorldArt} from './world-art.ts';
 import {isWorldColor,worldColor,type WorldColor} from './world-color.ts';
-import {chooseSoundPlan,parseWorldSoundPlan,soundPlanSchema,type WorldSoundPlan,isWorldSoundTheme,worldSoundTheme,type WorldSoundTheme} from './world-sound.ts';
+import {isDrawing,type Drawing} from './hero-look.ts';
+import {chooseSoundPlan,parseWorldSoundPlan,soundPlanSchema,type WorldSoundPlan,isWorldSoundTheme,soundDirectionsFor,isSoundOverrides,type SoundOverrides,type WorldSoundTheme} from './world-sound.ts';
 import {chooseWorldTheme,parseWorldTheme,resetsTheme,worldThemeSchema,type WorldTheme} from './world-theme.ts';
 import {allowsOptionalStructures,excludesOptionalStructures,excludesStructures,namedFoe,realmFixture} from './realm-fixture.ts';
 import {chapterStructureRequests,mentionsStructure,reconcileChapterStructures} from './chapter-requests.ts';
@@ -25,16 +27,16 @@ export const NARRATOR_FORMS=['spirit','human','cat','owl','fox','dragon'] as con
 export const NARRATOR_ACCESSORIES=['none','glasses','crown','hood'] as const;
 export const NARRATOR_VOICES=['vesper','willow','stone','marin','cedar','gleam','meridian'] as const;
 export interface NarratorAvatar {form:typeof NARRATOR_FORMS[number];accessory:typeof NARRATOR_ACCESSORIES[number];}
-export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];voiceStyle?:MasterVoice;portrait?:string;disposition?:GameMasterPersonality;guise?:Guise;displayName?:string;}
+export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];voiceStyle?:MasterVoice;portrait?:string;disposition?:GameMasterPersonality;guise?:Guise;displayName?:string;temperament?:string;}
 export interface StoryBlueprint {title:string;landscape?:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];encounters?:RealmChapter[];allowOptionalStructures?:boolean;
- /** The pictures chosen or painted for this world (game/world-art.ts); presentation only. */ art?:WorldArt;worldColor?:WorldColor;soundTheme?:WorldSoundTheme;soundPlan?:WorldSoundPlan;
+ /** The pictures chosen or painted for this world (game/world-art.ts); presentation only. */ art?:WorldArt;worldColor?:WorldColor;soundTheme?:WorldSoundTheme;soundOverrides?:SoundOverrides;soundPlan?:WorldSoundPlan;
  /** Default scenery records an explicit reset, even if earlier themed names remain in the story. */
  visualTheme?:WorldTheme;defaultScenery?:true;}
-export interface HeroProfile {name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
+export interface HeroProfile {look?:Drawing;name:string;background:string;personality:string[];heroClass:HeroClass;color:string;
  /** A painted portrait the player chose for their own hero (app/api/ai/paint), as a server id. Presentation only. */
  portrait?:string;}
 export interface AdventureBlueprint {narrator:NarratorProfile;story:StoryBlueprint;hero:HeroProfile;}
-export const WORLD_PROMPT_LIMIT=1600;
+export const WORLD_PROMPT_LIMIT=PLAYER_PROMPT_LIMIT;
 export type CreationAction='master'|'story'|'heroes'|'hero'|'trait'|'guide';
 export type CreatorFocus='story'|'hero';
 export interface CreatorProposal {baseVersion:number;narrator:null;story:StoryBlueprint|null;hero:HeroProfile|null;}
@@ -56,7 +58,8 @@ export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
   if('displayName'in v&&!displayName)return null;
   if(v.guise!==undefined&&!isGuise(v.guise))return null;
   if(v.portrait!==undefined&&(!v.guise||!isPortraitId(v.portrait)))return null;
-  const fixed=gameMasterProfile(v.disposition,displayName,v.guise);
+  if(v.temperament!==undefined&&!isTemperament(v.temperament))return null;
+  const fixed=gameMasterProfile(v.disposition,displayName,v.guise,v.temperament);
   if(isPortraitId(v.portrait))fixed.portrait=v.portrait;
   if(isMasterVoice(v.voiceStyle)&&v.guise)fixed.voiceStyle=v.voiceStyle;
   const hadFixedName=!displayName&&isLegacyGameMasterProfile(v.name,v.persona);
@@ -72,11 +75,12 @@ export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
  return structuredClone(v) as unknown as NarratorProfile;
 }
 const storyFields=['title','synopsis','timeline','world','locations','biome'];
-const storyOptions=['landscape','structures','encounters','allowOptionalStructures','art','worldColor','soundTheme','soundPlan','visualTheme','defaultScenery'];
+const storyOptions=['landscape','structures','encounters','allowOptionalStructures','art','worldColor','soundTheme','soundOverrides','soundPlan','visualTheme','defaultScenery'];
 export function parseStory(v:unknown,editing=false):StoryBlueprint|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');
  if(!object(v)||!exact(v,[...storyFields,...storyOptions.filter(field=>Object.hasOwn(v,field))]))return null;
  if(!text(v.title,80)||!text(v.synopsis,700)||!text(v.timeline,80)||!text(v.world,80)||!Array.isArray(v.locations)||v.locations.length<1||v.locations.length>('encounters' in v?5:4)||!v.locations.every(l=>text(l,60))||!['woodland','ruins','coast'].includes(String(v.biome)))return null;
+ if('soundOverrides' in v&&!isSoundOverrides(v.soundOverrides))return null;
  if(('worldColor' in v&&!isWorldColor(v.worldColor))||('soundTheme' in v&&!isWorldSoundTheme(v.soundTheme)))return null;
  if(v.landscape!=null&&!creationText(v.landscape,220))return null;
  const cleanStory={...v};
@@ -109,9 +113,13 @@ export function worldPresentation(story:StoryBlueprint,brief:string,previous?:St
  if(plan)next.soundPlan=plan;
  const global=plan?.requests.find(r=>r.cue==='all');
  const previousGlobal=previous?.soundPlan?.requests.find(r=>r.cue==='all');
+ const {theme:requested,overrides}=soundDirectionsFor(brief);
  let sound=previous?.soundTheme;
  if(global?.prompt!==previousGlobal?.prompt)sound=undefined;
- if(!plan?.requests.length||global)sound=worldSoundTheme(brief)??sound;
+ if(!plan?.requests.length||global)sound=requested??sound;
+ const settings={...(requested||global?.prompt!==previousGlobal?.prompt?{}:previous?.soundOverrides??story.soundOverrides),...overrides};
+ if(Object.keys(settings).length)next.soundOverrides=settings;
+ else delete next.soundOverrides;
  if(color)next.worldColor=color;
  if(sound)next.soundTheme=sound;else delete next.soundTheme;
  const theme=chooseWorldTheme(brief,story.visualTheme,previous);
@@ -123,12 +131,12 @@ export function worldPresentation(story:StoryBlueprint,brief:string,previous?:St
   delete next.defaultScenery;
  }else delete next.visualTheme;
  if(/\b(?:reset|restore|default|normal|original)\s+(?:(?:the|world)\s+)*(?:colou?rs?|palette)\b/i.test(brief))delete next.worldColor;
- if(/\b(?:reset|restore|default|normal|original)\s+(?:(?:the|world)\s+)*(?:sounds?|effects|music|audio)\b/i.test(brief)){delete next.soundTheme;delete next.soundPlan;}
+ if(/\b(?:reset|restore|default|normal|original)\s+(?:(?:the|world)\s+)*(?:sounds?|effects|music|audio)\b/i.test(brief)){delete next.soundTheme;delete next.soundOverrides;delete next.soundPlan;}
  return next;
 }
-export function parseHero(v:unknown,editing=false):HeroProfile|null {
+export function parseHero(v:unknown,editing=false,backgroundLimit=PLAYER_PROMPT_LIMIT):HeroProfile|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');
- if(!object(v)||!exact(v,['name','background','personality','heroClass','color',...('portrait'in v?['portrait']:[])])||!text(v.name,24)||!text(v.background,240)||(!list(v.personality)&&!(editing&&Array.isArray(v.personality)&&v.personality.length===0))||!model(v.heroClass)||!HERO_COLORS.includes(String(v.color))||(v.portrait!==undefined&&!isPortraitId(v.portrait)))return null;
+ if(!object(v)||('look'in v&&!isDrawing(v.look))||!exact(v,['name','background','personality','heroClass','color',...('look'in v?['look']:[]),...('portrait'in v?['portrait']:[])])||!text(v.name,24)||!text(v.background,backgroundLimit)||(!list(v.personality)&&!(editing&&Array.isArray(v.personality)&&v.personality.length===0))||!model(v.heroClass)||!HERO_COLORS.includes(String(v.color))||(v.portrait!==undefined&&!isPortraitId(v.portrait)))return null;
  return structuredClone(v) as unknown as HeroProfile;
 }
 export function lastPlannedChapter(story?: StoryBlueprint): number {
@@ -160,12 +168,12 @@ export function parseBlueprint(v:unknown):AdventureBlueprint|null {
  return narrator&&story&&hero?{narrator,story,hero}:null;
 }
 export function parseCreationRequest(v:unknown):CreationRequest|null {
- if(!object(v)||!['master','story','heroes','hero','trait','guide'].includes(String(v.action))||typeof v.enabled!=='boolean'||typeof v.scope!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.scope)||typeof v.requestId!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.requestId)||typeof v.prompt!=='string'||v.prompt.length>WORLD_PROMPT_LIMIT||typeof v.message!=='string'||v.message.length>WORLD_PROMPT_LIMIT||!object(v.traits)||Object.entries(v.traits).some(([k,value])=>!(k in TRAITS)||(!list(value,3)&&!(Array.isArray(value)&&value.length===0)))||!Array.isArray(v.history)||v.history.length>6||!v.history.every(h=>object(h)&&['player','narrator'].includes(String(h.role))&&typeof h.text==='string'&&h.text.length<=WORLD_PROMPT_LIMIT&&creationText(prose(h.text),WORLD_PROMPT_LIMIT)))return null;
+ if(!object(v)||!['master','story','heroes','hero','trait','guide'].includes(String(v.action))||typeof v.enabled!=='boolean'||typeof v.scope!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.scope)||typeof v.requestId!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.requestId)||typeof v.prompt!=='string'||promptLength(v.prompt)>PLAYER_PROMPT_LIMIT||typeof v.message!=='string'||v.message.length>WORLD_PROMPT_LIMIT||!object(v.traits)||Object.entries(v.traits).some(([k,value])=>!(k in TRAITS)||(!list(value,3)&&!(Array.isArray(value)&&value.length===0)))||!Array.isArray(v.history)||v.history.length>6||!v.history.every(h=>object(h)&&['player','narrator'].includes(String(h.role))&&typeof h.text==='string'&&h.text.length<=WORLD_PROMPT_LIMIT&&creationText(prose(h.text),WORLD_PROMPT_LIMIT)))return null;
  if(v.roll!==undefined&&(typeof v.roll!=='number'||!Number.isInteger(v.roll)||!INSPIRATIONS[v.roll]))return null;
  if(v.action==='guide'&&(!['story','hero'].includes(String(v.focus))||!Number.isSafeInteger(v.draftVersion)||Number(v.draftVersion)<0||Number(v.draftVersion)>1_000_000))return null;
  const narrator=v.narrator===undefined?undefined:parseNarrator(v.narrator,true),guideNarrator=v.guideNarrator===undefined?undefined:parseNarrator(v.guideNarrator),story=v.story===undefined?undefined:parseStory(v.story,true),hero=v.hero===undefined?undefined:parseHero(v.hero,true);
  const realm=!!gameMasterPolicy(guideNarrator??narrator)&&(v.action==='story'||v.action==='guide'&&v.focus==='story');
- if(!realm&&(v.prompt.length>400||v.message.length>400||v.history.some(h=>h.text.length>400)))return null;
+ if(!realm&&(v.action!=='guide'&&v.message.length>400||v.history.some(h=>h.text.length>400)))return null;
  if(narrator===null||guideNarrator===null||story===null||hero===null||(['story','heroes','hero'].includes(String(v.action))&&!narrator)||((v.action==='heroes'||v.action==='hero'&&v.roll===undefined)&&!story))return null;
  if(v.action==='trait'&&(!(String(v.category) in TRAITS)||!creationText(v.value,40)||v.value.trim().split(/\s+/).length>2))return null;
  return {action:v.action as CreationAction,...(typeof v.roll==='number'?{roll:v.roll}:{}),enabled:v.enabled,scope:v.scope,requestId:v.requestId,prompt:v.prompt,message:v.message,traits:structuredClone(v.traits) as TraitSelection,history:prose(v.history) as CreationRequest['history'],...(v.action==='guide'?{focus:v.focus as CreatorFocus,draftVersion:v.draftVersion as number}:{}),...(guideNarrator?{guideNarrator}:{}),...(narrator?{narrator}:{}),...(story?{story}:{}),...(hero?{hero}:{}),...(v.action==='trait'?{category:v.category as TraitCategory,value:String(v.value).trim()}: {})};
@@ -175,7 +183,7 @@ const plain=(max:number)=>({type:'string',pattern:`^[^<>\\u0000-\\u001f\\u007f]{
 const labels={type:'array',minItems:1,maxItems:3,items:{type:'string',pattern:'^[^\\s<>]{1,20}(?: [^\\s<>]{1,19})?$'}};
 const storySchema=obj({soundPlan:soundPlanSchema,title:plain(80),synopsis:plain(700),timeline:plain(80),world:plain(80),locations:{type:'array',minItems:1,maxItems:4,items:plain(60)},biome:{type:'string',enum:['woodland','ruins','coast']},structures:chapterStructuresSchema});
 const realmStorySchema=obj({...storySchema.properties,landscape:{anyOf:[plain(220),{type:'null'}]},visualTheme:{anyOf:[worldThemeSchema,{type:'null'}]},locations:{type:'array',minItems:1,maxItems:5,items:plain(60)},encounters:realmChaptersSchema,allowOptionalStructures:{type:'boolean'}});
-const masterSchema=obj({name:plain(28),disposition:{type:'string',enum:['steady','compassionate','severe','mischievous']},guise:{type:'string',enum:GUISES}});
+const masterSchema=obj({name:plain(28),temperament:plain(40),disposition:{type:'string',enum:['steady','compassionate','severe','mischievous']},guise:{type:'string',enum:GUISES}});
 const heroSchema=obj({name:plain(24),background:plain(240),personality:labels,heroClass:{type:'string',enum:[...HERO_CLASSES]},color:{type:'string',enum:HERO_COLORS}});
 const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});
 export function creationSchema(action:CreationAction,category?:TraitCategory,draftVersion=0,realm=false){const story=realm?realmStorySchema:storySchema;return obj({reply:plain(400),...(action==='master'?{master:masterSchema}:action==='guide'?{guide:obj({proposal:nullable(obj({baseVersion:{type:'integer',enum:[draftVersion]},narrator:{type:'null'},story:nullable(story),hero:nullable(heroSchema)}))})}:action==='story'?{story}:action==='heroes'?{heroes:{type:'array',minItems:3,maxItems:3,items:heroSchema}}:action==='hero'?{hero:heroSchema}:{trait:obj({accepted:{type:'boolean'},suggestion:{type:'string',enum:category?[...TRAITS[category]]:[...TRAITS.personality]}})})});}
@@ -184,8 +192,8 @@ export function parseGuide(v:unknown,baseVersion:number):CreatorGuide|null {
  if(v.proposal===null)return {proposal:null};
  const p=v.proposal;
  if(!object(p)||!exact(p,['baseVersion','narrator','story','hero'])||p.baseVersion!==baseVersion||!Number.isSafeInteger(baseVersion)||baseVersion<0)return null;
- const story=p.story===null?null:parseStory(p.story),hero=p.hero===null?null:parseHero(p.hero);
- if(p.narrator!==null||(p.story!==null&&!story)||(p.hero!==null&&!hero)||(!story&&!hero))return null;
+ const story=p.story===null?null:parseStory(p.story),hero=p.hero===null?null:parseHero(p.hero,false,240);
+ if(hero?.look||p.narrator!==null||(p.story!==null&&!story)||(p.hero!==null&&!hero)||(!story&&!hero))return null;
  return {proposal:{baseVersion,narrator:null,story,hero}};
 }
 export function requestedChapterStructures(request: CreationRequest) {
@@ -238,9 +246,9 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  const base={reply:v.reply,source:'openai' as const};
  if(key==='master'){
   const m=v.master;
-  if(!object(m)||!exact(m,['name','disposition','guise'])||!isGameMasterPersonality(m.disposition)||!isGuise(m.guise)||revealsGameMasterOrigin(v.reply))return null;
+  if(!object(m)||!exact(m,['name','disposition','guise',...('temperament'in m?['temperament']:[])])||('temperament'in m&&!isTemperament(m.temperament))||!isGameMasterPersonality(m.disposition)||!isGuise(m.guise)||revealsGameMasterOrigin(v.reply))return null;
   const name=normalizeGameMasterName(request.message)??normalizeGameMasterName(characterName(request.prompt))??normalizeGameMasterName(m.name);
-  return name?{...base,master:{name,disposition:m.disposition,guise:m.guise}}:null;
+  return name?{...base,master:{name,disposition:m.disposition,guise:m.guise,...(isTemperament(m.temperament)?{temperament:m.temperament}:{})}}:null;
  }
  if(key==='guide'){
   const guide=parseGuide(v.guide,request.draftVersion??-1);
@@ -251,14 +259,14 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  }
  if(key==='heroes'){
   const values=v.heroes;if(!Array.isArray(values)||values.length!==3)return null;
-  const parsed=values.map(value=>parseHero(value));
-  if(!parsed.every(hero=>hero!==null)||parsed.some(hero=>hero.portrait)||new Set(parsed.map(hero=>hero.name.toLowerCase())).size!==3)return null;
+  const parsed=values.map(value=>parseHero(value,false,240));
+  if(!parsed.every(hero=>hero!==null)||parsed.some(hero=>hero.portrait||hero.look)||new Set(parsed.map(hero=>hero.name.toLowerCase())).size!==3)return null;
   return {...base,heroes:parsed};
  }
  if(key==='story'){const draft=parseStory(v.story),story=draft&&preserveStoryStructures(draft,request);return story?{...base,story}:null;}
  if(key==='hero'){
-  const hero=parseHero(v.hero);
-  if(!hero||hero.portrait)return null;
+  const hero=parseHero(v.hero,false,240);
+  if(!hero||hero.portrait||hero.look)return null;
   const requested=characterName(request.message||request.prompt);
   if(requested&&creationText(requested,24))hero.name=requested;
   return {...base,hero};

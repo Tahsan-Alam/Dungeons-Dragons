@@ -44,7 +44,8 @@ export function voiceOf(actor:{name:string;keeper?:KeeperKind}):Voice{
  if(/goblin|bandit/.test(n))return 'v-goblin';
  if(/wisp|shade|ghost|eye/.test(n))return 'v-wisp';
  if(/golem|sentinel|guard|clay|giant/.test(n))return 'v-stone';
- if(/thorn|root|bramble|hound|wolf/.test(n))return 'v-beast';
+ if(/wolf|wolves/.test(n))return 'v-wolf';
+ if(/thorn|root|bramble|hound/.test(n))return 'v-beast';
  if(/ooze|slime/.test(n))return 'v-ooze';
  if(/crab|shell/.test(n))return 'v-crab';
  if(/eel|tide|mist/.test(n))return 'v-eel';
@@ -90,7 +91,7 @@ export function soundsForChange(prev:GameState|undefined,next:GameState,options:
  if(next.scene!==prev.scene){add('gateway',0);return out}
  if(boardKey(next)!==boardKey(prev)){
   const leaving=!room||currentRoom(prev)?.parent===next.structure?.room;
-  add(room?.terrain==='timber'?'step-wood':'step-stone',0,{effect:leaving?'structure-exit':'structure-enter'});
+  add(next.options.creation?.story.soundOverrides?.doors?'gateway':room?.terrain==='timber'?'step-wood':'step-stone',0,{effect:leaving?'structure-exit':'structure-enter'});
   return out;
  }
  if(next.realmEventScene===next.scene&&prev.realmEventScene!==next.scene)extra('world-event');

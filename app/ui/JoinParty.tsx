@@ -2,13 +2,14 @@
 import type {HeroProfile} from '../../game/creation';
 import {useEffect,useRef,useState} from 'react';
 import {DEFAULT_OPTIONS} from '../../game/types';
-import type {GameOptions,HeroClass,RoomPreview} from '../../game/types';
+import type {GameOptions,HeroClass,RoomPreview,RoomPlayer,RoomView} from '../../game/types';
 import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME} from '../../game/presets';
 import type {Role} from '../../game/presets';
 import {normalizePartyCode,partyCodeComplete} from './party';
 import {RealmButton,RealmTools,Portrait,Check} from './RealmKit';
+import {useHeroLibrary} from './SavedHeroes';
 import OwnHeroBench,{ownHeroPreset} from './OwnHeroBuilder';
-import {OWN_HERO_DEFAULT,ownHero,type OwnHeroInput} from '../../game/own-hero';
+import {OWN_HERO_DEFAULT,freshOwnHero,ownHero,editableHero,type OwnHeroInput} from '../../game/own-hero';
 import {ownPortrait} from '../../game/own-paintings';
 import {usePaintedFigure} from './painted-portrait';
 import {HeroStep} from './QuestSetup';
@@ -23,17 +24,22 @@ export type JoinOptions={
  onResume:(id:string)=>void;
  onReceive:ReceiveSeat;
 };
-type Props=JoinOptions & {onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string,customHero?:HeroProfile)=>unknown;busy:boolean;initialCode?:string};
+type Props=JoinOptions & {edit?:{room:RoomView;seat:RoomPlayer};onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string,customHero?:HeroProfile)=>unknown;busy:boolean;initialCode?:string};
 type Lookup={state:'idle'}|{state:'checking'}|{state:'found';preview:RoomPreview}|{state:'missing'}|{state:'error'};
 type Answer={code:string;result:Lookup};
 const Arrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 1l6 6-6 6"/></svg>;
 const BackArrow=()=><svg width="9" height="14" viewBox="0 0 9 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 1L1 7l6 6"/></svg>;
 
 /** Join a party: the code on the left, an invitation that opens on the right, then a hero from the roster. */
-export default function JoinParty({onBack,onStart,busy,initialCode='',library,onResume,onReceive}:Props){
+export default function JoinParty({edit,onBack,onStart,busy,initialCode='',library,onResume,onReceive}:Props){
  const [code,setCode]=useState(()=>normalizePartyCode(initialCode)),[answer,setAnswer]=useState<Answer|null>(null);
- const [step,setStep]=useState<'code'|'hero'>('code'),[heroId,setHeroId]=useState(''),[role,setRole]=useState<'All'|Role>('All');
- const [custom,setCustom]=useState<OwnHeroInput|null>(null),[draft,setDraft]=useState<OwnHeroInput|null>(null);
+ const [step,setStep]=useState<'code'|'hero'>(edit?'hero':'code'),[heroId,setHeroId]=useState(edit?.seat.heroId??(edit?.seat.customHero?'own':'')),[role,setRole]=useState<'All'|Role>('All');
+ const heroLibrary=useHeroLibrary();
+ const [custom,setCustom]=useState<OwnHeroInput|null>(()=>{
+  const h=edit?.seat.customHero;
+  if(!h)return null;
+  return heroLibrary.heroes.find(d=>JSON.stringify(ownHero(d))===JSON.stringify(h))??editableHero(h);
+ }),[draft,setDraft]=useState<OwnHeroInput|null>(null);
  const [sheet,setSheet]=useState(false);
  const heading=useRef<HTMLHeadingElement>(null);
  const editing=!!draft;
@@ -50,17 +56,17 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
 
  // The invitation is fetched once all six letters are in; a changed code starts over.
  useEffect(()=>{
-  if(!partyCodeComplete(code))return;
+  if(edit||!partyCodeComplete(code))return;
   const controller=new AbortController(),settle=(result:Lookup)=>setAnswer({code,result});
   fetch(`/api/rooms/${code}/preview`,{cache:'no-store',signal:controller.signal})
    .then(async r=>settle(r.ok?{state:'found',preview:await r.json() as RoomPreview}:{state:r.status===404?'missing':'error'}))
    .catch(()=>{if(!controller.signal.aborted)settle({state:'error'});});
   return()=>controller.abort();
- },[code,retry]);
+ },[code,retry,edit]);
  // Until the server answers for exactly this code, the lookup is idle (code incomplete) or checking.
  const lookup:Lookup=!partyCodeComplete(code)?{state:'idle'}:answer?.code===code?answer.result:{state:'checking'};
 
- const preview=lookup.state==='found'?lookup.preview:null;
+ const preview:RoomPreview|null=edit?{title:edit.room.options.creation?.story.title??'Party camp',code:edit.room.code,capacity:10,host:'',world:'',biome:edit.room.options.biome,started:false,players:edit.room.players.filter(p=>p.id!==edit.seat.id)}:lookup.state==='found'?lookup.preview:null;
  const taken:Record<string,string>=Object.fromEntries((preview?.players??[]).filter(p=>p.heroId).map(p=>[p.heroId!,p.name]));
  const seatsLeft=preview?preview.capacity-preview.players.length:0;
  const joinable=!!preview&&!preview.started&&seatsLeft>0;
@@ -87,15 +93,15 @@ export default function JoinParty({onBack,onStart,busy,initialCode='',library,on
 
  if(step==='hero'&&preview)return <main className="realm qs" aria-labelledby="jp-hero-title">
   <div className="qs-scroll">
-   <header className="qs-top"><h1 ref={heading} id="jp-hero-title" tabIndex={-1}>{editing?'Make your hero':sheet?hero.name:'Who will you be?'}</h1><p className="jp-joining">Joining <strong>{preview.title}</strong> · {preview.code}</p><div className="qs-top-end"><RealmTools/></div></header>
+   <header className="qs-top"><h1 ref={heading} id="jp-hero-title" tabIndex={-1}>{editing?'Make your hero':sheet?hero.name:'Who will you be?'}</h1><p className="jp-joining">{edit?'Editing in':'Joining'} <strong>{preview.title}</strong> · {preview.code}</p><div className="qs-top-end"><RealmTools/></div></header>
    {draft?<><p className="qs-note">Your party can see your hero and backstory.</p><OwnHeroBench hero={handmade} own={draft} setOwn={setDraft}/></>:
     <HeroStep hero={hero} role={role} setRole={setRole} pick={setHeroId} sheet={sheet} openSheet={()=>setSheet(true)} taken={taken} sealed={false}
-     own={{saved:custom?handmade:null,open:()=>setDraft(custom??OWN_HERO_DEFAULT),story:null}}/>}
+     own={{library:heroLibrary,recall:setDraft,create:()=>setDraft(freshOwnHero(custom?.name)),open:()=>setDraft(custom??freshOwnHero()),story:null}}/>}
   </div>
   <footer className="qs-footer">
-   <RealmButton onClick={()=>draft?setDraft(null):sheet?setSheet(false):setStep('code')}><BackArrow/>Back</RealmButton>
-   {draft?<RealmButton variant="primary" minWidth={190} disabled={busy||!complete} onClick={()=>{setCustom(draft);setHeroId('own');setDraft(null)}}>{complete?'Done':profile?'Pick a painting':'Name your hero'}<Arrow/></RealmButton>
-   :<RealmButton variant="primary" minWidth={220} disabled={busy||(hero.id==='own'&&!complete)} onClick={async()=>{if(await onStart(hero.profile.name,hero.profile.heroClass,DEFAULT_OPTIONS,code,hero.id==='own'?undefined:hero.id,hero.id==='own'?hero.profile:undefined)===false){setSheet(false);setStep('code');setAnswer(null);setRetry(n=>n+1);}}}>{busy?'Joining…':`Join as ${hero.short}`}<Arrow/></RealmButton>}
+   <RealmButton onClick={()=>draft?setDraft(null):sheet?setSheet(false):edit?onBack():setStep('code')}><BackArrow/>Back</RealmButton>
+   {draft?<RealmButton variant="primary" minWidth={190} disabled={busy||!complete} onClick={()=>{heroLibrary.remember(draft);setCustom(draft);setHeroId('own');setDraft(null)}}>{complete?'Done':profile?draft.paintings?.length?'Pick a painting':'Portrait needed':'Name your hero'}<Arrow/></RealmButton>
+   :<RealmButton variant="primary" minWidth={220} disabled={busy||(hero.id==='own'&&!complete)} onClick={async()=>{if(await onStart(hero.profile.name,hero.profile.heroClass,DEFAULT_OPTIONS,code,hero.id==='own'?undefined:hero.id,hero.id==='own'?hero.profile:undefined)===false&&!edit){setSheet(false);setStep('code');setAnswer(null);setRetry(n=>n+1);}}}>{busy?'Saving…':edit?`Save as ${hero.short}`:`Join as ${hero.short}`}<Arrow/></RealmButton>}
   </footer>
  </main>;
 

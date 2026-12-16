@@ -1,16 +1,26 @@
 import {HERO_CLASSES,type GameState,type Biome,type HeroClass} from './types.ts';
 import {realmChapter} from './realm-encounters.ts';
-import {eventEffects,type EventEffect,MAX_CHAPTER_SOUNDS,parseWorldSoundPlan,type WorldSoundPlan,type SoundTarget,isWorldSoundTheme,type WorldSoundTheme} from './world-sound.ts';
+import {cueTheme,isSoundOverrides,type SoundOverrides,eventEffects,type EventEffect,MAX_CHAPTER_SOUNDS,parseWorldSoundPlan,type WorldSoundPlan,type SoundTarget,isWorldSoundTheme,type WorldSoundTheme} from './world-sound.ts';
 
 export const SOUND_PACK_VERSION='storybook-sfx-v1';
 export const VOICES=['v-imp','v-goblin','v-wisp','v-stone','v-beast','v-ooze','v-crab','v-eel','v-moth','v-wolf','v-dragon','v-monster'] as const;
 export type Voice=typeof VOICES[number];
 const situations=['boss-warning','boss-release','structure-enter','structure-exit','rift','rescue','thorns','wall-break','waystone','landmark','world-event'] as const;
 type Situation=typeof situations[number];
-export interface SoundRecipe {biome:Biome;classes:HeroClass[];voices:Voice[];seed:string;chapter:number;situations?:Situation[];soundTheme?:WorldSoundTheme;soundPlan?:WorldSoundPlan}
+export interface SoundRecipe {biome:Biome;classes:HeroClass[];voices:Voice[];seed:string;chapter:number;situations?:Situation[];soundTheme?:WorldSoundTheme;soundOverrides?:SoundOverrides;soundPlan?:WorldSoundPlan}
 const soundDirections:Record<WorldSoundTheme,string>={
  fart:'A funny fart with a low sputtering buzz and a short airy tail',
  bell:'A clear little struck bell with a shimmering chime',
+ thunder:'A sudden thunderclap with a short rolling rumble',
+ laser:'A bright descending sci-fi laser zap',
+ retro:'A crisp 8-bit arcade square-wave chirp',
+ ghost:'A spooky, airy spectral wail with a soft echo',
+ metal:'A resonant metallic clang with a short ringing tail',
+ drum:'A punchy low drumbeat',
+ droplets:'Distinct clear water drops plinking into a still pool, a bright hollow drip followed by a smaller drop. Only water droplets, no other source',
+ water:'A short splash of water with scattered droplets',
+ fire:'A quick burst of crackling fire',
+ cat:'One playful rising and falling kitten meow',
  bubble:'A round rising water bubble ending in a playful pop',
 };
 const descriptions={
@@ -50,10 +60,11 @@ export function parseSoundRecipe(value:unknown):SoundRecipe|null {
  if(v.soundPlan!==undefined&&!soundPlan)return null;
  if(v.situations!==undefined&&(!Array.isArray(v.situations)||v.situations.length>situations.length||v.situations.some(s=>!situations.includes(s))))return null;
  if(!['woodland','ruins','coast'].includes(v.biome)||typeof v.seed!=='string'||v.seed.length>120||!Number.isInteger(v.chapter)||v.chapter<0||v.chapter>4||
+ (v.soundOverrides!==undefined&&!isSoundOverrides(v.soundOverrides))||
  (v.soundTheme!==undefined&&!isWorldSoundTheme(v.soundTheme))||
  !Array.isArray(v.classes)||v.classes.length>10||v.classes.some(c=>!HERO_CLASSES.includes(c))||
  !Array.isArray(v.voices)||v.voices.length>12||v.voices.some(c=>!VOICES.includes(c)))return null;
- return {biome:v.biome,seed:v.seed,chapter:v.chapter,...(v.situations?.length?{situations:[...new Set(v.situations)]}:{}),classes:[...new Set(v.classes)].sort(),voices:[...new Set(v.voices)].sort(),...(v.soundTheme?{soundTheme:v.soundTheme}:{}),...(soundPlan?{soundPlan}:{})};
+ return {biome:v.biome,seed:v.seed,chapter:v.chapter,...(v.situations?.length?{situations:[...new Set(v.situations)]}:{}),classes:[...new Set(v.classes)].sort(),voices:[...new Set(v.voices)].sort(),...(v.soundTheme?{soundTheme:v.soundTheme}:{}),...(v.soundOverrides?{soundOverrides:{...v.soundOverrides}}:{}),...(soundPlan?{soundPlan}:{})};
 }
 // Older Luna drafts sometimes put a named movement request in "all" or a
 // named strike in "attack". Scope those to the approved enemy on read only.
@@ -79,7 +90,7 @@ function chapterPlan(game:GameState,plan:WorldSoundPlan):WorldSoundPlan{
 }
 export const enemyName=(name:string)=>name.replace(/ \d+$/,'').trim().toLowerCase();
 export function recipeForGame(game:GameState,voices:Voice[]):SoundRecipe {
- const {soundTheme,soundPlan}=game.options.creation?.story??{};
+ const {soundTheme,soundOverrides,soundPlan}=game.options.creation?.story??{};
  const relevant:Situation[]=[];
  if(game.actors.some(a=>a.keeper))relevant.push('boss-warning','boss-release');
  if(game.structure?.site)relevant.push('structure-enter','structure-exit');
@@ -90,7 +101,7 @@ export function recipeForGame(game:GameState,voices:Voice[]):SoundRecipe {
  if(game.tiles.some(t=>t.terrain==='cracked'))relevant.push('wall-break');
  if(game.tiles.some(t=>t.waystone))relevant.push('waystone');
  if(game.tiles.some(t=>t.landmark))relevant.push('landmark');
- return parseSoundRecipe({biome:game.options.biome,seed:game.options.seed,chapter:game.scene,classes:game.actors.filter(a=>!a.enemy).map(a=>a.heroClass),voices:[...new Set(voices)],situations:relevant,soundTheme,soundPlan:soundPlan&&chapterPlan(game,soundPlan)})!;
+ return parseSoundRecipe({biome:game.options.biome,seed:game.options.seed,chapter:game.scene,classes:game.actors.filter(a=>!a.enemy).map(a=>a.heroClass),voices:[...new Set(voices)],situations:relevant,soundOverrides,soundTheme:isWorldSoundTheme(soundTheme)?soundTheme:undefined,soundPlan:soundPlan&&chapterPlan(game,soundPlan)})!;
 }
 // One requested sound can cover several existing event variations. Prepare it
 // once, even when the chapter has several surfaces or creature families.
@@ -137,19 +148,24 @@ export function planSounds(recipe:SoundRecipe):SoundSpec[] {
  const inferred=overrides.has(soundGroups.all[0])?[]:defaults.filter(cue=>!covered.has(cue));
  const cues=[...new Set([...overrides.keys(),...inferred])].slice(0,MAX_CHAPTER_SOUNDS);
  const setting={woodland:'a quiet woodland',ruins:'an ancient stone ruin',coast:'a wooden harbour pier'}[recipe.biome];
- const direction=soundTheme?soundDirections[soundTheme]:soundPlan?.prompt;
  return cues.map(cue=>{
   // A specific request replaces even the default sound source. For instance,
   // a chest that meows must not also ask the model for a wooden creak.
   const requested=overrides.get(cue);
   const effect=effectFor(cue);
+  // Contextual sounds inherit the instrument of the corresponding local cue.
+  const instrument=effect==='structure-enter'||effect==='structure-exit'?'gateway':effect?eventEffects[effect][0]:cue;
+  const theme=cueTheme(instrument,soundTheme,recipe.soundOverrides);
+  const direction=theme?soundDirections[theme]:soundPlan?.prompt;
   const action=effect?eventEffects[effect][1]:descriptions[cue as keyof typeof descriptions];
   // A generic texture alone is too weak to share creature or surface audio.
   // Keep the relevant acoustic context and omit unrelated adventure details.
   const context=effect?.startsWith('enemy-')?recipe.voices.map(v=>v.slice(2)).join(' or '):
    cue==='step-soft'||effect==='structure-enter'||effect==='structure-exit'?setting:'';
   const detail=context?action+(effect?.startsWith('enemy-')?' by a ':' in ')+context:action;
-  const sound=requested??(direction?direction+'. Use this sound to imitate: '+detail:action+' in '+setting);
+  // Avoid competing sources like wood or metal in an explicit water-drop request.
+  const drops=theme==='droplets'?soundDirections.droplets+'. '+(cue==='gateway'?'A cascade of quick bright drops':cue==='hit'?'One deep resonant plop':'Two delicate drops at different pitches'):undefined;
+  const sound=requested??drops??(direction?direction+'. Use this sound to imitate: '+detail:action+' in '+setting);
   const style=soundPlan?'':' Warm, close storybook fantasy.';
   const prompt=sound.replace(/[.!?]+$/,'')+'.'+style+' Isolated single sound, immediate onset and short natural decay. No speech, no music.';
   return {cue,duration:2,seed:hashSound(recipe.seed+'|'+recipe.chapter+'|'+cue)%65536,prompt};

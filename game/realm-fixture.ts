@@ -1,3 +1,4 @@
+import {soundInstruction} from './world-sound.ts';
 import {nameAfterCue,INSPIRATIONS} from './creator-rolls.ts';
 import {chapterStructureRequests} from './chapter-requests.ts';
 import {GAME_MASTER_PERSONALITIES,revealsGameMasterOrigin,type GameMasterPersonality} from './game-master.ts';
@@ -113,7 +114,10 @@ function requestedStructures(text: string, previous: ChapterStructure[], biome: 
 export function realmFixture(r: CreationRequest, personality: GameMasterPersonality): {story: StoryBlueprint; reply: string} {
   const previous = r.story;
   const premise = r.message || r.prompt;
-  const brief = safeLine(premise.split(/(?<=[.!?])\s+/).filter(sentence=>!revealsGameMasterOrigin(sentence)).join(' '));
+  // Sound-only directions belong in the mixer. Keep mixed story sentences intact.
+  const sentences=premise.split(/(?<=[.!?])\s+/).filter(sentence=>!revealsGameMasterOrigin(sentence));
+  const brief=safeLine(sentences.filter(sentence=>!soundInstruction(sentence)).join(' '));
+  if(previous&&!brief&&sentences.some(soundInstruction))return {story:previous,reply:GAME_MASTER_PERSONALITIES[personality].opening};
   const variant = !previous && r.roll!==undefined ? INSPIRATIONS[r.roll] : undefined;
   const biome = biomeFrom(brief) ?? previous?.biome ?? (variant ? (['woodland','coast','ruins'] as const)[r.roll!%3] : 'ruins');
   const region = REGIONS[biome];

@@ -3,7 +3,7 @@ import {newReplay} from './replay.ts';
 import {playerBoard} from './travel.ts';
 import {boardName} from './structure-board.ts';
 
-export interface SavedHero {you?:boolean;presence?:import('./party.ts').Presence;name:string;heroClass:HeroClass;color:string;bot:boolean;custom?:boolean;heroId?:string;portrait?:string}
+export interface SavedHero {look?:import('./hero-look.ts').Drawing;you?:boolean;presence?:import('./party.ts').Presence;name:string;heroClass:HeroClass;color:string;bot:boolean;custom?:boolean;heroId?:string;portrait?:string}
 export interface SavedAdventure {
  /** Display only. Derived from the local snapshot without exposing the session. */
  party?:SavedHero[];
@@ -50,16 +50,18 @@ export function roomRecord(room:RoomView|null,session:Session,previous?:Adventur
  const game=room?.game??previous?.game??null;
  const board=game?playerBoard(game,session.playerId):null;
  const me=room?.players.find(p=>p.id===session.playerId);
+ const campTitle=previous?.room?.preparing&&previous.meta.title===`Host · ${session.code}`;
+ const title=campTitle||!previous?`${me?.name??'Online game'} · ${session.code}`:previous.meta.title;
  const replay=room?.replay??previous?.replay??(game?newReplay(game,false):null);
- return {seatGeneration:previous?.seatGeneration,meta:{id:`room-${session.code}-${session.playerId}`,title:previous?.meta.title??`${me?.name??'Online game'} · ${session.code}`,kind:'online',status:room?(game?.status??'lobby'):(previous?.meta.status??'lobby'),createdAt:previous?.meta.createdAt??room?.createdAt??now,updatedAt:now,pinned:previous?.meta.pinned??false,archived:previous?.meta.archived??false,heroName:me?.name??previous?.meta.heroName??'Adventurer',heroClass:me?.heroClass??previous?.meta.heroClass??'ranger',sceneName:board?boardName(board):'Lobby',scene:board?.scene??0,round:game?.round??0,roomCode:session.code,yourTurn:game?.status==='playing'&&game.actors.find(a=>a.id===game.activeActorId)?.playerId===session.playerId,recordedActions:replay?.commands.length??0,...journal(room?.options??game?.options,game,session.playerId)},game,room:room??previous?.room??null,session,replay,revision:(previous?.revision??0)+1};
+ return {seatGeneration:previous?.seatGeneration,meta:{id:`room-${session.code}-${session.playerId}`,title,kind:'online',status:room?(game?.status??'lobby'):(previous?.meta.status??'lobby'),createdAt:previous?.meta.createdAt??room?.createdAt??now,updatedAt:now,pinned:previous?.meta.pinned??false,archived:previous?.meta.archived??false,heroName:me?.name??previous?.meta.heroName??'Adventurer',heroClass:me?.heroClass??previous?.meta.heroClass??'ranger',sceneName:board?boardName(board):'Lobby',scene:board?.scene??0,round:game?.round??0,roomCode:session.code,yourTurn:game?.status==='playing'&&game.actors.find(a=>a.id===game.activeActorId)?.playerId===session.playerId,recordedActions:replay?.commands.length??0,...journal(room?.options??game?.options,game,session.playerId)},game,room:room??previous?.room??null,session,replay,revision:(previous?.revision??0)+1};
 }
 export function updateSoloRecord(previous:AdventureRecord,game:GameState,replay:ReplayArchive,now=Date.now()):AdventureRecord {
  return {...previous,game,replay,revision:previous.revision+1,meta:{...previous.meta,status:game.status,updatedAt:now,scene:game.scene,sceneName:boardName(game),round:game.round,yourTurn:game.status==='playing',recordedActions:replay.commands.length,...journal(game.options,game)}};
 }
 export function sortedLibrary(records:AdventureRecord[]):SavedAdventure[]{
  return records.map(({room,game,meta,session})=>{
-  const party=room?room.players.map(({id,name,heroClass,color,bot,heroId,customHero},i)=>({you:id===session?.playerId,name,heroClass,color,bot,heroId,custom:!!customHero,portrait:customHero?.portrait??(i===0?room.options.creation?.hero.portrait:undefined)}))
-   :game?.actors.filter(a=>!a.enemy&&a.playerId).map(({playerId,name,heroClass,color,bot,portrait})=>({you:playerId==='you',name,heroClass,color,bot,portrait}));
+  const party=room?room.players.map(({id,name,heroClass,color,bot,heroId,customHero},i)=>({you:id===session?.playerId,name,heroClass,color,bot,heroId,custom:!!customHero||!!(i===0&&room.options.creation?.hero.look),look:customHero?.look??(i===0?room.options.creation?.hero.look:undefined),portrait:customHero?.portrait??(i===0?room.options.creation?.hero.portrait:undefined)}))
+   :game?.actors.filter(a=>!a.enemy&&a.playerId).map(({playerId,name,heroClass,color,bot,portrait,customHero})=>({...(customHero?{custom:true,look:customHero.look}:{}),you:playerId==='you',name,heroClass,color,bot,portrait}));
   return party?.length?{...meta,party}:meta;
  }).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updatedAt-a.updatedAt||a.id.localeCompare(b.id));
 }

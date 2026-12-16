@@ -12,11 +12,11 @@ export type BoardProjection={
 /** How far the scene camera looks down: a tile keeps its width and shows this fraction of its depth. */
 export const SCENE_DEPTH=.56;
 
-/** Keep faces in consecutive rows visible without moving the base off its tile. */
+/** Stagger packed rows, keeping boots inside their base and preserving the painted scale. */
 export function figureLayout(actor:{x:number;y:number;defeated:boolean},others:readonly {x:number;y:number;defeated:boolean}[],height:number){
  const packed=!actor.defeated&&others.some(a=>!a.defeated&&a.x===actor.x&&Math.abs(a.y-actor.y)===1);
- if(!packed)return {scale:1,shift:0};
- return {scale:Math.min(.9,Math.max(.54,44/height)),shift:actor.y%2?8:-8};
+ const shift=Math.min(15,Math.max(12,Math.round(height/5)));
+ return {scale:1,shift:packed?(actor.y%2?shift:-shift):0};
 }
 /** Room above the back row for standing figures, wings and raised blades. */
 const SCENE_TOP=150,SCENE_SIDE=48,SCENE_BOTTOM=40;

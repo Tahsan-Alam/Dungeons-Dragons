@@ -6,11 +6,11 @@ Rooms hold up to **10 total adventurers**, including optional companions. Remove
 
 ## HTTP contract
 
-All requests use same-origin URLs. POST requests require JSON, at most 8 KiB. Successful responses and errors are never cached.
+All requests use same-origin URLs. POST requests require JSON. Creation and room commands accept up to 16 KiB for a full quest. Joining and transfer requests accept up to 8 KiB. Successful responses and errors are never cached.
 
 | Endpoint | Request | Response |
 |---|---|---|
-| `POST /api/rooms` | `{name, heroClass, options, requestId}` | `{session, room}` |
+| `POST /api/rooms` | `{name, heroClass, options, requestId, draft?}` | `{session, room}` |
 | `POST /api/rooms/join` | `{code, name, heroClass, requestId, heroId? or customHero?}` | `{session, room}` |
 | `GET /api/rooms/:code?version=N` | `Authorization: Bearer <session.token>` | `{room}` or `{unchanged:true, version, players, hostId}` |
 | `POST /api/rooms/:code` | Same authorization, `{requestId,version,command}` | `{room}` or `{left:true}` |
@@ -33,7 +33,13 @@ Create/join use a fresh client-generated random UUID (`crypto.randomUUID()`) per
 
 Commands likewise use a fresh UUID request ID for a new user intention. Retry an uncertain command using its **same** request ID. The server retains the last 128 applied command IDs per room to make ordinary short-lived retries safe. For stale commands it returns HTTP 409, `code: STALE_VERSION`, and the current room; display the update and let the player decide again.
 
-Commands: `ready` with `ready`; `options` with complete `options`; `addBot` with optional `heroClass`; `remove` with `playerId`; `start`; `action` with `action`; `skip`; `leave`. Host-only commands are options, addBot, remove, start, and skip. Settings and roster changes are lobby-only. A departing human's character becomes a scripted companion during play. A passage action sends `{type:'passage',passageId}` from a board marker. The server checks the active hero, the marker on the current board, adjacency, and the encounter state before moving the whole party.
+## Camp, turns and shared chat
+
+- `draft: true` creates an invitation before quest creation. The host saves the complete validated quest with `configure`. The `editing` command clears readiness and `hero` replaces only the authenticated player’s hero. Saving the quest clears guest readiness. `start` requires a complete quest and all seats ready, with no active editors.
+- The host manages `options`, `addBot`, `remove`, and `start`. Players can `ready` or `leave`. Leaving during play converts the departing hero to a companion. In a lobby, a change to someone else’s seat can race an edit. The client rechecks its own seat before retrying a compatible edit once.
+- `action` is checked against the active hero. A passage action requires a valid marker, adjacency and a cleared encounter. `skip` remains available to the host for an offline player.
+- The host sets `pace` in camp or during play. The default countdown is 60 seconds. Values 30 and 90 are also supported and 0 disables countdowns. After 60 seconds without a game action, another player may send `countdown`. The active hero can cancel it with `resumeTurn` or an accepted move or action. The first active poll or command at expiry commits guard if available and end turn through the ordinary replay path. Room ownership and player control stay intact.
+- `ask` publishes a server-authored answer to an authenticated room without changing game state. The last 40 exchanges carry the speaker, the source and the board position at the time of the question. Concurrent replies append to the latest conversation. Public previews exclude the log. A device can mute or interrupt its own speech synthesis independently of other players.
 
 Poll about once per second during an active game and more slowly in the lobby. Active polls refresh each seat every 15 seconds. Hidden tabs stop polling. Camp, the turn order and the party panel use server time to mark a seat Away at 20 seconds and Offline at 45 seconds. These labels describe check-ins for this quest, not activity elsewhere. Unchanged responses omit the full board and history. A host may skip a current player's turn after that player has not polled for 45 seconds. After 90 seconds without host presence, an active human becomes host. Closing a tab does not remove a seat; explicitly Leave to release it.
 

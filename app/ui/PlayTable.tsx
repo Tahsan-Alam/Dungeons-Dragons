@@ -12,13 +12,13 @@ import {discoveries,DiscoveryButton,DiscoveryDialog} from './Discoveries';
 import PartyDecision from './PartyDecision';
 import {chapterRound,dilemma} from '../../game/decisions';
 import {CLASS_INFO,SUPPORT_ABILITY} from '../../game/types';
-import {CLASS,areaTechniqueFoes,hasLineOfSight,canUsePassage,canUseTechnique,encounterCleared,getReachable,getQuestAction,getValidTargets,techniqueTargets} from '../../game/engine';
+import {CLASS,hasLineOfSight,canUsePassage,encounterCleared,getReachable,getQuestAction,getValidTargets,techniqueTargets} from '../../game/engine';
 import {BOON,FOE_ROLE,TECHNIQUE} from '../../game/tactics';
 import {COVER,FOLLOW_UP,coverFrom} from '../../game/teamwork';
 import {goalStatus} from './GoalMarks';
 import type {BoonId} from '../../game/types';
 const BOON_ICON:Record<BoonId,string>={vigor:'heart',aim:'sword',bulwark:'shield',stride:'move',tonic:'potion',focus:'spark',light:'lantern'};
-import {actorEffects,actorHint,guardText,intentWords,powerHint} from './actor-hints';
+import {actorEffects,actorHint,intentWords} from './actor-hints';
 import {actorBoardName,allActors,playerBoard} from '../../game/travel';
 import {boardKey,boardName,currentRoom,passagesFor,PREVIOUS_CHAPTER} from '../../game/structure-board';
 import {currentNarration} from '../../game/ai';
@@ -46,6 +46,9 @@ import {useControls} from './useControls';
 import {actionForKey,bindingLabel,eventBinding,type ControlAction,type TurnSpeed} from './controls';
 import {TURN_STEP_MS} from './turn-playback';
 import TurnBanner from './TurnBanner';
+import {TurnClock,TurnPaceSettings} from './TurnClock';
+import {FieldKit,KitButtons,useChestLoot,type KitPage} from './FieldKit';
+import {heroActions,recovery,readyTurn,type ActionId} from './field-kit';
 import {turnGuidance} from './turn-guidance';
 import {upcomingTurns} from './turn-order';
 import {healthLevel} from './readability';
@@ -56,11 +59,12 @@ import './controls.css';
 import './realm-kit.css';
 import './play-hud.css';
 import './play-layout.css';
+import './field-kit.css';
 
 const ROMAN=['I','II','III','IV','V'];
 const tiles=(a:{x:number;y:number},b:{x:number;y:number})=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
 
-type Props={previewRef?:Ref<PreviewTurn>;game:GameState;room:RoomView|null;session:Session|null;busy:boolean;connection:string;onAction:(a:GameAction)=>Promise<boolean>;onMenu:()=>void;/** Back to the title screen (from the pause menu). */onTitle?:()=>void;onHelp:()=>void;onAI:(mode?:'idea')=>void;onSettings:()=>void;onTableDialogChange:(open:boolean)=>void;
+type Props={command?:(c:unknown)=>unknown;talking?:boolean;previewRef?:Ref<PreviewTurn>;game:GameState;room:RoomView|null;session:Session|null;busy:boolean;connection:string;onAction:(a:GameAction)=>Promise<boolean>;onMenu:()=>void;/** Back to the title screen (from the pause menu). */onTitle?:()=>void;onHelp:()=>void;onAI:(mode?:'idea')=>void;onSettings:()=>void;onTableDialogChange:(open:boolean)=>void;
  voice:boolean;voiceControls:ReactNode;music:boolean;onMusic:()=>void;onSkip:()=>void;rollsPending?:boolean;sharedRoll?:ReactNode;
  thread?:Exchange[];onListen?:(line:string)=>void;onNarrate?:()=>unknown;onSteer?:(text:string)=>Promise<unknown>;
  /** Opens the Journal on a tab from outside, for example Ask’s Dialogue Log. */
@@ -71,7 +75,7 @@ type Props={previewRef?:Ref<PreviewTurn>;game:GameState;room:RoomView|null;sessi
  playback?:{playing:boolean;step:string;advance:()=>void;skip:()=>void;speed:TurnSpeed}};
 
 /** The play screen: the board fills the window and the controls float over the scene (design canvas, Play screen page). */
-export default function PlayTable({game:table,previewRef,room,session,busy,connection,onAction,onMenu,onTitle,onHelp,onAI,onSettings,onTableDialogChange,voice,voiceControls,music,onMusic,onSkip,rollsPending=false,sharedRoll,thread=[],onListen,onNarrate,onSteer,journalRequest,sceneOpen=false,playback}:Props){
+export default function PlayTable({game:table,command,talking,previewRef,room,session,busy,connection,onAction,onMenu,onTitle,onHelp,onAI,onSettings,onTableDialogChange,voice,voiceControls,music,onMusic,onSkip,rollsPending=false,sharedRoll,thread=[],onListen,onNarrate,onSteer,journalRequest,sceneOpen=false,playback}:Props){
  const me=session?.playerId||'you';
  const game=useMemo(()=>playerBoard(table,me),[table,me]);
  const story=game.options.creation?.story,theme=useMemo(()=>themeForStory(story),[story]);
@@ -96,12 +100,14 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
  const[roadOpen,setRoadOpen]=useState(false),roadOpener=useRef<HTMLElement|null>(null);
  const route=useMemo(()=>game.status==='playing'?routeView(game):null,[game]);
  const openRoad=()=>{roadOpener.current=document.activeElement as HTMLElement;setRoadOpen(true)};
- const [stoneOpen,setStoneOpen]=useState(false);
+ const [stoneOpen,setStoneOpen]=useState<false|true|'Runes'|'Landmark'|'Field'>(false);
+ const [kit,setKit]=useState<KitPage|null>(null);
+ const actions=useMemo(()=>mine?heroActions(game,mine):[],[game,mine]);
  const [decisionAt,setDecisionAt]=useState('');
  const offerNow=mine&&dilemma(game,mine);
  const deciding=!!offerNow&&decisionAt===guidancePosition(game);
  const items=mine?discoveries(game,mine):undefined;
- const tableDialogOpen=briefing||!!detail||confirmEnd||noteShown||roadOpen||(stoneOpen&&!!items)||paused||deciding;
+ const tableDialogOpen=!!kit||briefing||!!detail||confirmEnd||noteShown||roadOpen||(stoneOpen&&!!items)||paused||deciding;
  useEffect(()=>{onTableDialogChange(tableDialogOpen);return()=>onTableDialogChange(false)},[tableDialogOpen,onTableDialogChange]);
  const myTurn=!!actor&&!actor.bot&&actor.playerId===me&&game.status==='playing';
  const clear=encounterCleared(game),quest=getQuestAction(game,mine),target=game.actors.find(a=>a.id===selectedId);
@@ -154,19 +160,27 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
  const spotlight=watching?allActors(table).find(a=>a.id===table.activeActorId&&!(a.playerId===me&&!a.bot)):undefined;
  const movesLeft=actor?.movement??0,tileUnit=movesLeft===1?'tile':'tiles';
  // The tactics edition's once-per-chapter technique: free, and aimed at a foe, an ally or nobody.
- const technique=game.tactics&&mine?TECHNIQUE[mine.heroClass]:null,techniqueReady=!!technique&&myTurn&&!locked&&!!actor&&canUseTechnique(game,actor);
- const nearby=mine&&techniqueReady?areaTechniqueFoes(game,mine):null;
- const techniqueTip=technique?`${technique.name}: ${technique.text} Once per chapter; it does not use your action.${mine?.techniqueUsed?' Used for this chapter.':!myTurn?' Wait for your turn.':nearby?.length===0?' Move closer to a foe first.':nearby?' Affects '+nearby.map(a=>a.name).join(', ')+'.':actor&&!canUseTechnique(game,actor)?' Only during a fight.':''}`:'';
- function startTechnique(){if(!technique||!techniqueReady||nearby?.length===0)return;if(technique.target==='none'){setTool('move');act({type:'technique'})}else setTool(tool==='technique'?'move':'technique')}
+ const technique=game.tactics&&mine?TECHNIQUE[mine.heroClass]:null;
+ const available=(id:ActionId)=>actions.some(action=>action.id===id&&!action.reason);
+ const techniqueReady=myTurn&&!locked&&available('technique');
+ function choose(id:ActionId){
+  if(!myTurn||locked||!available(id))return;
+  setKit(null);
+  if(id==='potion'||id==='guard'){setTool('move');act({type:id});return}
+  if(id==='technique'&&technique?.target==='none'){setTool('move');act({type:'technique'});return}
+  setTool(!kit&&tool===id?'move':id);
+ }
+ function inspectQuest(){
+  if(!quest?.available||!myTurn||locked)return;
+  board.current?.inspect(quest.type==='advance'?'gateway':clear?'chest':'goal');
+ }
  // Gifts between chapters (tactics edition): offered on the hero's first turn of a chapter; free to take.
  const offer=myTurn&&!watching?mine?.boonOffer:undefined,[giftLater,setGiftLater]=useState<number|null>(null);
  const showGift=!!offer?.length&&giftLater!==game.scene&&!sceneOpen;   // after the chapter's opening scene, not beneath it
  const shortcut=(action:ControlAction)=>bindingLabel(preferences.bindings[action][0]||preferences.bindings[action][1]);
- function actionTip(action:'move'|'attack'|'ability'|'guard'|'potion'|'end'){
-  const descriptions={move:'Choose a reachable tile, or use your movement keys.',attack:'Choose an enemy within range, then attack from its card.',ability:mine?powerHint(mine):'Use your class power.',guard:`Uses your action. ${guardText(game)}`,potion:`Uses your action. Recover ${mine?.boons?.includes('tonic')?'11–17':'8–14'} HP, up to full health.`,end:'Finish your turn and let the next character act.'};
-  const reason=!myTurn?'Wait for your turn.':busy?'Saving your action.':moving?'Movement is in progress.':action!=='move'&&action!=='end'&&actor?.actionUsed?'You have used your action.':action==='potion'&&!actor?.potions?'No potions remaining.':action==='potion'&&actor&&actor.hp>=actor.maxHp?'Your health is full.':action==='ability'&&!actor?.abilityUses?'No power uses remaining.':'';
-  return `${descriptions[action]}${reason?' '+reason:''}`;
- }
+ const hideFeedback=!!ownRoll||rollsPending||sceneOpen||tableDialogOpen||!!journal||showGift;
+ const ready=readyTurn(game,mine,locked||hideFeedback);
+ const loot=useChestLoot(game,mine,hideFeedback);
  function openJournal(tab:JournalTab='log'){if(journal===tab){closeJournal();return}if(!journal)journalOpener.current=document.activeElement as HTMLElement;setSeen(game.eventSequence);setJournal(tab)}
  function closeJournal(){setJournal(null);setSeen(game.eventSequence);requestAnimationFrame(()=>{if(journalOpener.current?.isConnected)journalOpener.current.focus()})}
  function endTurn(){if(!myTurn||locked||board.current?.isMoving())return;if(preferences.confirmEnd&&!actor?.actionUsed&&!clear)setConfirmEnd(true);else act({type:'end'})}
@@ -198,7 +212,14 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
    },story:()=>openJournal('log'),settings:onSettings,menu:()=>setPaused(true)};
   if(boardActions[action]){e.preventDefault();boardActions[action]!();return}if(!myTurn||locked)return;
   const direction:Partial<Record<ControlAction,[number,number]>>={moveUp:[0,-1],moveDown:[0,1],moveLeft:[-1,0],moveRight:[1,0]};if(direction[action]){e.preventDefault();step(...direction[action]!);return;}
-  if(action==='move'){e.preventDefault();setTool('move')}else if(action==='attack'&&!actor?.actionUsed){e.preventDefault();setTool('attack')}else if(action==='ability'&&!actor?.actionUsed&&actor?.abilityUses){e.preventDefault();setTool('ability')}else if(action==='end'){e.preventDefault();endTurn()}else if(action==='technique'){e.preventDefault();startTechnique()}else if(action==='guard'&&!actor?.actionUsed){e.preventDefault();act({type:'guard'})}else if(action==='potion'&&!actor?.actionUsed&&actor?.potions&&actor.hp<actor.maxHp){e.preventDefault();act({type:'potion'})}else if(action==='interact'){if(quest?.available){e.preventDefault();act({type:quest.type})}else if(passage){e.preventDefault();act({type:'passage',passageId:passage.id})}}
+  if(action==='move'){e.preventDefault();setTool('move')}
+  else if(action==='end'){e.preventDefault();endTurn()}
+  else if(action==='interact'){
+   if(quest?.available){e.preventDefault();inspectQuest()}
+   else if(passage){e.preventDefault();board.current?.inspect(passage.id)}
+  }else if(action==='attack'||action==='ability'||action==='guard'||action==='potion'||action==='technique'){
+   e.preventDefault();choose(action);
+  }
  });
  useEffect(()=>{const handler=(e:KeyboardEvent)=>onKey(e);window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler)},[]);
  /** Choosing a character selects it; with Attack or Power chosen, a valid target is used at once. */
@@ -227,7 +248,8 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
  const waiting=actor&&!myTurn&&(currentStatus==='Away'||currentStatus==='Offline');
  const canSkip=!!room&&host&&waiting&&currentStatus==='Offline';
  const awayHint=waiting&&actor?actor.name+' is '+currentStatus.toLowerCase()+'. '+(canSkip?'You can skip this turn.':host?'You can skip after 45 seconds without a check-in.':'The host can skip after 45 seconds without a check-in.'):null;
- const hint=busy?'Saving your action…':moving?'Moving…':awayHint??turnGuidance(game,actor,myTurn,tool);
+ const down=mine&&mine.hp<=0&&game.status==='playing'?recovery(game,mine):null;
+ const hint=down?`${down.status}. ${down.hint}`:busy?'Saving your action…':moving?'Moving…':awayHint??turnGuidance(game,actor,myTurn,tool);
  const fresh=journal===null&&(entries.find(e=>e.narration||e.event?.kind==='story')?.at??0)>seen;
  const ownResult=ownRoll?findAttackRollResult(game,ownRoll.request):undefined;
  if(ownRoll&&!ownResult&&!busy&&game.eventSequence>ownRoll.request.eventSequence)setOwnRoll(null);
@@ -246,11 +268,15 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
  const range=foe&&mine&&stats?(tiles(mine,foe)>stats.range?'out of range':hasLineOfSight(game,mine,foe)?'in range':'sight blocked'):'';
  const lightPhase=worldLight(game);
  return <CreaturePalette.Provider value={theme}><main data-light={lightPhase} className={`play-screen ph realm${ownRoll||rollsPending?' rolling':''}${foe?' foe-open':''}`}>
+  {room&&session&&command&&table.status==='playing'&&<TurnClock room={room} session={session} command={command} busy={busy}/>}
   <div className="ph-board">
-   <Board turnSpeed={preferences.turnSpeed} controlsRef={board} focusId={watching?table.activeActorId:mine?.id} game={game} actor={myTurn?actor:undefined} tool={tool} onTile={(x,y)=>{if(myTurn&&tool==='move')act({type:'move',x,y})}} onActor={clickActor} onPassage={id=>act({type:'passage',passageId:id})} selectedId={selectedId} myTurn={myTurn&&!locked} onMotionChange={setMoving} autoFrame holdFeedback={(!!ownRoll&&!rollShown)||rollsPending}/>
+   <Board turnSpeed={preferences.turnSpeed} controlsRef={board} focusId={watching?table.activeActorId:mine?.id} game={game} actor={myTurn?actor:undefined} tool={tool} onTile={(x,y)=>{if(myTurn&&tool==='move')act({type:'move',x,y})}} onActor={clickActor}
+    onQuest={type=>act({type})} onMoveTo={(x,y)=>{setTool('move');act({type:'move',x,y})}}
+    onDiscover={items?page=>setStoneOpen(page):undefined}
+    onPassage={id=>act({type:'passage',passageId:id})} selectedId={selectedId} myTurn={myTurn&&!locked} onMotionChange={setMoving} autoFrame holdFeedback={(!!ownRoll&&!rollShown)||rollsPending}/>
   </div>
 
-   <TurnBanner game={game} spotlight={spotlight} skip={playback?.skip} hidden={!!ownRoll||rollsPending||!!sceneOpen||tableDialogOpen||!!journal||paused}/>
+   <TurnBanner game={game} spotlight={spotlight} skip={playback?.skip} hidden={hideFeedback} ready={ready} hero={mine} loot={loot.visible}/>
   <header className="ph-top ph-ui">
    <div className="ph-title">
     <span className="realm-eyebrow">{chapter} · Round {game.round}<span className="ph-hour"> · {lightPhase}</span><span className="ph-rules"> · {rules}</span></span>
@@ -290,7 +316,7 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
   </section>
 
   <div className="ph-rail">
-   <section className="ph-gm ph-glass ph-ui" aria-label={narratorName}>
+   <section className={`ph-gm ph-glass ph-ui${talking?' speaking':''}`} aria-label={narratorName}>
     <GameMasterPortrait profile={narrator}/>
     <div><p>“{incident?.prompt??prompt?.prompt??question??caption}”</p><span className="ph-row">
      {prompt?<button type="button" className="ph-link ph-follow" aria-label={`${prompt.prompt} Preview follow-up`} onClick={()=>previewTurn(guidancePosition(game))}><span>{question||incident?'Follow-up':'Preview follow-up'}</span></button>
@@ -330,30 +356,40 @@ export default function PlayTable({game:table,previewRef,room,session,busy,conne
 
   <footer className="ph-dock ph-ui">
    {mine?<div className="ph-hero"><button type="button" className="ph-hero-face" aria-label={`Inspect ${mine.name}`} data-actor-hint="" data-tooltip={actorHint(game,mine)} onClick={()=>setDetailId(mine.id)}><ActorPortrait actor={mine} biome={game.options.biome}/></button>
-    <div className="ph-hero-info"><strong>{mine.name}</strong><span className="ph-hero-hp"><span>HP</span><span className={`ph-bar health-${healthLevel(mine.hp,mine.maxHp)}`}><span style={{width:`${Math.max(0,mine.hp/mine.maxHp)*100}%`}}/></span><b>{mine.hp}/{mine.maxHp}</b></span>
+    <div className="ph-hero-info"><div className="ph-hero-name"><strong>{mine.name}</strong>{ready?<span>Your turn</span>:down?<span className="down">Down</span>:null}</div><span className="ph-hero-hp"><span>HP</span><span className={`ph-bar health-${healthLevel(mine.hp,mine.maxHp)}`}><span style={{width:`${Math.max(0,mine.hp/mine.maxHp)*100}%`}}/></span><b>{mine.hp}/{mine.maxHp}</b></span>
     <span className="ph-hero-stats">AC {mine.ac+(cover?COVER:0)}{cover?` (+${COVER})`:''}{myTurn?<> · <b>{movesLeft}</b> {tileUnit} · <b>{actor?.actionUsed?0:1}</b> {actor?.actionUsed?'actions':'action'}</>:<> · {actor?`${actor.name}’s turn`:'Waiting'}</>}</span></div></div>:null}
    <div className="ph-actions" role="group" aria-label="Actions">
-    {passage?<button type="button" className={`ph-action passage${passage.id===PREVIOUS_CHAPTER?' quest':''}`} disabled={!myTurn||locked} aria-label={passage.label} data-tooltip={passage.label} onClick={()=>act({type:'passage',passageId:passage.id})}><Icon name={returning?'back':'passage'}/><span>{passage.id===PREVIOUS_CHAPTER?'Previous chapter':returning?'Return':'Enter'}</span></button>:null}
-    <button type="button" className={`ph-action ${tool==='move'?'chosen':''}`} disabled={!myTurn||locked} onClick={()=>setTool('move')} aria-pressed={tool==='move'} data-tooltip={actionTip('move')}><kbd>{shortcut('move')}</kbd>{myTurn?<small className="tiles">{movesLeft} {tileUnit}</small>:null}<Icon name="move"/><span>Move</span></button>
+    {myTurn&&passage?<button type="button" className={`ph-action passage${passage.id===PREVIOUS_CHAPTER?' quest':''}`} disabled={locked} aria-label={passage.label} data-tooltip={passage.label} onClick={()=>board.current?.inspect(passage.id)}><Icon name={returning?'back':'passage'}/><span>{passage.id===PREVIOUS_CHAPTER?'Previous chapter':returning?'Return':'Enter'}</span></button>:null}
+    {myTurn&&quest?.available?<button type="button" className="ph-action quest" disabled={locked} aria-describedby="turn-guidance" onClick={inspectQuest}><Icon name={!clear?'spark':game.chest.opened?'flag':'chest'}/><span>{quest.label}</span></button>:null}
+    {actions.map(({id,name,icon,detail,cost,count,reason})=>{
+     if(reason||!myTurn)return null;
+     if(id==='guard'&&clear)return null;
+     const toggle=id==='move'||id==='ability'||id==='attack'||(id==='technique'&&technique?.target!=='none');
+     return <button type="button" key={id} className={`ph-action ${id}${tool===id?' chosen':''}`} disabled={locked}
+      onClick={()=>choose(id)} aria-pressed={toggle?tool===id:undefined}
+      data-tooltip={`${name}${count?' · '+count:''} · ${cost}. ${detail}`}>
+      <kbd>{shortcut(id)}</kbd>{count?<small className={id==='move'?'tiles':undefined}>{count}</small>:null}
+      <Icon name={icon}/><span>{name}</span>
+     </button>;
+    })}
     {items?<DiscoveryButton items={items} myTurn={myTurn} onClick={()=>setStoneOpen(true)}/>:null}
-    <button type="button" className={`ph-action ${tool==='attack'?'chosen':''}`} disabled={!myTurn||locked||actor?.actionUsed} onClick={()=>setTool('attack')} aria-pressed={tool==='attack'} data-tooltip={actionTip('attack')}><kbd>{shortcut('attack')}</kbd><Icon name="sword"/><span>Attack</span></button>
-    <button type="button" className={`ph-action ${tool==='ability'?'chosen':''}`} disabled={!myTurn||locked||actor?.actionUsed||!actor?.abilityUses} onClick={()=>setTool('ability')} aria-pressed={tool==='ability'} data-tooltip={actionTip('ability')}><kbd>{shortcut('ability')}</kbd><small>×{mine?.abilityUses??0}</small><Icon name="spark"/><span>{mine?CLASS_INFO[mine.heroClass].ability:'Power'}</span></button>
-    {technique?<button type="button" className={`ph-action technique ${tool==='technique'?'chosen':''}`} disabled={!techniqueReady||nearby?.length===0} onClick={startTechnique} aria-pressed={technique.target==='none'?undefined:tool==='technique'} data-tooltip={techniqueTip}><kbd>{shortcut('technique')}</kbd><small>{mine?.techniqueUsed?'used':nearby?nearby.length+' '+(nearby.length===1?'foe':'foes'):'free'}</small><Icon name="technique"/><span>{technique.name}</span></button>:null}
-    <button type="button" className="ph-action" disabled={!myTurn||locked||actor?.actionUsed} data-tooltip={actionTip('guard')} onClick={()=>act({type:'guard'})}><kbd>{shortcut('guard')}</kbd><Icon name="shield"/><span>Guard</span></button>
-    <button type="button" className="ph-action" disabled={!myTurn||locked||actor?.actionUsed||!actor?.potions||actor.hp>=actor.maxHp} data-tooltip={actionTip('potion')} onClick={()=>act({type:'potion'})}><kbd>{shortcut('potion')}</kbd><small>×{mine?.potions??0}</small><Icon name="potion"/><span>Potion</span></button>
     {offer?.length&&!showGift?<button type="button" className="ph-action quest gift" onClick={()=>setGiftLater(null)} data-tooltip="Choose your gift for this chapter"><Icon name="lantern"/><span>Choose gift</span></button>:null}
-    {quest?<button type="button" className="ph-action quest" disabled={!myTurn||locked||!quest.available} aria-describedby="turn-guidance" onClick={()=>act({type:quest.type})}><Icon name={quest.label==='Seal rift'||quest.label==='Free captive'?'spark':game.chest.opened?'flag':'chest'}/><span>{quest.label}</span></button>:null}
    </div>
-   <button type="button" className="ph-end" disabled={!myTurn||locked} onClick={endTurn} data-tooltip={actionTip('end')}><span>{busy?'Saving…':'End turn'}</span><kbd>{shortcut('end')}</kbd></button>
+   {mine&&<KitButtons open={setKit}/>}
+   <button type="button" className="ph-end" disabled={!myTurn||locked} onClick={endTurn} data-tooltip="Finish your turn and let the next character act."><span>{busy?'Saving…':'End turn'}</span><kbd>{shortcut('end')}</kbd></button>
   </footer>
 
+  {kit&&mine&&<FieldKit page={kit} onPage={setKit} game={game} hero={mine} actions={actions} choose={choose} locked={locked}
+    receipt={loot.last} discover={items?()=>{setKit(null);setStoneOpen(true)}:undefined}>
+    {room&&session&&command&&table.status==='playing'&&<TurnPaceSettings room={room} session={session} command={command} busy={busy}/>}
+  </FieldKit>}
   {roadOpen&&route?<ChapterMap look game={game} view={{...route,fresh:[]}} onClose={()=>{setRoadOpen(false);requestAnimationFrame(()=>roadOpener.current?.focus())}}/>:null}
   {journal?<JournalDrawer game={game} entries={entries} thread={thread} narratorName={narratorName} host={host} tab={journal} onTab={setJournal} onClose={closeJournal} onAsk={()=>onAI()} onNarrate={onNarrate} onSteer={onSteer} busy={busy}/>:null}
   <div className={`game-connection ${connection==='reconnecting'?'connection-warning':''}`} aria-live="polite">{connection==='reconnecting'?'Reconnecting… Your game is saved.':null}</div>
 
   {deciding&&mine&&offerNow&&<PartyDecision offer={offerNow} hero={mine} round={chapterRound(game)} narrator={narratorName}
    onClose={()=>setDecisionAt('')} onChoose={choice=>{setDecisionAt('');act({type:'decide',choice})}}/>}
-  {stoneOpen&&mine&&items?<DiscoveryDialog game={game} hero={mine} items={items} canAct={myTurn&&!locked}
+  {stoneOpen&&mine&&items?<DiscoveryDialog game={game} hero={mine} items={stoneOpen===true?items:{...items,first:stoneOpen}} canAct={myTurn&&!locked}
    onClose={()=>setStoneOpen(false)} onPreview={previewRoute} onAction={action=>{setStoneOpen(false);act(action)}}/>:null}
   {briefing?<Modal title={boardName(game)} onClose={()=>setBriefing(false)}>
    <div className="ph-briefing ph-ui">

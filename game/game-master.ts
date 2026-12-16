@@ -42,6 +42,12 @@ export const GAME_MASTER_PERSONALITIES = {
   },
 } as const;
 
+// The game prepends a built-in direction without using any of the player's allowance.
+export function masterDescription(prompt:string){
+ const prefix=Object.values(GAME_MASTER_PERSONALITIES).find(({direction})=>prompt===direction||prompt.startsWith(direction+' '));
+ return prefix?prompt.slice(prefix.direction.length).trimStart():prompt;
+}
+
 export type GameMasterPersonality = keyof typeof GAME_MASTER_PERSONALITIES;
 export const DEFAULT_GAME_MASTER_PERSONALITY: GameMasterPersonality = 'steady';
 export function isGameMasterPersonality(value: unknown): value is GameMasterPersonality {
@@ -54,14 +60,14 @@ export function normalizeGameMasterName(value: unknown): string | undefined {
   return name && name.length <= GAME_MASTER_NAME_LIMIT ? name : undefined;
 }
 
-export function gameMasterProfile(personality: GameMasterPersonality, displayName?: string, guise?: Guise): NarratorProfile {
+export function gameMasterProfile(personality: GameMasterPersonality, displayName?: string, guise?: Guise, temperament?: string): NarratorProfile {
   const choice = GAME_MASTER_PERSONALITIES[personality];
   const name = normalizeGameMasterName(displayName);
   return {
     name: GAME_MASTER_TITLE, personality: [choice.label], speakingStyle: guise ? [...choice.style, GUIDES[guise][1]] : [...choice.style],
     persona: `${GAME_MASTER_TITLE} ${GUIDE_ROLE}`,
     appearance: guise ? [guise] : ['Crowned tower', 'Light wisps'], model: 'mage', color: '#edcf75', voice: choice.voice,
-    disposition: personality, ...(guise ? {guise} : {}), ...(name ? {displayName: name} : {}),
+    disposition: personality, ...(temperament ? {temperament} : {}), ...(guise ? {guise} : {}), ...(name ? {displayName: name} : {}),
   };
 }
 
@@ -78,7 +84,7 @@ export function gameMasterName(profile?: NarratorProfile | null): string | undef
 /** Model prompts use the guide’s title and personality. */
 export function gameMasterStoryProfile(profile?: NarratorProfile): NarratorProfile | undefined {
   const disposition = gameMasterDisposition(profile);
-  return disposition ? gameMasterProfile(disposition, undefined, profile?.guise) : profile;
+  return disposition ? gameMasterProfile(disposition, undefined, profile?.guise, profile?.temperament) : profile;
 }
 
 export function isLegacyGameMasterProfile(name: unknown, persona: unknown): boolean {
