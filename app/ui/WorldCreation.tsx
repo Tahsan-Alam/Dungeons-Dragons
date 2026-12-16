@@ -11,6 +11,7 @@ import {asksGameMasterOrigin,GAME_MASTER_ORIGIN_REDIRECT,GAME_MASTER_TITLE,GAME_
 import {INSPIRATIONS,nextRoll} from '../../game/creator-rolls';
 import {GameMasterPortrait} from './GameMasterArt';
 import {TALES} from '../../game/presets';
+import {builtInTale} from '../../game/lore';
 import {requestWorldArt,useWorldScene,worldArtSummary} from './world-art-view';
 import {useCreation} from './useCreation';
 import {useLiveNarrator} from './useLiveNarrator';
@@ -171,7 +172,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
   if(busy)return;
   const sent=++version.current;
   setArtWork(paintArt?'painting':'choosing');setArtNote('');
-  const result=await requestWorldArt({brief:description,story:plan,personality,paint:paintArt}).catch(()=>null);
+  const result=await requestWorldArt({brief:description,story:plan,personality,paint:paintArt,freshScene:!builtInTale(plan)}).catch(()=>null);
   setArtWork('idle');
   if(version.current!==sent)return;
   onApprove(result?{...plan,art:result.art}:plan,description);
@@ -184,7 +185,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
  const lastReply=lines.filter(line=>line.role==='narrator').at(-1)?.text;
  const invite=lines.length>1?lastReply:shown?'What would you like to change?':'Give me a detail or two, and I’ll weave the tale.';
  const artHint=<div className="world-art-hint">
-  {paintArt?'May use your allowance for up to four paintings.':'Uses existing artwork for free.'}
+  {paintArt?proposal&&!builtInTale(proposal)?'New landscape first · up to four paintings.':'May use your allowance for up to four paintings.':'Uses existing artwork for free.'}
   {savedAI&&access?.configured?.worldArt&&controls.onAISettings?<button type="button" className="qs-link" onClick={controls.onAISettings} disabled={busy}>World art · {paintArt?'On':'Off'}</button>:null}
  </div>;
  const portrait=profile.guise?<GameMasterPortrait profile={profile} size={96}/>:<span className="gm-unformed" aria-hidden="true">✦</span>;

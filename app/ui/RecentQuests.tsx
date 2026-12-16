@@ -1,6 +1,7 @@
 import {useId,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
-import {ArrowUp,ArrowDown,ChevronRight,CloudOff,Feather,Flag,Hourglass,Pin,Plus,Search,Sparkle,Trophy,UserRound,Users,X} from 'lucide-react';
-import {TALES,type TaleId,type TalePreset} from '../../game/presets';
+import {ArrowUp,ArrowDown,SlidersHorizontal,RefreshCw,ChevronRight,CloudOff,Feather,Flag,Hourglass,Pin,Plus,Search,Sparkle,Trophy,UserRound,Users,X} from 'lucide-react';
+import {STARTER_PAGES} from '../../game/starter-tales';
+import type {StoryBlueprint} from '../../game/creation';
 import {questName,chapter,matchingQuests,questStatus,shelfFor,shelves,type Shelf,type Refinement,type questLibrary} from './quest-library';
 import Modal from './Modal';
 import type {SavedAdventure,SavedHero} from '../../game/library';
@@ -11,17 +12,7 @@ import {PresenceMark} from './Presence';
 import {Portrait} from './RealmKit';
 import {CUSTOM_FACE,customHeroArt} from './hero-figure';
 import {usePaintedFigure} from './painted-portrait';
-import {useWorldScene} from './world-art-view';
-import {WorldImage} from './WorldInk';
-// The saved painting and palette take precedence over the three local landscapes.
-// Reading a save never starts a new painting or connects to a room.
-export function QuestScene({game,board,biome:region}:{game?:SavedAdventure;board?:GameState;biome?:SavedAdventure["biome"]}){
- const biome=region??game?.biome??board?.options.biome??'ruins';
- const story=board?.options.creation?.story;
- const art=useWorldScene(story,biome,'backdrop');
- const src=art.painted?art.src:'/art/title/'+(biome==='ruins'?'castle':biome)+'.webp';
- return <WorldImage className="quest-scene" src={src} story={story} painted={art.painted} alt="" draggable={false}/>;
-}
+import {QuestScene} from './QuestScene';
 
 export function SavedFace({member}:{member:SavedHero}){
  const painting=usePaintedFigure(member.portrait);
@@ -39,13 +30,15 @@ export function PartyFaces({game:g}:{game:SavedAdventure}){
  return <span className="recent-party" aria-hidden="true">{members.slice(0,3).map((member,i)=><SavedFace key={i} member={member}/>)}</span>;
 }
 
+// offsetX/Y belong to the stationary button. Its moving face never receives
+// pointer events, so the coordinates and hit area don't follow the tilt.
 function tilt(e:PointerEvent<HTMLButtonElement>){
  if(e.pointerType!=='mouse'||document.documentElement.dataset.motion!=='full')return;
- const button=e.currentTarget,b=button.getBoundingClientRect();
- const x=(e.clientX-b.left)/b.width-.5,y=(e.clientY-b.top)/b.height-.5;
- button.style.setProperty('--lean',x*9+'deg');
- button.style.setProperty('--pitch',-y*7+'deg');
- button.style.setProperty('--drift',-x*10+'px');
+ const button=e.currentTarget;
+ const x=e.nativeEvent.offsetX/button.clientWidth-.5,y=e.nativeEvent.offsetY/button.clientHeight-.5;
+ button.style.setProperty('--lean',x*8+'deg');
+ button.style.setProperty('--pitch',-y*6+'deg');
+ button.style.setProperty('--drift',-x*12+'px');
 }
 
 function QuestCard({game:g,board,selected,disabled,onPick,onDetails}:{
@@ -55,33 +48,49 @@ function QuestCard({game:g,board,selected,disabled,onPick,onDetails}:{
  const Badge=g.archived?Flag:g.status==='unavailable'?CloudOff:g.status==='victory'?Trophy:g.status==='defeat'?Flag:g.status==='lobby'?Users:turn?Sparkle:g.kind==='solo'?UserRound:Hourglass;
  const label=g.archived?'Archived':status;
  const stamp=new Date(g.updatedAt);
- return <button type="button" className="recent-card" aria-haspopup="dialog" data-selected={selected} data-save={g.id}
+ return <button type="button" className="recent-card" data-tooltip="none" aria-haspopup="dialog" data-selected={selected} data-save={g.id}
    disabled={disabled} onPointerMove={tilt} onClick={()=>{if(shelfFor(g)==='In progress')onPick(g.id);onDetails(g.id)}}>
-  <span className="recent-land"><QuestScene game={g} board={board}/></span>
-  <span className="recent-status" data-turn={!g.archived&&turn}><Badge size={14}/><span>{label}</span></span>
-  {g.pinned?<span className="quest-pin" role="img" aria-label="Pinned"><Pin size={15}/></span>:null}
-  <span className="recent-info">
-   <strong>{questName(g)}</strong>
-   <span className="quest-meta">{me?<SavedFace member={me}/>:null}<span>{g.heroName}</span>
-    {g.status==='playing'?<span>{chapter(g,true)}</span>:<time dateTime={stamp.toISOString()}>{stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</time>}
+  <span className="quest-face">
+   <span className="recent-land"><QuestScene game={g} board={board}/></span>
+   <span className="recent-status" data-turn={!g.archived&&turn}><Badge size={14}/><span>{label}</span></span>
+   {g.pinned?<span className="quest-pin" role="img" aria-label="Pinned"><Pin size={15}/></span>:null}
+   <span className="recent-info">
+    <strong>{questName(g)}</strong>
+    <span className="quest-meta">{me?<SavedFace member={me}/>:null}<span>{g.heroName}</span>
+     {g.status==='playing'?<span>{chapter(g,true)}</span>:<time dateTime={stamp.toISOString()}>{stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</time>}
+    </span>
    </span>
   </span>
  </button>;
 }
 
-function StarterTales({disabled,onQuick,onCustom}:{disabled:boolean;onQuick:(tale:TaleId)=>void;onCustom:()=>void}){
- const [starter,setStarter]=useState<TalePreset>();
+function StarterTales({games,disabled,onQuick,onCustom}:{games:SavedAdventure[];disabled:boolean;onQuick:(tale:StoryBlueprint)=>void;onCustom:()=>void}){
+ const [starter,setStarter]=useState<StoryBlueprint>();
+ // Return to the next set after playing a starter. Never rotate under a reader.
+ const [page,setPage]=useState(()=>{
+  const recent=games.filter(g=>g.taleTitle).sort((a,b)=>b.updatedAt-a.updatedAt);
+  for(const g of recent){
+   const last=STARTER_PAGES.findIndex(set=>set.some(t=>t.title===g.taleTitle));
+   if(last!==-1)return (last+1)%STARTER_PAGES.length;
+  }
+  return 0;
+ });
  return <section className="starter-tales" aria-label="Starter tales">
-  <div className="quest-heading"><h2>Start a new tale</h2><button type="button" onClick={onCustom} disabled={disabled}><Feather size={17}/>Create a world</button></div>
-  <div className="quest-shelf">{TALES.map(t=><button key={t.id} className="recent-card starter-card" type="button" disabled={disabled} onPointerMove={tilt} aria-haspopup="dialog" onClick={()=>setStarter(t)}>
-   <span className="recent-land"><QuestScene biome={t.biome}/></span>
-   <span className="recent-info"><strong>{t.title}</strong><span className="quest-meta">{t.region}<Plus size={17}/></span></span>
+  <div className="quest-heading"><h2>Start a new tale</h2>
+   <button type="button" className="more-tales" onClick={()=>setPage((page+1)%STARTER_PAGES.length)}><RefreshCw size={15}/>More tales <span aria-live="polite">{page+1}/{STARTER_PAGES.length}</span></button>
+   <button type="button" onClick={onCustom} disabled={disabled}><Feather size={17}/>Create a world</button>
+  </div>
+  <div className="quest-shelf">{STARTER_PAGES[page].map(t=><button key={t.title} className="recent-card starter-card" type="button" data-tooltip="none" disabled={disabled} onPointerMove={tilt} aria-haspopup="dialog" onClick={()=>setStarter(t)}>
+   <span className="quest-face">
+    <span className="recent-land"><QuestScene starter={t}/></span>
+    <span className="recent-info"><strong>{t.title}</strong><span className="quest-meta">{t.world}<Plus size={17}/></span></span>
+   </span>
   </button>)}
    <button type="button" className="custom-starter" onClick={onCustom} disabled={disabled}><Feather size={23}/>Create a world</button>
   </div>
   {starter?<Modal title={starter.title} className="game-menu tale-preview" onClose={()=>setStarter(undefined)}>
-   <div className="tale-copy"><QuestScene biome={starter.biome}/><strong>{starter.region} · {starter.chapters} chapters</strong>
-    <p>{starter.premise}</p><button type="button" className="camp-gold" disabled={disabled} onClick={()=>onQuick(starter.id)}>Choose hero <ChevronRight size={16}/></button>
+   <div className="tale-copy"><QuestScene starter={starter}/><strong>{starter.world} · {starter.locations.length} chapters</strong>
+    <p>{starter.synopsis}</p><button type="button" className="camp-gold" disabled={disabled} onClick={()=>onQuick(starter)}>Choose hero <ChevronRight size={16}/></button>
    </div>
   </Modal>:null}
  </section>;
@@ -90,7 +99,7 @@ function StarterTales({disabled,onQuick,onCustom}:{disabled:boolean;onQuick:(tal
 interface ShelfProps{
  library:ReturnType<typeof questLibrary>;boards:ReadonlyMap<string,GameState>;selected?:SavedAdventure;disabled:boolean;
  browsing:boolean;initialId?:string|null;onBrowse:()=>void;onTop:()=>void;onPick:(id:string)=>void;onDetails:(id:string)=>void;
- onQuick:(tale:TaleId)=>void;onCustom:()=>void;
+ onQuick:(tale:StoryBlueprint)=>void;onCustom:()=>void;
 }
 
 export function RecentQuests({library,boards,selected,disabled,browsing,initialId,onBrowse,onTop,onPick,onDetails,onQuick,onCustom}:ShelfProps){
@@ -132,14 +141,21 @@ export function RecentQuests({library,boards,selected,disabled,browsing,initialI
  function changeShelf(f:Shelf){
   setFilter(f);setRefine('all');onBrowse();
  }
+ const canRefine=groups[shelf].some(g=>g.pinned||shelf==='In progress'&&g.kind==='online'&&g.yourTurn)||refine!=='all';
+ const filters=shelf==='In progress'?['all','pinned','turn'] as const:['all','pinned'] as const;
+ const labels={all:'All',pinned:'Pinned',turn:'Your turn'};
+ function choose(f:Refinement){setRefine(f);onBrowse()}
  const empty=refine==='turn'?'No parties are waiting for your turn.':refine==='pinned'?'No pinned quests here. Pin a quest from its details.':shelf==='Archived'?'Archived adventures will appear here.':shelf==='Finished'?'Finished quests and replays will appear here.':'No adventures in progress.';
  return <section className="recent-quests" aria-label="Saved adventures">
   {showHeader?<div className="quest-bar" ref={bar} data-browsing={browsing}>
+   <div className="quest-heading" inert={active}><h2>{groups['In progress'].length?'Recent quests':'Saved adventures'}</h2>
+    <button type="button" onClick={()=>{focusTab.current=true;onBrowse()}}>Browse all <ArrowDown size={17}/></button>
+   </div>
    {searching?<div className="quest-tools">
     <Search size={19}/><input type="search" aria-label="Search saved adventures" placeholder="Quest, hero or party code" value={search}
      onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();if(search)setSearch('');else toggleSearch()}}}/>
     <span role="status">{list.length}</span><button type="button" aria-label="Close search" onClick={toggleSearch}><X size={18}/></button>
-   </div>:active?<div className="quest-tools">
+   </div>:<div className="quest-tools" inert={!active}>
     <div className="quest-tabs" role="tablist" aria-label="Quest status">
      {shelves.map((f,i)=><button type="button" role="tab" aria-selected={f===shelf} key={f} id={panel+i} aria-controls={panel} tabIndex={f===shelf?0:-1} onClick={()=>changeShelf(f)}
       onKeyDown={e=>{
@@ -149,16 +165,19 @@ export function RecentQuests({library,boards,selected,disabled,browsing,initialI
        changeShelf(shelves[next]);bar.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[next]?.focus({preventScroll:true});
       }}>{f} <span>{groups[f].length}</span></button>)}
     </div>
+    {canRefine?<div className="quest-refine">
+     {filters.map(f=><button key={f} type="button" aria-pressed={refine===f} onClick={()=>choose(f)}>{f==='turn'?<Sparkle size={14}/>:f==='pinned'?<Pin size={14}/>:null}{labels[f]}</button>)}
+     <label className="quest-filter" data-filtered={refine!=='all'}><SlidersHorizontal size={16}/>
+      <select aria-label="Filter quests" value={refine} onChange={e=>choose(e.target.value as Refinement)}>
+       {filters.map(f=><option key={f} value={f}>{labels[f]}</option>)}
+      </select>
+     </label>
+    </div>:null}
     <button type="button" className="quest-search" aria-label="Search saved adventures" onClick={toggleSearch}><Search size={18}/></button>
     <button type="button" aria-label="Back to camp" className="quest-top" onClick={onTop}><span>Camp</span><ArrowUp size={17}/></button>
-   </div>:<div className="quest-heading"><h2>{groups['In progress'].length?'Recent quests':'Saved adventures'}</h2>
-    <button type="button" onClick={()=>{focusTab.current=true;onBrowse()}}>Browse all <ArrowDown size={17}/></button>
    </div>}
   </div>:null}
   {sorted.length?<div id={panel} role={active&&!searching?'tabpanel':undefined} aria-labelledby={active&&!searching?panel+shelves.indexOf(shelf):undefined}>
-   {active&&!searching&&(groups[shelf].some(g=>g.pinned)||shelf==='In progress'&&groups[shelf].some(g=>g.kind==='online'&&g.yourTurn)||refine!=='all')?
-    <div className="quest-refine">{(['all','pinned','turn'] as const).map(f=>f==='turn'&&shelf!=='In progress'?null:
-     <button key={f} type="button" aria-pressed={refine===f} onClick={()=>{setRefine(f);onBrowse()}}>{f==='turn'?<><Sparkle size={14}/>Your turn</>:f==='pinned'?<><Pin size={14}/>Pinned</>:'All'}</button>)}</div>:null}
    {list.length?<div className="quest-shelf">{list.map(g=><QuestCard key={g.id} game={g} board={boards.get(g.id)} selected={selected?.id===g.id} disabled={disabled} onPick={onPick} onDetails={onDetails}/>)}</div>
     :<p className="quest-empty" role="status">{searching?'No matching saved adventures.':empty}</p>}
    {showStarters&&groups.Unavailable.length&&refine==='all'?<details className="quest-unavailable">
@@ -166,7 +185,7 @@ export function RecentQuests({library,boards,selected,disabled,browsing,initialI
     {groups.Unavailable.map(g=><button type="button" key={g.id} disabled={disabled} onClick={()=>onDetails(g.id)} aria-haspopup="dialog">{questName(g)} <span>Last saved state</span><ChevronRight size={16}/></button>)}
    </details>:null}
   </div>:null}
-  {showStarters?<StarterTales disabled={disabled} onQuick={onQuick} onCustom={onCustom}/>:null}
+  {showStarters?<StarterTales games={sorted} disabled={disabled} onQuick={onQuick} onCustom={onCustom}/>:null}
   <footer className="quest-footer"><span>Saved on this device</span><button type="button" onClick={onTop}>Return to top <ArrowUp size={16}/></button></footer>
  </section>;
 }

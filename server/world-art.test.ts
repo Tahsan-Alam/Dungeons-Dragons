@@ -299,3 +299,27 @@ test('world painter accepts the editor limit and validates appearance as bounded
  assert.equal(parseWorldArtRequest(invalid),null);
  assert.equal(parseWorldArtRequest({...raw,story:{...story,landscape:'<script>'}}),null);
 });
+
+test('custom approvals give the landscape its own first slot and keep the library as a fallback',async()=>{
+ const fal=fakeFal(),{deps:d}=deps(fal);
+ const plan=worldPresentation({...story,landscape:'A glass harbour'},'Make the world candy-themed with candy assets');
+ const input=parseWorldArtRequest({...request({story:plan}),freshScene:true})!;
+ const first=await prepareWorldArt(input,d);
+ assert.equal(first.painted,4);
+ assert.match(fal.prompts[0],/layered depth/);
+ assert.ok(first.art.sheet);
+ const second=await prepareWorldArt({...input,requestId:'world-0002'},d);
+ assert.notDeepEqual(second.art.scene,first.art.scene);
+ assert.equal(second.art.sheet,first.art.sheet);
+ assert.equal(second.reused,3);
+ assert.equal(second.painted,3);
+ const retry=await prepareWorldArt({...input,requestId:'world-0002'},d);
+ assert.deepEqual(retry.art.scene,second.art.scene);
+ assert.equal(retry.painted,0);
+ const empty=await prepareWorldArt({...input,requestId:'world-0003'},{...d,allow:async()=>false});
+ assert.equal(empty.art.scene.kind,'painted');
+ assert.equal(empty.painted,0);
+ const off=await prepareWorldArt({...input,generate:false,requestId:'world-0004'},d);
+ assert.equal(off.painted,0);
+ assert.equal(fal.prompts.length,7);
+});

@@ -122,14 +122,14 @@ export function useWorldScene(story:Pick<StoryBlueprint,'art'>|undefined,biome:B
 
 /** Asks the server for a world's art (server/world-art.ts). Painting happens only if `paint` and the server agrees;
     if the request fails, the curated art is chosen here, so approving a world never waits on painting. */
-export async function requestWorldArt(input:{brief:string;story:StoryBlueprint;personality:GameMasterPersonality;paint:boolean;signal?:AbortSignal}):Promise<{art:WorldArt;note?:string;painted:number;reused:number}>{
+export async function requestWorldArt(input:{brief:string;story:StoryBlueprint;personality:GameMasterPersonality;paint:boolean;freshScene?:boolean;signal?:AbortSignal}):Promise<{art:WorldArt;note?:string;painted:number;reused:number}>{
  const {art:_old,...plan}=input.story;void _old;
  // A stalled server never strands the player on "Choosing art…": past the limit, the game's own art is chosen here.
  const limit=AbortSignal.timeout(input.paint?WORLD_ART_PAINT_LIMIT:WORLD_ART_CHOOSE_LIMIT);
  const signal=input.signal?AbortSignal.any([input.signal,limit]):limit;
  try{
   const response=await fetch('/api/ai/world-art',{method:'POST',signal,headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({action:'prepare',brief:input.brief,story:plan,personality:input.personality,generate:input.paint,requestId:crypto.randomUUID()})});
+   body:JSON.stringify({action:'prepare',brief:input.brief,story:plan,personality:input.personality,generate:input.paint,freshScene:input.paint&&!!input.freshScene,requestId:crypto.randomUUID()})});
   const data=await response.json() as {art?:unknown;note?:string;painted?:number;reused?:number};
   const art=response.ok?parseWorldArt(data.art):null;
   if(art){
