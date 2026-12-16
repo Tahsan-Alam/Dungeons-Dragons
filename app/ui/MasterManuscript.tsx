@@ -34,9 +34,10 @@ export default function MasterManuscript({value,onChange,disabled}:Props){
     <label htmlFor={id}>Looks and personality <small>(optional)</small></label>
     {!large?<button type="button" disabled={disabled} onClick={toggle} aria-haspopup="dialog"><Expand size={15}/>Expand</button>:null}
    </div>
-   <textarea ref={large?wide:compact} id={id} value={value} disabled={disabled} rows={large?12:4}
+   <textarea data-quest-action={excess>0?'':undefined} ref={large?wide:compact} id={id} value={value} disabled={disabled} rows={large?12:4}
     style={large?{fontSize:size+'px'}:undefined} aria-invalid={excess>0} aria-describedby={id+'-count'}
     placeholder="A wandering storyteller in a velvet hat who speaks in riddles…"
+    onScroll={e=>e.currentTarget.style.setProperty('--paper-scroll',e.currentTarget.scrollTop+'px')}
     onChange={e=>onChange(e.target.value)}/>
    <div className="gm-paper-count">
     <span>{format.format(words)} {words===1?'word':'words'}</span>

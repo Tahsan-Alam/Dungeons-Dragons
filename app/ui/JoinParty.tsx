@@ -9,7 +9,7 @@ import {normalizePartyCode,partyCodeComplete} from './party';
 import {RealmButton,RealmTools,Portrait,Check} from './RealmKit';
 import {useHeroLibrary} from './SavedHeroes';
 import OwnHeroBench,{ownHeroPreset} from './OwnHeroBuilder';
-import {OWN_HERO_DEFAULT,ownHero,editableHero,type OwnHeroInput} from '../../game/own-hero';
+import {OWN_HERO_DEFAULT,freshOwnHero,ownHero,editableHero,type OwnHeroInput} from '../../game/own-hero';
 import {ownPortrait} from '../../game/own-paintings';
 import {usePaintedFigure} from './painted-portrait';
 import {HeroStep} from './QuestSetup';
@@ -96,7 +96,7 @@ export default function JoinParty({edit,onBack,onStart,busy,initialCode='',libra
    <header className="qs-top"><h1 ref={heading} id="jp-hero-title" tabIndex={-1}>{editing?'Make your hero':sheet?hero.name:'Who will you be?'}</h1><p className="jp-joining">{edit?'Editing in':'Joining'} <strong>{preview.title}</strong> · {preview.code}</p><div className="qs-top-end"><RealmTools/></div></header>
    {draft?<><p className="qs-note">Your party can see your hero and backstory.</p><OwnHeroBench hero={handmade} own={draft} setOwn={setDraft}/></>:
     <HeroStep hero={hero} role={role} setRole={setRole} pick={setHeroId} sheet={sheet} openSheet={()=>setSheet(true)} taken={taken} sealed={false}
-     own={{library:heroLibrary,recall:setDraft,saved:custom?handmade:null,open:()=>setDraft(custom??OWN_HERO_DEFAULT),story:null}}/>}
+     own={{library:heroLibrary,recall:setDraft,create:()=>setDraft(freshOwnHero(custom?.name)),open:()=>setDraft(custom??freshOwnHero()),story:null}}/>}
   </div>
   <footer className="qs-footer">
    <RealmButton onClick={()=>draft?setDraft(null):sheet?setSheet(false):edit?onBack():setStep('code')}><BackArrow/>Back</RealmButton>

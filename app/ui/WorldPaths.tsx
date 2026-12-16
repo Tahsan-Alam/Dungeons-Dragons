@@ -41,7 +41,7 @@ export function WorldDialogue({speaker,portrait,place,answer,busy,blocked,onPlac
    {place?<p className="world-answer">{place}</p>:null}
    <h2 className="world-question" aria-live="polite">“{question}”</h2>
    <div className="world-choices">
-    {(place?troubles:locations).map(item=><button key={item.label} type="button" className="world-choice" disabled={busy||!!place&&blocked||(item.brief??item.label).length>remaining}
+    {(place?troubles:locations).map(item=><button key={item.label} type="button" className="world-choice" data-quest-action="" disabled={busy||!!place&&blocked||(item.brief??item.label).length>remaining}
      onClick={()=>respond(item.brief??item.label)}>
      <item.icon size={20} aria-hidden="true"/>{item.label}
     </button>)}
@@ -94,7 +94,7 @@ export function StarterAtlas({tale,busy,onPick,onPrompt,onTwist,onChoose,cost}:A
    </div>
    {cost}
    <div className="world-actions">
-    <RealmButton variant="primary" disabled={busy} onClick={onChoose}>Use this world</RealmButton>
+    <RealmButton data-quest-action="" variant="primary" disabled={busy} onClick={onChoose}>Use this world</RealmButton>
     <button className="world-link" disabled={busy} onClick={onTwist}><Feather/>Add a twist</button>
    </div>
   </div>

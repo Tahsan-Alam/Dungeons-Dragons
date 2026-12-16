@@ -47,12 +47,12 @@ function SavedCard({draft,choose,remove}:{draft:OwnHeroInput;choose:()=>void;rem
 }
 
 export default function SavedHeroes({library,choose,disabled}:{library:ReturnType<typeof useHeroLibrary>;choose:(hero:OwnHeroInput)=>void;disabled:boolean}){
- const [open,setOpen]=useState(false);
+ const [open,setOpen]=useState(true);
  const {heroes,error,remove}=library;
  return <>{error?<p role="status" className="qs-own-taken">{error}</p>:null}
-  {heroes.length?<details className="saved-heroes" inert={disabled} onToggle={e=>setOpen(e.currentTarget.open)}>
-   <summary>Saved heroes · {heroes.length}</summary>
-   <p className="qs-note">Saved on this device. Choose a copy to edit or play.</p>
+  {heroes.length?<details className="saved-heroes" open={open} inert={disabled} onToggle={e=>setOpen(e.currentTarget.open)}>
+   <summary>Saved heroes · {heroes.length}<small>On this device</small></summary>
+   <p className="qs-note">Choose a copy to edit or play.</p>
    {open?<ul>{heroes.map(draft=><SavedCard key={JSON.stringify(draft)} draft={draft} choose={()=>choose(draft)} remove={()=>remove(draft)}/>)}</ul>:null}
   </details>:null}</>;
 }

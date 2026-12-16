@@ -1,7 +1,8 @@
 'use client';
-import {createContext,useContext} from 'react';
+import {createContext,useContext,useState} from 'react';
 import type {ButtonHTMLAttributes,CSSProperties,ReactNode} from 'react';
-import {LockKeyhole} from 'lucide-react';
+import {ChevronRight,ListChecks} from 'lucide-react';
+import Modal from './Modal';
 import {Icon} from './Art';
 import {portraitCrop} from '../../game/presets';
 import type {FaceCentre} from '../../game/presets';
@@ -38,20 +39,47 @@ export const Diamond=()=><span className="realm-diamond" aria-hidden="true"/>;
 export const CheckBadge=()=><span className="realm-check" aria-hidden="true"><Check/></span>;
 
 export const QUEST_STEPS=['Game Master','World','Hero','Set Out'] as const;
-export type QuestNavigation={choices?:string[];camp?:string;current:number;done:boolean[];onGo:(step:number)=>void;busy?:boolean};
-export function QuestSteps({current,done,onGo,busy,camp,choices}:QuestNavigation){
- return <nav className="creator-nav" aria-label="Quest setup">
+export type QuestNavigation={choices?:string[];hints?:string[];camp?:string;current:number;done:boolean[];onGo:(step:number)=>void;busy?:boolean};
+export function QuestSteps({current,done,onGo,busy,camp,choices,hints}:QuestNavigation){
+ const [checklist,setChecklist]=useState(false);
+ const count=done.filter(Boolean).length;
+ const missing=QUEST_STEPS.slice(0,3).filter((_,index)=>!done[index]);
+ function showStep(i:number){
+  setChecklist(false);
+  if(i!==current)onGo(i);
+  // Wait for the destination to mount and finish its normal heading focus.
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   const target=document.querySelector<HTMLElement>('.qs [data-quest-action]:not(:disabled)');
+   if(!target)return;
+   target.scrollIntoView({block:'center'});
+   target.focus({preventScroll:true});
+   const clear=()=>target.classList.remove('quest-spotlight');
+   target.addEventListener('blur',clear,{once:true});
+   target.classList.add('quest-spotlight');
+   setTimeout(clear,3500);
+  }));
+ }
+ return <>
+ <nav className="creator-nav" aria-label="Quest setup">
   {QUEST_STEPS.map((step,i)=>{
-   const locked=i===3&&!done.every(Boolean);
-   const missing=QUEST_STEPS.slice(0,3).filter((_,index)=>!done[index]);
-   const hint=i<3?choices?.[i]:camp?`Camp · ${camp}`:locked?`${3-missing.length} of 3 ready`:'Review quest';
-   return <button key={step} type="button" disabled={locked||busy} aria-current={i===current?'step':undefined} onClick={()=>onGo(i)}
-    aria-label={step} title={locked?`Finish ${missing.join(', ')} to unlock Set Out`:hint}>
-    {locked?<LockKeyhole size={15}/>:done[i]?<span className="creator-check" aria-label="Ready"><Check size={13}/></span>:<span className="quest-num" aria-hidden="true">{i+1}</span>}
-    <span className="quest-step-text">{step}{hint?<small>{hint}</small>:null}</span>
+   const locked=i===3&&missing.length>0;
+   const hint=i<3?choices?.[i]||hints?.[i]:locked?`${count}/3 ready · See steps`:camp?`Camp · ${camp}`:'Review quest';
+   return <button key={step} type="button" disabled={busy} aria-current={i===current?'step':undefined} onClick={()=>locked?setChecklist(true):onGo(i)}
+    aria-label={step} aria-haspopup={locked?'dialog':undefined} aria-describedby={hint?'quest-hint-'+i:undefined} title={locked?`Finish ${missing.join(', ')} to unlock Set Out`:hint}>
+    {locked?<ListChecks size={17}/>:done[i]?<span className="creator-check" aria-label="Ready"><Check size={13}/></span>:<span className="quest-num" aria-hidden="true">{i+1}</span>}
+    <span className="quest-step-text">{step}{hint?<small id={'quest-hint-'+i}>{hint}</small>:null}</span>
    </button>;
   })}
- </nav>;
+ </nav>
+ {checklist?<Modal className="quest-checklist" title="Quest checklist" onClose={()=>setChecklist(false)}>{dismiss=><div className="quest-checklist-body">
+  <p>{count} of 3 ready. Choose a step to find the next action.</p>
+  {done.map((ready,i)=><button key={i} type="button" className="realm-choice quest-task" disabled={ready} onClick={()=>dismiss(()=>showStep(i))}>
+   {ready?<Check size={17}/>:<span className="quest-num">{i+1}</span>}
+   <span><strong>{QUEST_STEPS[i]}</strong><small>{ready?choices?.[i]:hints?.[i]}</small></span>
+   {!ready?<ChevronRight size={18}/>:null}
+  </button>)}
+ </div>}</Modal>:null}
+ </>;
 }
 
 /** A head-to-chest crop of full-body art, centred on the face so every portrait lines up. */

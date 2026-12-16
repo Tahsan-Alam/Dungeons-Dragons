@@ -112,7 +112,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
  const theme=themeForStory(shown??undefined);
  const preview=useWorldScene(shown??undefined,shown?.biome??'woodland','preview');
  const voiceStory=shown??(path==='atlas'?tale.story:null);
- const context=JSON.stringify({focus:'story',personality,world:voiceStory?.world,synopsis:voiceStory?.synopsis.slice(0,400)});
+ const context=JSON.stringify({focus:'story',personality,temperament:profile.temperament,world:voiceStory?.world,synopsis:voiceStory?.synopsis.slice(0,400)});
  const live=useLiveNarrator({enabled:voiceAvailable,scope,narrator:profile,context,onRequest:text=>requestRef.current(text)});
  const liveActive=['connecting','listening','speaking'].includes(live.status);
 
@@ -193,7 +193,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
   event.preventDefault();
   if(!shown||input.trim())void converse(input);
  }}>
-  <textarea id="world-message" ref={prompt} aria-label={shown?'What would you change?':'Describe your world (optional)'}
+  <textarea data-quest-action="" id="world-message" ref={prompt} aria-label={shown?'What would you change?':'Describe your world (optional)'}
    maxLength={WORLD_PROMPT_LIMIT} value={input} rows={3} readOnly={busy}
    onChange={event=>update(shown?{revision:event.target.value}:{message:event.target.value})}
    placeholder={shown?'Ask a question or describe what you’d like to change…':'A floating castle with thunder sound effects…'}
@@ -254,7 +254,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
       {soundHint?<p role="status" className="world-art-source">{soundHint}</p>:null}
       {proposal?artHint:null}
       <div className="world-actions">
-       {proposal?<RealmButton variant="primary" disabled={busy} onClick={()=>void approve(proposal,brief)}>Accept world</RealmButton>:null}
+       {proposal?<RealmButton data-quest-action="" variant="primary" disabled={busy} onClick={()=>void approve(proposal,brief)}>Accept world</RealmButton>:null}
        <button className="world-link" disabled={busy} onClick={()=>update({editing:true})}><Pencil/>Make changes</button>
        {!aiBlocked?<button className="world-link" disabled={busy} onClick={()=>void converse(brief,false,true)}><RefreshCw/>Regenerate</button>:null}
       </div>

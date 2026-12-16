@@ -153,21 +153,21 @@ html:root[data-color-mode][data-theme] body .realm button.qs-own-swatch,.qs-own-
 html:root[data-color-mode][data-theme] body .realm button.qs-own-swatch[aria-checked="true"],.qs-own-swatch[aria-checked="true"]{box-shadow:0 0 0 2px #F1E5CF}
 
 @media(min-width:901px){
- .qs-hero:has(.creator-hero) .qs-hero-stage{position:sticky;top:0}
- .qs-hero:has(.creator-hero) .qs-stage{width:min(100%,clamp(235px,calc(100dvh - 435px),490px))}
+ .qs-hero .qs-hero-stage{position:sticky;top:0}
+ .qs-hero .qs-stage{width:min(100%,clamp(235px,calc(100dvh - 435px),490px))}
 }
 @media(max-width:900px){
- .qs-hero:has(.creator-hero) .qs-hero-stage{display:grid;grid-template-columns:40% minmax(0,1fr);gap:10px}
- .qs-hero:has(.creator-hero) .qs-stage{max-width:260px;justify-self:center}
- .qs-hero:has(.creator-hero) .qs-hero-info{align-items:flex-start;text-align:left}
- .qs-hero:has(.creator-hero) .qs-hero-info h2{font-size:21px}
- .qs-hero:has(.creator-hero) .qs-intro{font-size:13px}
- .qs-hero:has(.creator-hero) .qs-epithet{display:none}
- .qs-hero:has(.creator-hero) .realm-eyebrow{font-size:11px;letter-spacing:.06em}
- .qs-hero:has(.creator-hero) .qs-filters{column-gap:0}
+ .qs-hero .qs-hero-stage{display:grid;grid-template-columns:40% minmax(0,1fr);gap:10px}
+ .qs-hero .qs-stage{max-width:260px;justify-self:center}
+ .qs-hero .qs-hero-info{align-items:flex-start;text-align:left}
+ .qs-hero .qs-hero-info h2{font-size:21px}
+ .qs-hero .qs-intro{font-size:13px}
+ .qs-hero .qs-epithet{display:none}
+ .qs-hero .realm-eyebrow{font-size:11px;letter-spacing:.06em}
+ .qs-hero .qs-filters{column-gap:0}
 }
 @media(max-width:400px){
- html:root[data-color-mode][data-theme] body .realm .qs-hero:has(.creator-hero) button.qs-filter{padding-inline:8px;font-size:13px}
+ html:root[data-color-mode][data-theme] body .realm .qs-hero button.qs-filter{padding-inline:8px;font-size:13px}
 }
 
 /* ---- Phones and narrow windows: one column, art first. ---- */
@@ -228,9 +228,7 @@ html:root[data-color-mode][data-theme] body .realm button.qs-own-swatch[aria-che
 @keyframes qs-paint-pulse{50%{opacity:.5}}
 @media (prefers-reduced-motion:reduce){.qs-paint-loading{animation:none}}
 .qs-paint-unusable{opacity:.55;cursor:default}.qs-paint-unusable .qs-paint-loading{animation:none}
-/* Create your own: leads each list with a dashed frame and a +, and opens a full workbench. */
-.qs-make{border-style:dashed !important}
-.qs-make:not([aria-checked="true"]){border-color:#6a7d92 !important}
+/* Custom hero editor. */
 .qs-bench{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,520px);gap:24px;align-items:start}
 .qs-bench-stage{position:sticky;top:0;overflow:hidden;height:clamp(300px,var(--qs-h),720px);border:1px solid #3a4655;border-radius:3px;background:#10151c}
 .qs-bench-scene{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -238,6 +236,7 @@ html:root[data-color-mode][data-theme] body .realm button.qs-own-swatch[aria-che
    height left between the title and the footer: wide screens get a centred stage instead of one taller than the window. */
 .qs-bench-stage.hero{height:auto;aspect-ratio:600/560;width:min(100%,calc(min(var(--qs-h),720px) * 600 / 560));justify-self:center;background:#0c1016}
 .qs-bench-stage.hero .qs-bench-scene{object-fit:contain}
+.qs-scroll:has(.creator-nav) .qs-bench{--qs-h:clamp(255px,100dvh - 238px,720px)}
 .qs-bench-form{box-sizing:border-box;display:flex;flex-direction:column;gap:16px;padding:22px 26px;background:#0f141b;border:1px solid #2a3340}
 .qs-bench-form .qs-own-classes,.qs-bench-form .qs-own-forms{grid-template-columns:repeat(4,minmax(0,1fr))}
 .qs-own-classes{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -254,12 +253,24 @@ html:root[data-color-mode][data-theme] body .realm button.qs-own-swatch[aria-che
 }
 .qs-own-who .realm-eyebrow em{margin-left:6px;font:italic 500 12px var(--realm-prose,Georgia);letter-spacing:0;text-transform:none;color:#8d99a6}
 /* Hero editor. The illustration stays put as the form scrolls on larger screens. */
-.creator-hero summary,.saved-heroes summary{cursor:pointer;color:#c4d7ea;font:600 15px/1.5 var(--body);padding:7px 2px}
-.creator-hero[open] summary{margin-bottom:6px}
+.saved-heroes summary{cursor:pointer;color:#c4d7ea;font:600 15px/1.5 var(--body);padding:7px 2px}
+.hero-basics,.hero-details{display:flex;flex-direction:column;gap:inherit;min-width:0}
+.qs-bench .creator-hero{margin:0;padding:10px 0;border-block:1px solid #334150}
+.qs-bench .creator-hero p{margin:0}
+.qs-bench .creator-hero .creator-actions{margin-top:6px}
+.qs .hero-presets{margin:18px 0 4px}
+.saved-heroes summary small{color:var(--realm-muted);font:400 13px var(--body)}
+.saved-heroes summary small:before{content:' · '}
 .qs-bench-form{border-radius:6px;gap:12px}
 .qs-bench-form .qs-own-set legend,.qs-bench-form .qs-own-who>.realm-eyebrow{display:block;margin:0 0 5px}
 .qs-bench-form textarea{display:block;font-size:15px;line-height:1.35;border-radius:4px}
-.hero-name-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+.character-name{display:flex;align-items:center;flex-wrap:wrap;gap:2px 12px}
+.character-name>div:last-child{flex:1 0 100%;min-width:0}
+.character-name .name-actions{display:flex;gap:14px;margin-left:auto}
+html:root[data-color-mode][data-theme] body .realm .character-name button.qs-link{display:inline-flex;align-items:center;gap:5px;min-height:34px;font:600 14px var(--body);padding:0}
+.character-name .name-actions button:disabled{opacity:.58}
+.gm-setup-panel .character-name input{margin-top:2px}
+@media(max-width:480px){.character-name .name-actions{margin-left:0;gap:16px;order:1}.character-name .name-actions button{min-height:40px}}
 .hero-stage-caption{position:absolute;inset:auto 0 0;display:flex;justify-content:space-between;align-items:center;gap:6px;padding:12px 16px;background:linear-gradient(transparent,#080d16e8);font:500 14px var(--body);color:var(--realm-ink)}
 .qs-bench button.qs-own-chip{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .qs-bench .qs-own-form-pick{min-height:52px;color:#aec1d1;border-radius:4px}
@@ -276,7 +287,6 @@ html:root[data-color-mode][data-theme] body .realm .hero-presentation button{pad
 .hero-presentation button:last-child{justify-self:end}
 html:root[data-color-mode][data-theme] body .realm .hero-presentation button[aria-pressed=true]{color:#f2d491}
 .qs label.hero-reuse{display:flex;align-items:center;gap:12px;padding-block:8px;border-block:1px solid #303b49;cursor:pointer}
-.qs .creator-hero .hero-reuse{margin-top:10px}
 .qs .hero-reuse span{display:grid;gap:3px;min-width:0}
 .qs .hero-reuse strong{color:var(--realm-ink);font:600 15px var(--body)}
 .qs .hero-reuse small{font:400 13px/1.4 var(--body);color:#afbdca}
@@ -300,7 +310,6 @@ html:root[data-color-mode][data-theme] body .realm .hero-presentation button[ari
  .hero-stage-caption{justify-content:center}
 }
 .saved-heroes{margin-bottom:10px}
-.creator-hero:has(+.saved-heroes){margin-bottom:0}
 .saved-heroes ul{margin:8px 0 0;padding:0;list-style:none;max-height:300px;overflow:auto}
 .saved-heroes li{display:flex;align-items:center;gap:10px;min-height:64px;overflow-wrap:anywhere;border-bottom:1px solid #354354}
 html[data-color-mode][data-theme] .qs .saved-heroes button.saved-hero-pick{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;text-align:left;gap:12px;flex:1;min-width:0;padding:4px 8px}

@@ -46,7 +46,7 @@ export default function PaintPanel({description,presentation,heroClass,paintings
  }
  return <div className="qs-paint">
   <div className="qs-paint-row">
-   <button type="button" className="qs-own-chip qs-paint-go" onClick={()=>void paint()} disabled={!available||pending||words.length<3||!!borrowed}>{pending?'Painting…':paintings.length?'Generate again':'Generate portrait'}</button>
+   <button type="button" data-quest-action={!portrait?'':undefined} className="qs-own-chip qs-paint-go" onClick={()=>void paint()} disabled={!available||pending||words.length<3||!!borrowed}>{pending?'Painting…':paintings.length?'Generate again':'Generate portrait'}</button>
    <span className="qs-paint-hint">{available?perDay?`One picture per try · up to ${perDay} character paintings a day`:'Each portrait uses your daily allowance.':'Turn on reuse to use the built-in art.'}</span>
   </div>
   {borrowed?<p className="qs-own-taken" role="status">“{borrowed}” belongs to another story. Describe how they look instead.</p>:null}

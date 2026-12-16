@@ -25,7 +25,23 @@ export const GUIDES = {
 export type Guise=keyof typeof GUIDES;
 export const GUISES=Object.keys(GUIDES) as Guise[];
 export function isGuise(value:unknown):value is Guise{return typeof value==='string'&&Object.hasOwn(GUIDES,value);}
-export type MasterDesign={name:string;disposition:GameMasterPersonality;guise:Guise};
+// The short temperament is flavor. Only the validated disposition affects rules.
+export function isTemperament(value:unknown):value is string{
+ return typeof value==='string'&&value.length<=40&&/^[\p{L}][\p{L}\p{M}'’-]*(?:,? [\p{L}][\p{L}\p{M}'’-]*){0,3}$/u.test(value);
+}
+const temperaments:Record<Guise,string>={
+ wizard:'Quietly curious',stargazer:'Dreamy and distant',elf:'Gracefully aloof',witch:'Wry and watchful',
+ druid:'Gentle and wise',warden:'Fiercely protective',fox:'Clever and kind',sprite:'Endlessly enthusiastic',
+ skull:'Hauntingly calm',queen:'Proud and unyielding',pirate:'Gruff and daring',oracle:'Cryptic and solemn',
+ jester:'Cheerfully sarcastic',clown:'Gleefully chaotic',ringmaster:'Bold and theatrical',fool:'Quick with jokes',
+};
+export function guideTemperament(guise:Guise,prompt:string){
+ const traits=prompt.toLowerCase().match(/\b(?:sarcastic|cynical|cheeky|curious|funny|grumpy|shy|gentle|warm|anxious|nervous|cheerful|stern|stoic|playful|silly|dramatic|mysterious|serious|patient|kind|calm|chaotic|wise|brave|witty|eccentric|sassy|quiet|bold|optimistic|gloomy|fierce|reckless|dry|sharp-tongued)\b/g);
+ if(!traits)return temperaments[guise];
+ const phrase=[...new Set(traits)].slice(0,2).join(' and ');
+ return phrase[0].toUpperCase()+phrase.slice(1);
+}
+export type MasterDesign={name:string;temperament?:string;disposition:GameMasterPersonality;guise:Guise};
 export const GUIDE_GROUPS:Record<GameMasterPersonality,Guise[]>={
  steady:['wizard','stargazer','elf','witch'],compassionate:['druid','warden','fox','sprite'],
  severe:['skull','queen','pirate','oracle'],mischievous:['jester','clown','ringmaster','fool'],
@@ -50,7 +66,7 @@ export function rollMaster(name:string,prompt:string,roll:number,chosen?:GameMas
  // Cycle through the matching set before repeating a face, including for an explicit clown.
  const index=previous?pool.indexOf(previous):-1;
  const guise=index>=0?pool[(index+1)%pool.length]:exact??pool[seed%pool.length];
- return {name:name.trim()||GUIDES[guise][0],disposition,guise};
+ return {name:name.trim()||GUIDES[guise][0],disposition,guise,temperament:guideTemperament(guise,prompt)};
 }
 
 // Vary an actual story beat, even for an identical brief. Edits keep the approved premise.

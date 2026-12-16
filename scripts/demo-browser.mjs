@@ -92,7 +92,14 @@ async function draftControls(page,origin){
   }}));
   await page.goto(origin);
   await open();
-  await page.locator('#game-master-name').fill('Linden');
+  const master=page.locator('#game-master-name'),firstName=await master.inputValue();
+  assert.ok(firstName);
+  await tab('Random');
+  assert.notEqual(await master.inputValue(),firstName);
+  await page.locator('#master-direction').fill('A wizard named Linden');
+  await tab('From description');
+  assert.equal(await master.inputValue(),'Linden');
+  await page.locator('#master-direction').fill('A quiet lantern keeper');
   await tab('Next portrait');
   const portrait=await page.locator('.gm-setup-art').getAttribute('src');
   await tab('World');
@@ -102,9 +109,11 @@ async function draftControls(page,origin){
   const brief='On an island named Veyra';
   await page.locator('#world-message').fill(brief);
   await tab('Hero');
-  await page.locator('.creator-hero summary').click();
+  await click(page,/Create your own hero/i);
   await page.locator('#hero-brief').fill('A runaway mage named Rook');
   await tab('Generate hero');
+  await page.waitForFunction(()=>document.querySelector('#own-hero-name')?.value==='Rook');
+  await tab('Done');
   await page.getByRole('button',{name:/Play as Rook/i}).waitFor();
   await tab('World');
   await tab('Back');
@@ -146,14 +155,20 @@ async function draftControls(page,origin){
   assert.equal(await page.locator('#world-message').inputValue(),'');
   await button('Browse starter worlds').waitFor();
   assert.equal(await page.locator('.world-history').count(),0);
-  assert.ok(await button('Set Out').isDisabled());
+  assert.equal(await button('Set Out').getAttribute('aria-haspopup'),'dialog');
   await tab('Hero');
   await page.getByRole('button',{name:/Play as Rook/i}).waitFor();
   await page.getByRole('button',{name:/Create your own hero/}).click();
   const name=page.locator('[name="own-hero-name"]');
   const figure=page.locator('.qs-bench-stage .qs-stage-figure img');
   const first=await figure.getAttribute('src');
-  await name.fill('Skye');
+  const randomName=await name.inputValue();
+  assert.ok(randomName);
+  await tab('Random');
+  assert.notEqual(await name.inputValue(),randomName);
+  await page.locator('#hero-brief').fill('A mage named Skye');
+  await tab('From description');
+  assert.equal(await name.inputValue(),'Skye');
   assert.equal(await figure.getAttribute('src'),first,'a name is independent of the drawing');
   assert.equal(await page.locator('.qs-own-classes img').count(),0);
   await page.getByRole('button',{name:'Feminine',exact:true}).click();
@@ -167,17 +182,17 @@ async function draftControls(page,origin){
   assert.equal(await page.getByRole('slider',{name:'Appearance preference'}).getAttribute('aria-valuetext'),'Feminine');
   assert.equal(await page.getByRole('switch',{name:'Reuse character art'}).isChecked(),false);
   await reset('Hero');
-  assert.equal(await page.locator('#hero-brief').inputValue(),'');
+  assert.equal(await page.locator('#hero-brief').count(),0);
   await page.getByRole('button',{name:/Create your own hero/}).waitFor();
   await tab('Game Master');
   assert.equal(await page.locator('#game-master-name').inputValue(),'Linden');
   assert.equal(await page.locator('.gm-setup-art').getAttribute('src'),portrait);
   await reset('Game Master');
   await page.locator('.gm-ether').waitFor();
-  assert.equal(await page.locator('#game-master-name').inputValue(),'');
+  assert.match(await page.locator('#game-master-name').inputValue(),/^\w+ \w+$/);
   await page.locator('#game-master-name').fill('Juniper');
   await tab('Hero');
-  await page.locator('.creator-hero summary').click();
+  await click(page,/Create your own hero/i);
   await page.locator('#hero-brief').fill('A brave ranger');
   await tab('World');
   await page.locator('#world-message').fill('A jungle crossroads');
@@ -185,9 +200,9 @@ async function draftControls(page,origin){
   await reset();
   await page.locator('.gm-ether').waitFor();
   await page.reload();
-  assert.equal(await page.locator('#game-master-name').inputValue(),'');
+  assert.match(await page.locator('#game-master-name').inputValue(),/^\w+ \w+$/);
   await tab('Hero');
-  assert.equal(await page.locator('#hero-brief').inputValue(),'');
+  assert.equal(await page.locator('#hero-brief').count(),0);
   await tab('World');
   assert.equal(await page.locator('#world-message').inputValue(),'');
   await page.goBack();
@@ -257,15 +272,19 @@ async function freeformQuest(page, origin) {
   await page.goto(origin);
   for(const step of [/New quest/i,/Create your own/i,/^Hero$/])await click(page,step);
   const review=page.getByRole('button',{name:'Set Out',exact:true});
-  assert.ok(await review.isDisabled());
+  assert.equal(await review.getAttribute('aria-haspopup'),'dialog');
+  await review.click();
+  await page.getByRole('dialog',{name:'Quest checklist'}).getByRole('button',{name:/Hero/}).click();
+  await page.locator('.qs-footer button.quest-spotlight').waitFor();
   const idea='A runaway mage named Rook';
-  await page.locator('.creator-hero summary').click();
+  await click(page,/Create your own hero/i);
   await page.locator('#hero-brief').fill(idea);
   const backstories=new Set();
   for(let i=0;i<3;i++){
     await click(page,/^Generate hero$/i);
-    await page.getByRole('button',{name:/Play as Rook/i}).waitFor();
-    backstories.add(await page.locator('.qs-hero-info .qs-intro').innerText());
+    await page.waitForFunction(prior=>!prior.includes(document.querySelector('[name="own-hero-who"]').value)&&document.querySelector('[name="own-hero-who"]').value,[...backstories]);
+    assert.equal(await page.locator('#own-hero-name').inputValue(),'Rook');
+    backstories.add(await page.locator('[name="own-hero-who"]').inputValue());
   }
   assert.equal(backstories.size,3);
   await click(page,/^World$/);
@@ -273,6 +292,7 @@ async function freeformQuest(page, origin) {
   await page.locator('#world-message').fill(brief);
   await click(page,/^Hero$/);
   assert.equal(await page.locator('#hero-brief').inputValue(),idea);
+  await click(page,/^Done$/);
   await click(page,/^World$/);
   await click(page,/^Back$/i);
   for(const step of [/New quest/i,/Create your own/i])await click(page,step);
@@ -300,7 +320,7 @@ async function freeformQuest(page, origin) {
     portraits.add(previous);
   }
   assert.equal(portraits.size,4);
-  assert.ok(await review.isDisabled());
+  assert.equal(await review.getAttribute('aria-haspopup'),'dialog');
   const portrait=await page.locator('.gm-setup-art').getAttribute('src');
   await checkLayout(page,'.qs',['.qs-top','.gm-gallery','.gm-setup-panel'],'.qs-footer .realm-primary');
   await page.setViewportSize({width:390,height:844});
@@ -360,7 +380,7 @@ async function atlasApproval(page,origin){
   assert.equal(approvals.length,1);
   assert.equal(approvals[0].generate,true);
   await click(page,/Continue to hero/i);
-  await page.locator('.creator-hero summary').waitFor();
+  await page.locator('.qs-create-hero').waitFor();
   await page.close();
   console.log('Atlas previews are free and painting notices precede mobile approval');
 }
@@ -426,7 +446,7 @@ async function worldPaths(page,origin){
   assert.deepEqual(art,[]);
   assert.equal(requests.length,2);
   await press('Use this world');
-  await page.locator('.creator-hero summary').waitFor();
+  await page.locator('.qs-create-hero').waitFor();
   assert.equal(art.length,1);
   assert.equal(art[0].story.title,'The Hollow Crown');
   assert.equal(art[0].brief,'');
@@ -641,7 +661,6 @@ async function heroAndSound(page,world,origin){
   await page.reload();
   await page.getByRole('button',{name:'Reset draft'}).click();
   await page.getByRole('button',{name:'Reset Hero',exact:true}).click();
-  await page.locator('.saved-heroes summary').click();
   await page.setViewportSize({width:390,height:844});
   await click(page,/Use Rowan, Ranger/);
   assert.equal(await figure.getAttribute('src'),drawing);
@@ -652,8 +671,7 @@ async function heroAndSound(page,world,origin){
     assert.ok(await page.locator('.qs-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
   await click(page,/^Done$/);
-  assert.equal(await page.locator('.saved-heroes summary').innerText(),'Saved heroes · 1');
-  await page.locator('.saved-heroes summary').click();
+  assert.match(await page.locator('.saved-heroes summary').innerText(),/Saved heroes · 1.*On this device/);
   await click(page,/Remove Rowan/);
   await click(page,/^Remove$/);
   assert.equal(await page.locator('.saved-heroes summary').count(),0);
@@ -695,7 +713,7 @@ async function assistedQuest(page,origin){
     const data=route.request().postDataJSON();
     calls.push(data);
     const response=data.action==='master'
-      ?{master:{name:'Bells',disposition:'mischievous',guise:'jester'}}
+      ?{master:{name:'Bells',disposition:'mischievous',guise:'jester',temperament:'Cheerfully ominous'}}
       :data.action==='hero'
       ?{hero:{name:'Rose',heroClass:'bard',color:'#edcf75',personality:['Brave'],background:'I sing for lost travelers.'}}
       :{story:{world:'Dusk',title:'The last dance',biome:'coast',locations:['Jetty'],timeline:'Winter',synopsis:'The waves call your name.',encounters:[],allowOptionalStructures:true}};
@@ -703,10 +721,12 @@ async function assistedQuest(page,origin){
   });
   await page.goto(origin);
   for(const step of [/New quest/i,/Create your own/i])await click(page,step);
+  await page.locator('#game-master-name').fill('');
   await page.locator('#master-direction').fill('A jester with brass bells');
   assert.equal(paints.length,0);
   await click(page,/^Generate$/i);
   await page.locator('strong').filter({hasText:/^Bells$/}).waitFor();
+  assert.equal(await page.locator('.gm-temperament strong').innerText(),'Cheerfully ominous');
   assert.equal(await page.locator('.gm-setup-art').getAttribute('src'),'/api/ai/image/'+id);
   await click(page,/^Illustration$/);
   assert.equal(await page.locator('.gm-setup-art').getAttribute('src'),'/art/guides/jester.webp');
@@ -715,22 +735,21 @@ async function assistedQuest(page,origin){
   assert.equal(paints[0].kind,'master');assert.equal(paints[0].description,'A jester with brass bells');
   await click(page,/^Hero$/);
   const heroBrief='A bard named Rose, a floating fire spirit with three sapphire eyes and a silver crown.';
-  await page.locator('.creator-hero summary').click();
+  await click(page,/Create your own hero/i);
   await page.locator('#hero-brief').fill(heroBrief);
   const reuse=page.getByRole('switch',{name:'Reuse character art'});
   assert.ok(await reuse.isChecked());
   await reuse.uncheck();
   await click(page,/^Generate hero$/i);
   await page.getByRole('status').filter({hasText:'Painting portrait'}).waitFor();
-  assert.ok(await page.locator('.qs-grid').evaluate(el=>el.inert));
-  assert.ok(await page.getByRole('button',{name:/Play as /i}).isDisabled());
+  assert.ok(await page.locator('.hero-basics').evaluate(el=>el.inert));
+  assert.ok(await page.locator('.qs-footer .realm-primary').isDisabled());
   heroGate.resolve();
-  await page.getByRole('button',{name:/Play as Rose/i}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#own-hero-name')?.value==='Rose');
   assert.equal(calls[1].prompt,heroBrief);
   assert.equal(paints[1].kind,'hero');
   assert.equal(paints[1].description,heroBrief);
   assert.equal(paints[1].heroClass,'bard');
-  await click(page,/Change them/i);
   assert.ok(!await reuse.isChecked());
   assert.equal(await page.locator('[name="paint-description"]').inputValue(),heroBrief);
   assert.equal(paints.length,2,'entering paint mode never spends a painting');
@@ -743,12 +762,13 @@ async function assistedQuest(page,origin){
     if(process.env.GAME_SCREENSHOTS)await page.screenshot({path:'outputs/ai-portrait-'+width+'.png'});
   }
   await reuse.check();
-  await click(page,/Save story hero/i);
+  await click(page,/^Done$/);
   await click(page,/^World$/);
   await click(page,/^Surprise me$/i);
   await page.getByRole('heading',{name:'The last dance'}).waitFor();
   assert.deepEqual(calls.map(c=>c.action),['master','hero','story']);
   assert.equal(calls[1].story,undefined);
+  assert.equal(calls[1].narrator.temperament,'Cheerfully ominous');
   assert.equal(await page.locator('.world-speaker img').getAttribute('src'),'/api/ai/image/'+id);
   assert.equal(paints.length,2);
   assert.equal(new Set(calls.map(c=>c.scope)).size,1);
@@ -1740,7 +1760,7 @@ async function gameMasterReveal(page, reducedPage, origin) {
   assert.equal(await stage.locator('blockquote').count(), 0);
   assert.doesNotMatch(await stage.innerText(), guideNames);
   assert.ok(await next.isDisabled());
-  assert.ok(await review.isDisabled());
+  assert.equal(await review.getAttribute('aria-haspopup'),'dialog');
 
   // Typing fields and picking a personality keep ether and trigger no automatic requests.
   await page.locator('#game-master-name').fill('Sable');
@@ -1753,7 +1773,7 @@ async function gameMasterReveal(page, reducedPage, origin) {
   assert.equal(await art.count(), 0);
   assert.equal(await stage.locator('blockquote').count(), 0);
   assert.ok(await next.isDisabled());
-  assert.ok(await review.isDisabled());
+  assert.equal(await review.getAttribute('aria-haspopup'),'dialog');
   assert.deepEqual(ai.calls, []);
   assert.deepEqual(ai.paints, []);
 

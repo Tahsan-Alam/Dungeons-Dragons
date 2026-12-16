@@ -1,5 +1,5 @@
 import {PLAYER_PROMPT_LIMIT,promptLength} from './player-prompt.ts';
-import {characterName,GUIDES,GUISES,INSPIRATIONS,isGuise,rollHero,rollMaster,type Guise,type MasterDesign} from './creator-rolls.ts';
+import {characterName,GUIDES,GUISES,INSPIRATIONS,isGuise,isTemperament,rollHero,rollMaster,type Guise,type MasterDesign} from './creator-rolls.ts';
 import type {Biome,HeroClass} from './types.ts';
 import {HERO_CLASSES} from './types.ts';
 import {HERO_COLORS} from './types.ts';
@@ -27,7 +27,7 @@ export const NARRATOR_FORMS=['spirit','human','cat','owl','fox','dragon'] as con
 export const NARRATOR_ACCESSORIES=['none','glasses','crown','hood'] as const;
 export const NARRATOR_VOICES=['vesper','willow','stone','marin','cedar','gleam','meridian'] as const;
 export interface NarratorAvatar {form:typeof NARRATOR_FORMS[number];accessory:typeof NARRATOR_ACCESSORIES[number];}
-export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];voiceStyle?:MasterVoice;portrait?:string;disposition?:GameMasterPersonality;guise?:Guise;displayName?:string;}
+export interface NarratorProfile {name:string;persona:string;personality:string[];speakingStyle:string[];appearance:string[];model:HeroClass;color:string;avatar?:NarratorAvatar;voice?:typeof NARRATOR_VOICES[number];voiceStyle?:MasterVoice;portrait?:string;disposition?:GameMasterPersonality;guise?:Guise;displayName?:string;temperament?:string;}
 export interface StoryBlueprint {title:string;landscape?:string;synopsis:string;timeline:string;world:string;locations:string[];biome:Biome;structures?:ChapterStructure[];encounters?:RealmChapter[];allowOptionalStructures?:boolean;
  /** The pictures chosen or painted for this world (game/world-art.ts); presentation only. */ art?:WorldArt;worldColor?:WorldColor;soundTheme?:WorldSoundTheme;soundOverrides?:SoundOverrides;soundPlan?:WorldSoundPlan;
  /** Default scenery records an explicit reset, even if earlier themed names remain in the story. */
@@ -58,7 +58,8 @@ export function parseNarrator(v:unknown,editing=false):NarratorProfile|null {
   if('displayName'in v&&!displayName)return null;
   if(v.guise!==undefined&&!isGuise(v.guise))return null;
   if(v.portrait!==undefined&&(!v.guise||!isPortraitId(v.portrait)))return null;
-  const fixed=gameMasterProfile(v.disposition,displayName,v.guise);
+  if(v.temperament!==undefined&&!isTemperament(v.temperament))return null;
+  const fixed=gameMasterProfile(v.disposition,displayName,v.guise,v.temperament);
   if(isPortraitId(v.portrait))fixed.portrait=v.portrait;
   if(isMasterVoice(v.voiceStyle)&&v.guise)fixed.voiceStyle=v.voiceStyle;
   const hadFixedName=!displayName&&isLegacyGameMasterProfile(v.name,v.persona);
@@ -182,7 +183,7 @@ const plain=(max:number)=>({type:'string',pattern:`^[^<>\\u0000-\\u001f\\u007f]{
 const labels={type:'array',minItems:1,maxItems:3,items:{type:'string',pattern:'^[^\\s<>]{1,20}(?: [^\\s<>]{1,19})?$'}};
 const storySchema=obj({soundPlan:soundPlanSchema,title:plain(80),synopsis:plain(700),timeline:plain(80),world:plain(80),locations:{type:'array',minItems:1,maxItems:4,items:plain(60)},biome:{type:'string',enum:['woodland','ruins','coast']},structures:chapterStructuresSchema});
 const realmStorySchema=obj({...storySchema.properties,landscape:{anyOf:[plain(220),{type:'null'}]},visualTheme:{anyOf:[worldThemeSchema,{type:'null'}]},locations:{type:'array',minItems:1,maxItems:5,items:plain(60)},encounters:realmChaptersSchema,allowOptionalStructures:{type:'boolean'}});
-const masterSchema=obj({name:plain(28),disposition:{type:'string',enum:['steady','compassionate','severe','mischievous']},guise:{type:'string',enum:GUISES}});
+const masterSchema=obj({name:plain(28),temperament:plain(40),disposition:{type:'string',enum:['steady','compassionate','severe','mischievous']},guise:{type:'string',enum:GUISES}});
 const heroSchema=obj({name:plain(24),background:plain(240),personality:labels,heroClass:{type:'string',enum:[...HERO_CLASSES]},color:{type:'string',enum:HERO_COLORS}});
 const nullable=(schema:unknown)=>({anyOf:[schema,{type:'null'}]});
 export function creationSchema(action:CreationAction,category?:TraitCategory,draftVersion=0,realm=false){const story=realm?realmStorySchema:storySchema;return obj({reply:plain(400),...(action==='master'?{master:masterSchema}:action==='guide'?{guide:obj({proposal:nullable(obj({baseVersion:{type:'integer',enum:[draftVersion]},narrator:{type:'null'},story:nullable(story),hero:nullable(heroSchema)}))})}:action==='story'?{story}:action==='heroes'?{heroes:{type:'array',minItems:3,maxItems:3,items:heroSchema}}:action==='hero'?{hero:heroSchema}:{trait:obj({accepted:{type:'boolean'},suggestion:{type:'string',enum:category?[...TRAITS[category]]:[...TRAITS.personality]}})})});}
@@ -245,9 +246,9 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  const base={reply:v.reply,source:'openai' as const};
  if(key==='master'){
   const m=v.master;
-  if(!object(m)||!exact(m,['name','disposition','guise'])||!isGameMasterPersonality(m.disposition)||!isGuise(m.guise)||revealsGameMasterOrigin(v.reply))return null;
+  if(!object(m)||!exact(m,['name','disposition','guise',...('temperament'in m?['temperament']:[])])||('temperament'in m&&!isTemperament(m.temperament))||!isGameMasterPersonality(m.disposition)||!isGuise(m.guise)||revealsGameMasterOrigin(v.reply))return null;
   const name=normalizeGameMasterName(request.message)??normalizeGameMasterName(characterName(request.prompt))??normalizeGameMasterName(m.name);
-  return name?{...base,master:{name,disposition:m.disposition,guise:m.guise}}:null;
+  return name?{...base,master:{name,disposition:m.disposition,guise:m.guise,...(isTemperament(m.temperament)?{temperament:m.temperament}:{})}}:null;
  }
  if(key==='guide'){
   const guide=parseGuide(v.guide,request.draftVersion??-1);

@@ -1,3 +1,4 @@
+import {suggestName} from './character-names.ts';
 import {PLAYER_PROMPT_LIMIT} from './player-prompt.ts';
 import {drawingFor,validPresentation,validSeed,type Presentation} from './hero-look.ts';
 import {HERO_CLASSES,HERO_COLORS,type HeroClass} from './types.ts';
@@ -11,8 +12,7 @@ import {PLAYS_AS,ROLE,type ClassName,type Role} from './presets.ts';
  */
 export interface OwnHeroInput {lookSeed?:number;presentation?:Presentation;name:string;heroClass:HeroClass;color:string;who:string;personality?:string[];mode?:OwnMode;paintDescription?:string;portrait?:string;paintings?:string[]}
 export const OWN_HERO_DEFAULT:OwnHeroInput={lookSeed:0,name:'',heroClass:'ranger',color:HERO_COLORS[8],who:'',mode:'draw',paintings:[]};
-/** Names the player can start from; never sent anywhere. */
-export const OWN_HERO_NAME_IDEAS=['Tamsin','Rook','Wynn','Odalys','Bram','Sorrel'];
+export const freshOwnHero=(previous=''):OwnHeroInput=>({...OWN_HERO_DEFAULT,name:suggestName(previous)});
 
 const CLASS_NAME=Object.fromEntries(Object.entries(PLAYS_AS).map(([name,heroClass])=>[heroClass,name])) as Record<HeroClass,ClassName>;
 export const ownHeroClassName=(heroClass:HeroClass):ClassName=>CLASS_NAME[heroClass];

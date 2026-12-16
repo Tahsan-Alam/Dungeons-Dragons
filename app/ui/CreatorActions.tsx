@@ -14,7 +14,7 @@ export function CreatorActions({creation,onGenerate,access,disabled,kind,onPaint
  const pending=!!onCancel||creation.pending;
  return <div className="creator-actions">
   <div>
-   <RealmButton variant="primary" disabled={disabled||pending||enabled&&access===undefined} onClick={()=>onGenerate(available)}>
+   <RealmButton data-quest-action={kind==='master'?'':undefined} variant="primary" disabled={disabled||pending||enabled&&access===undefined} onClick={()=>onGenerate(available)}>
     <Icon name={available?'spark':'dice'} size={18}/>{kind==='master'?'Generate':'Generate hero'}
    </RealmButton>
    {pending?<button className="qs-link" onClick={onCancel??creation.cancel}>Cancel</button>

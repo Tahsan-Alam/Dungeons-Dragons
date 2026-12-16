@@ -21,14 +21,14 @@ test('creator sends a different creative cue on reroll and validates AI guides a
    assert.equal(context.message,'Pip');
    assert.equal(context.prompt.length,3000);assert.ok(context.prompt.endsWith('bells'));
    assert.ok(body.text.format.schema.properties.master.properties.guise.enum.includes('jester'));
-   return envelope({reply:'Try the door with bells!',master:{name:'Pip',guise:'jester',disposition:'mischievous'}});
+   return envelope({reply:'Try the door with bells!',master:{name:'Pip',guise:'jester',disposition:'mischievous',temperament:'Quietly eccentric'}});
   }
   assert.equal(context.story,undefined);
   return envelope({reply:'Meet Rook.',hero:{name:'Rook',heroClass:'mage',personality:['Bold'],color:'#edcf75',background:'I lost the map.'}});
  });
  const request={...input,action:'master' as const,message:'Pip',prompt:'A clown'.padEnd(2995,'x')+'bells',roll:0};
  const first=await ai.createDraft(request);
- assert.equal(first.master?.guise,'jester');assert.equal(first.source,'openai');
+ assert.equal(first.master?.temperament,'Quietly eccentric');assert.equal(first.master?.guise,'jester');assert.equal(first.source,'openai');
  assert.deepEqual(await ai.createDraft(request),first);
  assert.equal((await ai.createDraft({...request,requestId:'second',roll:1})).source,'openai');
  assert.equal((await ai.createDraft({...input,action:'hero',requestId:'third',roll:2})).hero?.name,'Rook');
