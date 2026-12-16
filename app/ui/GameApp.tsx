@@ -19,7 +19,7 @@ import Storyteller from './Storyteller';
 import {SharedRollCard,bigMoment} from './RollCard';
 import {usePlayback} from './usePlayback';
 import {useRollFeed} from './useRollFeed';
-import type {TaleId} from '../../game/presets';
+import type {StoryBlueprint} from '../../game/creation';
 import Replay from './Replay';
 import GuideBook from './GuideBook';
 import Modal from './Modal';
@@ -55,7 +55,7 @@ export default function GameApp(){
  const[tableDialogOpen,setTableDialogOpen]=useState(false),[includeOpeningRolls,setIncludeOpeningRolls]=useState(false),[sharedRollPaused,setSharedRollPaused]=useState(false);
  const[setupBlocked,setSetupBlocked]=useState(false),[quick,setQuick]=useState(false);
  const previewTurn=useRef<PreviewTurn>(null);
- const [starter,setStarter]=useState<TaleId>();
+ const [starter,setStarter]=useState<StoryBlueprint>();
  const [libraryFocus,setLibraryFocus]=useState<string|null>(null);
  const setupLock=useRef(false),setupUrl=useRef('');
  const setSetupNavigationBlock=useCallback((blocked:boolean)=>{setupLock.current=blocked;if(blocked)setupUrl.current=location.href;setSetupBlocked(blocked);},[]);
@@ -110,7 +110,7 @@ export default function GameApp(){
   history.pushState({questDraft:mode},'',url);
   setQuick(false);setScreen(mode);
  }
- function quickQuest(tale?:TaleId){setStarter(tale);setQuick(true);setScreen('solo')}
+ function quickQuest(tale?:StoryBlueprint){setStarter(tale);setQuick(true);setScreen('solo')}
  function menu(){navigate('games')}
  function home(){navigate('home')}
  function leaveSetup(){

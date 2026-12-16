@@ -7,7 +7,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {SavedAdventure} from '../../game/library';
 import {DEFAULT_OPTIONS} from '../../game/types';
 import type {Difficulty,GameOptions,HeroClass} from '../../game/types';
-import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME,TALES,tale,type TaleId,type HeroPreset,type Role} from '../../game/presets';
+import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME,TALES,type HeroPreset,type Role} from '../../game/presets';
 import {settingLine} from '../../game/lore';
 import {questPlan} from '../../game/quest-plan';
 import {narratorTone,parseHero,parseStory,WORLD_PROMPT_LIMIT,type HeroProfile,type StoryBlueprint} from '../../game/creation';
@@ -35,7 +35,7 @@ import {ownPortrait,parsePaintings} from '../../game/own-paintings';
 import {playSound} from './sound/engine';
 import './quest-setup.css';
 
-type Props={camp?:{code:string;count:number;options:GameOptions;heroId?:string;taken:Record<string,string>};sampleAudio:VoiceSample;library:SavedAdventure[];mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;starter?:TaleId;onAISettings?:()=>void};
+type Props={camp?:{code:string;count:number;options:GameOptions;heroId?:string;taken:Record<string,string>};sampleAudio:VoiceSample;library:SavedAdventure[];mode:'solo'|'online';onBack:()=>void;onStart:(name:string,heroClass:HeroClass,options:GameOptions,room:string,heroId?:string)=>unknown;busy:boolean;quick?:boolean;starter?:StoryBlueprint;onAISettings?:()=>void};
 type Saved=MasterDraft&{heroRoll?:number;v:2;step:number;bench:Bench|null;ideas:HeroProfile[]|null;ideaNote:string;role:'All'|Role;advanced:boolean;useBuiltIn:boolean;worldDraft:WorldDraft;heroChosen:boolean;world:StoryBlueprint|null;brief:string;hero:string;ownHero:OwnHeroInput;storyHero?:OwnHeroInput;length:'short'|'standard'|'long';rules:'simple'|'classic';difficulty:Difficulty;seed:string;companions:number};
 type Bench={kind:'own'|'story';draft:OwnHeroInput;suggested?:string;generatedStory?:string};
 const ROLES:('All'|Role)[]=['All','Tank','Damage','Support','Control'];
@@ -130,7 +130,7 @@ export default function QuestSetup({camp,sampleAudio,library,mode,onBack,onStart
  // A poll during editing must never replace work in progress.
  const [entry]=useState(camp);
  const inCamp=!!entry;
- const preset=quick&&mode==='solo'&&starter?tale(starter):undefined;
+ const preset=quick&&mode==='solo'?starter:undefined;
  const key='painted-realms-setup-v2-'+mode+(camp?'-'+camp.code:'');
  // Freeze the last two choices so background party updates never reroll the review screen.
  const [recent]=useState(()=>library.filter(g=>g.kind==='solo'&&g.taleTitle).sort((a,b)=>b.createdAt-a.createdAt).slice(0,2));
@@ -164,7 +164,7 @@ export default function QuestSetup({camp,sampleAudio,library,mode,onBack,onStart
  useEffect(()=>{
   let next=fresh();
   // A Camp tale uses the full authored route and keeps the player's custom draft separate.
-  if(preset)next={...next,gameMasterName:'',step:2,masterReady:true,world:preset.story};
+  if(preset)next={...next,gameMasterName:'',step:2,masterReady:true,world:preset};
   else if(quick)next={...next,gameMasterName:'',step:3,length:'short',...rollQuest(recent)};
   else try{next=restoreDraft(JSON.parse(localStorage.getItem(key)??(inCamp?null:localStorage.getItem('painted-realms-setup-v1-'+mode))??'null'),next);}catch{/* Setup works without storage. */}
   if(entry?.options.creation){

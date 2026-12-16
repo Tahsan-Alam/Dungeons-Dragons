@@ -270,10 +270,12 @@ export function worldSheetPrompt(theme:WorldTheme,color?:WorldColor){
   'no borders, no grid lines, no labels, no letters or text, no floor, no shadows, no people or extra objects',COLOUR_RULE].join(', ');
 }
 /** The prompt for a world's scene: the player's place first, then the framing, then the colour and light rule and the personality's mood. */
-export function worldScenePrompt(subject:string,personality:GameMasterPersonality,color?:WorldColor,theme?:WorldTheme){
+const compositions=['a low view past foreground silhouettes','a high overlook with a winding path into the distance','a sweeping panorama framed on one side','an eye-level view through a natural opening'];
+export function worldScenePrompt(subject:string,personality:GameMasterPersonality,color?:WorldColor,theme?:WorldTheme,variation?:number){
+ const depth=variation===undefined?'':`Painted Realms storybook illustration with layered depth, ${compositions[variation%compositions.length]}, a distinct midground landmark and distant atmospheric silhouettes`;
  const palette=color?`use shades of ${color} throughout the entire landscape including sky, ground, water, foliage and buildings`:'';
  const setting=theme?`${themeDirection(theme,color)}. Landscape motifs: ${[theme.tree,theme.wall,theme.rock].map(item=>styleSafeSubject(item)).join(', ')}`:'';
- return [STYLE_TRIGGER,styleSafeSubject(subject,320),setting,palette,SCENE_FRAME,COLOUR_RULE,PERSONALITY_ART[personality].mood].filter(Boolean).join(', ');
+ return [STYLE_TRIGGER,styleSafeSubject(subject,320),setting,palette,depth,SCENE_FRAME,COLOUR_RULE,PERSONALITY_ART[personality].mood].filter(Boolean).join(', ');
 }
 /** The prompt for one creature: the player's description of it first, its body shape stated plainly, the framing the
     cut-out needs, then the colour and light rule and the personality's mood. */

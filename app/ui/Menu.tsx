@@ -1,7 +1,7 @@
 'use client';
 import type {VoiceSample} from './useAudio';
 import type {HeroProfile} from '../../game/creation';
-import type {TaleId} from '../../game/presets';
+import type {StoryBlueprint} from '../../game/creation';
 import {useState} from 'react';
 import type {GameOptions,HeroClass,RoomView,Session} from '../../game/types';
 import {Icon} from './Art';
@@ -16,7 +16,7 @@ export function Brand({onClick}:{onClick?:()=>void}) {
  return onClick?<button className="brand" onClick={onClick} aria-label="Painted Realms camp">{contents}</button>:<div className="brand" aria-label="Painted Realms">{contents}</div>;
 }
 
-type SetupProps={sampleAudio:VoiceSample;mode:'solo'|'online'|'join';onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string,customHero?:HeroProfile)=>unknown;busy:boolean;initialCode?:string;onNavigationBlockChange?:(blocked:boolean)=>void;onAISettings?:()=>void;quick?:boolean;starter?:TaleId};
+type SetupProps={sampleAudio:VoiceSample;mode:'solo'|'online'|'join';onBack:()=>void;onStart:(name:string,cls:HeroClass,options:GameOptions,code:string,heroId?:string,customHero?:HeroProfile)=>unknown;busy:boolean;initialCode?:string;onNavigationBlockChange?:(blocked:boolean)=>void;onAISettings?:()=>void;quick?:boolean;starter?:StoryBlueprint};
 export function Setup({quick,starter,join,...props}:SetupProps & {join:JoinOptions}){
  return props.mode==='join'?<JoinParty {...join} onBack={props.onBack} onStart={props.onStart} busy={props.busy} initialCode={props.initialCode}/>:<QuestSetup sampleAudio={props.sampleAudio} library={join.library} mode={props.mode} onBack={props.onBack} onStart={props.onStart} busy={props.busy} quick={quick} starter={starter} onAISettings={props.onAISettings}/>;
 }

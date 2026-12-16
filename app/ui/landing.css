@@ -8,7 +8,10 @@
 }
 .camp-hero{position:relative;isolation:isolate;min-height:max(438px,61dvh);display:flex;align-items:center;padding:clamp(22px,4dvh,60px) var(--camp-gap)}
 .title-art{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
-.quest-scene{display:block;width:100%;height:100%;object-fit:cover;object-position:65% 42%;user-select:none}
+.quest-scene{display:block;position:relative;isolation:isolate;width:100%;height:100%;overflow:hidden;user-select:none}
+.quest-landscape{display:block;width:100%;height:100%;object-fit:cover;object-position:65% 42%}
+.quest-light{position:absolute;inset:0;mix-blend-mode:hard-light}
+.quest-foe{position:absolute;bottom:2%;height:79%;width:53%;object-fit:contain;object-position:center bottom;transform:translateX(-50%) scaleX(-1);filter:drop-shadow(0 5px 4px #08141cdc) drop-shadow(0 0 12px #f6deb440)}
 .title-art::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#060e1bf5,#091323df max(27%,var(--camp-width)),#10172730 60%,transparent 75%),linear-gradient(0deg,#09131e 0%,#09131e36 14%,transparent 35%)}
 
 html[data-motion=full] .title-art .quest-scene{animation:camp-scene-in .35s ease-out}
@@ -120,16 +123,28 @@ html:root[data-color-mode][data-theme] body .title-screen[data-returning=true] .
 .quest-heading,.quest-tools{width:100%;gap:12px}
 .quest-heading h2{order:-1;margin:0;color:var(--camp-ink);font:600 clamp(19px,2vw,31px)/1.18 Cinzel,Georgia,serif}
 .quest-heading:before{content:'';flex:1;height:1px;background:linear-gradient(90deg,#dfad6477,#c9a97326 86%,transparent)}
-.quest-bar{position:sticky;top:0;z-index:3;min-height:clamp(62px,8.3dvh,86px);margin-inline:calc(-1 * var(--camp-gap));padding:0 var(--camp-gap);background:var(--camp-base)}
+.quest-bar{display:grid;grid-template-columns:minmax(0,1fr);position:sticky;top:0;z-index:3;min-height:clamp(62px,8.3dvh,86px);margin-inline:calc(-1 * var(--camp-gap));padding:0 var(--camp-gap);background:var(--camp-base);border-bottom:1px solid transparent}
+.quest-bar>*{grid-area:1/1;min-width:0}
+.quest-bar>[inert]{visibility:hidden;opacity:0;pointer-events:none}
+html[data-motion=full] .quest-bar{
+ transition:box-shadow .24s,border-color .24s;
+ &>*{transition:opacity .18s,translate .24s ease-out,visibility .18s}
+ &>.quest-heading[inert]{translate:0 -7px}
+ &>.quest-tools[inert]{translate:0 7px}
+}
 .quest-bar[data-browsing=true]{box-shadow:0 8px 16px -11px #010710;border-bottom:1px solid #ffdf9e29}
 .quest-tabs{gap:clamp(16px,3vw,42px);margin-right:auto}
 .quest-tabs span{font-size:.85em;opacity:.8}
 .quest-tools input{flex:1;min-width:0;width:100%;font:500 16px/1.4 var(--body);padding:9px 13px;background:#111e2d;color:var(--camp-ink);border:1px solid #556575;border-radius:6px}
 .quest-tools input::placeholder{color:#becbdc}
-.quest-refine{gap:8px;margin:12px 0 8px}
+.quest-refine{gap:8px}
+.quest-filter{display:none}
+.more-tales span{font-variant-numeric:tabular-nums;color:var(--camp-dim)}
 .quest-shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,1.7vw,30px);padding:13px 0}
 .recent-land{display:block;position:relative;overflow:hidden;height:var(--card-height);width:100%;border-radius:9px 9px 0 0}
-.recent-land .quest-scene{object-position:65% 45%;transition:translate .26s ease-out;scale:1.09}
+.recent-land .quest-scene{scale:1.09}
+.recent-land .quest-landscape{scale:1.07;transition:translate .16s ease-out}
+.recent-land .quest-foe{transition:translate .16s ease-out}
 .recent-land:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#182738,transparent 27%),linear-gradient(150deg,#07111d50,transparent 52%)}
 .recent-status,.quest-pin{position:absolute;top:12px;padding:5px 9px;max-width:calc(100% - 55px);gap:6px;background:#071421e8;color:#fff7eb;border-radius:5px;border:1px solid #fff3cf33;font:650 13px/1.3 var(--body);box-shadow:0 2px 6px #06101b68}
 .recent-status{left:12px}
@@ -158,14 +173,18 @@ html:root[data-color-mode][data-theme] body .title-screen .recent-quests{
  & .quest-search{min-width:42px}
  & .quest-refine button{padding:0 13px;gap:5px;border:1px solid #405269;min-height:37px;font-size:14px;color:var(--camp-dim)}
  & .quest-refine button[aria-pressed=true]{background:#253449;color:var(--camp-gold);border-color:#bd975e}
- & .quest-shelf button.recent-card{
-  position:relative;display:flex;align-items:flex-start;justify-content:flex-start;flex-direction:column;gap:0;
-  text-align:left;color:var(--camp-ink);border:1px solid #61758a91;background:linear-gradient(170deg,#24374a,#111e2e);border-radius:10px;
-  box-shadow:0 3px 0 #050c15,0 7px 16px #01071066;transition:transform .24s,border-color .2s,box-shadow .2s;scroll-margin-block:12px
+ & .quest-shelf button.recent-card,
+ & .quest-shelf button.recent-card:enabled:is(:hover,:focus-visible,:active){
+  align-items:stretch;min-width:0;scroll-margin-block:12px;text-align:left;color:var(--camp-ink);background:none;transform:none
  }
- & .quest-shelf button.recent-card[data-selected=true]{border-color:var(--camp-gold);box-shadow:0 3px 0 #966633,0 0 0 2px #e3aa5120,0 4px 19px #e3aa5125}
- & .recent-card[data-selected=true]:before{content:'';position:absolute;width:11px;height:11px;background:#ffdf9a;box-shadow:0 0 0 2px #593b21,0 0 10px #ffc670;transform:rotate(45deg);top:-5px;left:calc(50% - 5px);z-index:1}
- & .quest-shelf button.recent-card:enabled:is(:hover,:focus-visible){background:linear-gradient(170deg,#24374a,#111e2e);color:var(--camp-ink);border-color:var(--camp-gold);box-shadow:0 3px 0 #8d6739,0 15px 18px -4px #010813aa,0 0 18px #e7af521f}
+ & .quest-face{
+  pointer-events:none;position:relative;display:flex;flex:1;min-width:0;flex-direction:column;
+  border:1px solid #61758a91;background:linear-gradient(170deg,#24374a,#111e2e);border-radius:10px;
+  box-shadow:0 3px 0 #050c15,0 7px 16px #01071066;transition:transform .17s ease-out,border-color .2s,box-shadow .2s
+ }
+ & .recent-card[data-selected=true] .quest-face{border-color:var(--camp-gold);box-shadow:0 3px 0 #966633,0 0 0 2px #e3aa5120,0 4px 19px #e3aa5125}
+ & .recent-card[data-selected=true] .quest-face:before{content:'';position:absolute;width:11px;height:11px;background:#ffdf9a;box-shadow:0 0 0 2px #593b21,0 0 10px #ffc670;transform:rotate(45deg);top:-5px;left:calc(50% - 5px);z-index:1}
+ & .recent-card:enabled:is(:hover,:focus-visible) .quest-face{border-color:var(--camp-gold);box-shadow:0 3px 0 #8d6739,0 15px 18px -4px #010813aa,0 0 18px #e7af521f}
  & button.custom-starter{display:none}
  & .quest-unavailable button{width:100%;justify-content:space-between;gap:12px;overflow-wrap:anywhere;padding:6px;box-shadow:inset 0 -1px #ffdf9e36}
  & .quest-unavailable button span{margin-left:auto;font-size:14px;color:var(--camp-dim)}
@@ -176,8 +195,9 @@ html[data-color-mode][data-theme] .modal.tale-preview{width:min(440px,94vw);bord
 .tale-copy strong{color:var(--camp-gold);font:600 14px var(--body)}
 .tale-copy p{font:400 20px/1.25 var(--story,Georgia,serif)}
 @media(hover:hover){
- html:root[data-motion=full][data-theme] body .title-screen .recent-quests .quest-shelf button.recent-card:enabled:hover{transform:perspective(800px) rotateX(var(--pitch,0deg)) rotateY(var(--lean,0deg)) translateY(-4px) scale(1.015)}
- html[data-motion=full] .recent-card:hover .quest-scene{translate:var(--drift,0px) 0}
+ html[data-motion=full] .recent-card:enabled:hover .quest-face{transform:perspective(800px) rotateX(var(--pitch,0deg)) rotateY(var(--lean,0deg)) translateY(-4px) scale(1.015)}
+ html[data-motion=full] .recent-card:hover .quest-landscape{translate:var(--drift,0px) 0}
+ html[data-motion=full] .recent-card:hover .quest-foe{translate:calc(-1 * var(--drift,0px)) 0}
 }
 @supports(animation-timeline:view()){
  @keyframes scenery-scroll{from{transform:translateY(0)}to{transform:translateY(34%)}}
@@ -187,6 +207,13 @@ html[data-color-mode][data-theme] .modal.tale-preview{width:min(440px,94vw);bord
  html[data-motion=full] .recent-land .quest-scene{animation:cover-scroll linear both;animation-timeline:view();animation-range:entry 0% exit 100%}
 }
 
+@media(max-width:1050px){
+ html:root[data-color-mode][data-theme] body .title-screen .recent-quests .quest-refine button{display:none}
+ .quest-filter{display:grid;position:relative;place-items:center;width:34px;height:44px;color:var(--camp-gold)}
+ .quest-filter:focus-within{outline:2px solid currentColor}
+ .quest-filter[data-filtered=true]{background:#503619;border-radius:6px}
+ .quest-filter select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+}
 @media(max-width:1000px){
  .title-screen{--camp-gap:3.5vw}
  .title-screen[data-returning=true] .camp-mark{font-size:18px}
@@ -227,7 +254,7 @@ html[data-color-mode][data-theme] .modal.tale-preview{width:min(440px,94vw);bord
  .camp-focus{gap:12px}
  .camp-focus p{font-size:18px;-webkit-line-clamp:3}
  .title-screen[data-returning=true] .title-art:after{background:linear-gradient(0deg,#09131e,#09131ec2 24%,transparent 72%),linear-gradient(90deg,#060e1bd9,transparent 95%)}
- .title-art .quest-scene{object-position:70% 40%}
+ .title-art .quest-landscape{object-position:70% 40%}
  .camp-progress-line{font-size:11px;letter-spacing:.08em;gap:5px 10px}
  .camp-actions{gap:10px}
  .recent-party .recent-face .realm-portrait{zoom:.82}
@@ -237,7 +264,7 @@ html[data-color-mode][data-theme] .modal.tale-preview{width:min(440px,94vw);bord
  .quest-heading h2{font-size:clamp(16px,4.8vw,22px)}
  .quest-tools,.quest-tabs{gap:3px}
  .quest-tabs{gap:14px}
- .quest-top span,.starter-tales .quest-heading button,.camp-extras small{display:none}
+ .quest-top span,.camp-extras small{display:none}
  .recent-info{padding:5px 9px 13px;gap:7px}
  .recent-info strong{font-size:clamp(15px,3.64vw,19px)}
  .quest-meta{font-size:12px}
@@ -248,6 +275,8 @@ html[data-color-mode][data-theme] .modal.tale-preview{width:min(440px,94vw);bord
   & .camp-tools button{min-width:39px}
   & .camp-extras button{font-size:13px;padding:0 6px;gap:6px;background:none;box-shadow:none}
   & .camp-extras svg{color:var(--camp-gold)}
+  & .recent-quests .starter-tales .quest-heading button:not(.more-tales){display:none}
+  & .recent-quests .starter-tales .quest-heading button.more-tales{white-space:nowrap}
   & .recent-quests button.custom-starter{display:flex;flex-direction:column;background:linear-gradient(150deg,#233344,#0c1927);color:var(--camp-gold);border:1px dashed #ffe0a284;min-height:135px;font-size:14px}
   & .recent-quests :is(.quest-tools,.quest-footer,.quest-heading) button{font-size:13px;padding:0}
   & .recent-quests .quest-tools>:is(.quest-top,.quest-search){min-width:34px}
@@ -255,7 +284,7 @@ html[data-color-mode][data-theme] .modal.tale-preview{width:min(440px,94vw);bord
   & .recent-quests .quest-unavailable button{font-size:14px}
  }
 }
-@media(max-width:440px){
+@media(max-width:490px){
  .quest-tabs span{display:none}
  .title-screen[data-returning=true] .camp-mark{font-size:15px}
  .title-screen[data-returning=true] .camp-mark svg{display:none}
@@ -269,12 +298,16 @@ html[data-color-mode][data-theme] .modal.tale-preview{width:min(440px,94vw);bord
  .title-screen[data-returning=true] .camp-mark{font-size:13px}
  .camp-actions .recent-party{display:none}
  .camp-actions{gap:16px}
- .quest-tabs{gap:9px}
+ .quest-tabs{gap:6px}
+ .quest-tools{gap:0}
+ .quest-filter,.quest-tools .quest-top,.quest-tools .quest-search{width:30px}
+ .more-tales svg{display:none}
+ .recent-land .quest-foe{height:68%;bottom:0}
  .quest-meta{font-size:11px}
  .quest-heading{gap:4px}
  html:root[data-color-mode][data-theme] body .title-screen{
   & .camp-tools button{min-width:35px}
-  & .recent-quests .quest-tools button{font-size:12px}
+  & .recent-quests .quest-tools button{font-size:12px;min-width:0}
   & .camp-extras button{font-size:12px;padding-inline:5px}
  }
 }

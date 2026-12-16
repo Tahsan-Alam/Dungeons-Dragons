@@ -6,16 +6,17 @@ import Trailer from './Trailer';
 import type {SavedAdventure} from '../../game/library';
 import type {GameState} from '../../game/types';
 import {AIDiagramGallery} from './AIDiagrams';
-import {QuestScene,RecentQuests,PartyFaces} from './RecentQuests';
+import {RecentQuests,PartyFaces} from './RecentQuests';
+import {QuestScene} from './QuestScene';
 import {chapter,questLibrary,questName,questStatus} from './quest-library';
 import QuestDialog from './QuestDialog';
-import type {TaleId} from '../../game/presets';
+import type {StoryBlueprint} from '../../game/creation';
 import {useTheme} from './Theme';
 import {Icon} from './Art';
 import release from '../site-version.json';
 import './landing.css';
 
-type Props={onNew:(mode:'solo'|'online')=>void;onQuick:(tale?:TaleId)=>void;onJoin:()=>void;
+type Props={onNew:(mode:'solo'|'online')=>void;onQuick:(tale?:StoryBlueprint)=>void;onJoin:()=>void;
  ready:boolean;libraryOpen:boolean;initialId:string|null;onHome:()=>void;onReplay:(id:string)=>void;
  onUpdate:(id:string,patch:{title?:string;archived?:boolean;pinned?:boolean})=>Promise<boolean>;onDelete:(id:string)=>Promise<boolean>;
  onHelp:()=>void;onSettings:()=>void;onResume:(id:string)=>void;games:SavedAdventure[];boards:ReadonlyMap<string,GameState>;muted:boolean;onMute:()=>void;onSound:()=>void;disabled:boolean};
@@ -117,6 +118,7 @@ export default function Landing({onNew,onQuick,onJoin,ready,libraryOpen,initialI
    }
    return;
   }
+  if(target instanceof HTMLSelectElement)return;
   if(key==='Escape'&&(shelf||browsing)){
    event.preventDefault();backToCamp();return;
   }
@@ -164,7 +166,8 @@ export default function Landing({onNew,onQuick,onJoin,ready,libraryOpen,initialI
  return <main className="title-screen" data-returning={!!selected} ref={root} aria-busy={disabled}
   onScroll={e=>{
    const el=e.currentTarget,high=el.querySelector<HTMLElement>('.camp-hero')?.offsetHeight??0;
-   const down=el.scrollTop>high*.4;
+   // Leave a gap between thresholds so a small scroll reversal keeps the same controls.
+   const down=el.scrollTop>high*(browsing ? .24 : .45);
    if(!down&&libraryOpen&&el.scrollTop===0)onHome();
    if(down!==browsing){
     setBrowsing(down);
@@ -173,7 +176,7 @@ export default function Landing({onNew,onQuick,onJoin,ready,libraryOpen,initialI
   }}>
   <div className="camp-hero">
    <div className="title-art" aria-hidden="true">
-    <QuestScene key={selected?.id} game={selected} board={selected&&boards.get(selected.id)}/>
+    <QuestScene banner key={selected?.id} game={selected} board={selected&&boards.get(selected.id)}/>
    </div>
    <div className="camp-tools">
     <div className="title-audio" role="group" aria-label="Quick sound controls" data-ui-sound="off">

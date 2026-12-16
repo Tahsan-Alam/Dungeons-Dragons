@@ -1,6 +1,7 @@
 import {followPaintings,paintKey} from './world-paint-jobs.ts';
 import type {AssetLibrary} from './world-art-library.ts';
 export {D1AssetLibrary,MemoryAssetLibrary,type AssetLibrary} from './world-art-library.ts';
+import {hash} from '../game/seed.ts';
 import {RoomError} from './rooms.ts';
 import type {BudgetLedger} from './ai-ledger.ts';
 import {descriptionFlagged,paintAsset,imagesConfigured,type ImageEnv,type ImageStore} from './ai-image.ts';
@@ -12,8 +13,8 @@ import type {GameMasterPersonality} from '../game/game-master.ts';
 
 /* The world-art pipeline (game/world-art.ts explains the art model). For an approved world it:
    1. selects from the asset library (earlier paintings) and the curated catalogue — free, always;
-   2. only when the player asked for paid World art and the owner configured painting, paints what nothing fits:
-      the prop sheet for a themed board, the scene, then creatures, with at most four paintings in total;
+   2. only when the player asked for paid World art and the owner configured painting, paints missing pieces.
+      A requested fresh landscape goes first, within the same four-painting limit;
    3. files every new painting in the library under its own subject, so later worlds can reuse it at no cost.
    Each painting has its own ledger reservation and counts against the player's daily world-art allowance; anything
    refused, flagged or failed keeps its curated fallback. The browser checks each painting's style before showing it
@@ -27,7 +28,7 @@ const SCENE_SIZE={width:1280,height:720},CREATURE_SIZE={width:768,height:768},SH
     description decides the body (and the browser applies the colour rule again, app/ui/art-grade.ts). */
 export const WORLD_LORA_SCALE={scene:.7,creature:.55,sheet:.45};
 
-export interface WorldArtRequest {brief:string;story:StoryBlueprint;personality:GameMasterPersonality;generate:boolean;requestId:string}
+export interface WorldArtRequest {brief:string;story:StoryBlueprint;personality:GameMasterPersonality;generate:boolean;freshScene?:boolean;requestId:string}
 /** A world-art request: the brief (may be empty for a starter world), the approved plan, the personality, whether to paint. */
 export function parseWorldArtRequest(v:Record<string,unknown>):WorldArtRequest|null{
  const brief=typeof v.brief==='string'?v.brief.replace(/\s+/g,' ').trim():'';
@@ -35,7 +36,7 @@ export function parseWorldArtRequest(v:Record<string,unknown>):WorldArtRequest|n
  const story=parseStory(v.story);
  if(!story||!isPersonality(v.personality)||typeof v.generate!=='boolean'||typeof v.requestId!=='string'||!/^[a-zA-Z0-9-]{8,64}$/.test(v.requestId))return null;
  const {art:_drop,...plan}=story;void _drop;
- return {brief,story:plan,personality:v.personality,generate:v.generate,requestId:v.requestId};
+ return {brief,story:plan,personality:v.personality,generate:v.generate,freshScene:v.freshScene===true,requestId:v.requestId};
 }
 
 export interface WorldArtResult {
@@ -59,7 +60,7 @@ export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise
  let reused=hits.length;
  if(reused)await deps.library.used?.(hits,now).catch(()=>{});
  const needsSheet=!!theme&&!art.sheet;
- const wanted=needsSheet||selection.missing.scene||selection.missing.creatures.length>0;
+ const wanted=request.freshScene||needsSheet||selection.missing.scene||selection.missing.creatures.length>0;
  if(!request.generate||!wanted)return {art,reused,painted:0};
  if(!imagesConfigured(deps.env))return {art,reused,painted:0,note:'Painting is not set up on this server, so the closest existing art is used.'};
  // The player's words reach the painter only after the same checks as hero painting.
@@ -76,7 +77,12 @@ export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise
  type Job={kind:AssetKind|'sheet';name?:string;shape?:CreatureShape;said:string;prompt:string;size:{width:number;height:number}};
  const jobs:Job[]=[];
  if(needsSheet)jobs.push({kind:'sheet',said:props,prompt:worldSheetPrompt(theme,color),size:SHEET_SIZE});
- if(selection.missing.scene)jobs.push({kind:'scene',said:scene,prompt:worldScenePrompt(scene,request.personality,color,theme),size:SCENE_SIZE});
+ if(request.freshScene||selection.missing.scene){
+  const variation=request.freshScene?hash(request.requestId):undefined;
+  const landscape:Job={kind:'scene',said:scene,prompt:worldScenePrompt(scene,request.personality,color,theme,variation),size:SCENE_SIZE};
+  if(request.freshScene)jobs.unshift(landscape);
+  else jobs.push(landscape);
+ }
  const creatureLimit=needsSheet?MAX_NEW_CREATURES-1:MAX_NEW_CREATURES;
  for(const name of selection.missing.creatures.slice(0,creatureLimit))
   {const said=creatureRequest(request.brief,request.story,name);
@@ -84,7 +90,8 @@ export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise
  // Claim the actual painting, not the player, before drawing on anyone's
  // allowance. Each approval retains its own idempotent four billing slots.
  const pool=deps.library.jobs,owner=crypto.randomUUID();
- const keys=await Promise.all(jobs.map(job=>paintKey(job.kind,job.prompt)));
+ // Fresh covers share retries of this approval, never a different world's job.
+ const keys=await Promise.all(jobs.map(job=>paintKey(job.kind==='scene'&&request.freshScene?'scene:'+request.requestId:job.kind,job.prompt)));
  // A retry can hit a paid receipt even when the library has no matching row.
  // Look up the whole approval once before spending any daily image slots.
  const slots=jobs.map((_,slot)=>`world-art:${request.requestId}:slot-${slot}`);
@@ -128,7 +135,10 @@ export async function prepareWorldArt(request:WorldArtRequest,deps:Deps):Promise
   if(owned.has(keys[index])&&!reserved.has(slots[index]))painted++;
   else {borrowedIds.push(id);reused++;}
   if(job.kind==='sheet')art.sheet=id;
-  else if(job.kind==='scene')art.scene={kind:'painted',id,fallback:selection.art.scene.kind==='curated'?selection.art.scene.key:selection.art.scene.fallback};
+  else if(job.kind==='scene'){
+   if(art.scene.kind==='painted')reused--; // The library match was only a fallback.
+   art.scene={kind:'painted',id,fallback:art.scene.kind==='curated'?art.scene.key:art.scene.fallback};
+  }
   else if(job.name){const before=art.creatures[job.name];art.creatures[job.name]={kind:'painted',id,fallback:before.kind==='curated'?before.key:before.fallback};}
  }
  if(borrowedIds.length)await deps.library.used?.(borrowedIds,now).catch(()=>{});

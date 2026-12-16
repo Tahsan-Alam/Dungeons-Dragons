@@ -379,6 +379,7 @@ async function atlasApproval(page,origin){
   await page.getByText('The painter is resting.').waitFor();
   assert.equal(approvals.length,1);
   assert.equal(approvals[0].generate,true);
+  assert.equal(approvals[0].freshScene,false);
   await click(page,/Continue to hero/i);
   await page.locator('.qs-create-hero').waitFor();
   await page.close();
@@ -1374,6 +1375,15 @@ async function campStarter(page,origin){
   await page.goto(origin);
   await page.locator('.title-screen[aria-busy="false"]').waitFor();
   await page.evaluate(()=>localStorage.setItem('painted-realms-creator-v2-solo','older custom draft'));
+  const firstSet=await page.locator('.starter-card strong').allTextContents();
+  const titles=[...firstSet];
+  for(let i=0;i<2;i++){
+    await click(page,/More tales/i);
+    titles.push(...await page.locator('.starter-card strong').allTextContents());
+  }
+  assert.equal(new Set(titles).size,9);
+  await click(page,/More tales/i);
+  assert.deepEqual(await page.locator('.starter-card strong').allTextContents(),firstSet);
   await page.locator('.starter-card').filter({hasText:'Salt and Silver'}).click();
   await click(page,/Choose hero/i);
   await page.getByRole('heading',{name:/Choose a hero for Salt and Silver/}).waitFor();
@@ -1385,6 +1395,7 @@ async function campStarter(page,origin){
   await page.goto(origin+'/#games');
   await page.reload();
   await page.getByRole('tab',{name:/In progress/}).waitFor();
+  assert.deepEqual(await page.locator('.starter-card strong').allTextContents(),titles.slice(3,6));
   await page.locator('.recent-card[data-save]').filter({hasText:'Salt and Silver'}).click();
   await click(page,/^Delete$/i);
   await page.getByRole('dialog',{name:'Delete saved adventure?'}).waitFor();
