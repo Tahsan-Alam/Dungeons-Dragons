@@ -1,34 +1,13 @@
 import {useId,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
-import {ArrowUp,ArrowDown,SlidersHorizontal,RefreshCw,ChevronRight,CloudOff,Feather,Flag,Hourglass,Pin,Plus,Search,Sparkle,Trophy,UserRound,Users,X} from 'lucide-react';
+import {ArrowUp,ArrowDown,SlidersHorizontal,ChevronLeft,ChevronRight,CloudOff,Feather,Flag,Hourglass,Pin,Plus,Search,Sparkle,Trophy,UserRound,Users,X} from 'lucide-react';
 import {STARTER_PAGES} from '../../game/starter-tales';
 import type {StoryBlueprint} from '../../game/creation';
-import {questName,chapter,matchingQuests,questStatus,shelfFor,shelves,type Shelf,type Refinement,type questLibrary} from './quest-library';
+import {questName,questParty,chapter,matchingQuests,questStatus,shelfFor,shelves,type Shelf,type Refinement,type questLibrary} from './quest-library';
 import Modal from './Modal';
-import type {SavedAdventure,SavedHero} from '../../game/library';
+import type {SavedAdventure} from '../../game/library';
 import type {GameState} from '../../game/types';
-import {rosterHero} from '../../game/party';
-import {HEROES,HERO_ART_RATIO} from '../../game/presets';
-import {PresenceMark} from './Presence';
-import {Portrait} from './RealmKit';
-import {CUSTOM_FACE,customHeroArt} from './hero-figure';
-import {usePaintedFigure} from './painted-portrait';
+import {SavedFace} from './SavedParty';
 import {QuestScene} from './QuestScene';
-
-export function SavedFace({member}:{member:SavedHero}){
- const painting=usePaintedFigure(member.portrait);
- const preset=member.custom?undefined:member.heroId?HEROES.find(h=>h.id===member.heroId):rosterHero(member);
- const figure=painting??preset;
- return <span className="recent-face" title={member.name+' · '+(member.you?'You':member.bot?'Bot':member.presence??'Player')}>
-  <Portrait art={figure?.art??customHeroArt(member)} face={figure?.face??CUSTOM_FACE} ratio={HERO_ART_RATIO} width={32} height={32} scale={1.6}/>
-  <PresenceMark status={member.bot?'Bot':member.presence}/>
- </span>;
-}
-
-function player(g:SavedAdventure){return g.party?.find(p=>p.you)??g.party?.find(p=>p.name===g.heroName)}
-export function PartyFaces({game:g}:{game:SavedAdventure}){
- const members=[...g.party??[]].sort((a,b)=>Number(!!b.you)-Number(!!a.you)||Number(a.bot)-Number(b.bot));
- return <span className="recent-party" aria-hidden="true">{members.slice(0,3).map((member,i)=><SavedFace key={i} member={member}/>)}</span>;
-}
 
 // offsetX/Y belong to the stationary button. Its moving face never receives
 // pointer events, so the coordinates and hit area don't follow the tilt.
@@ -44,7 +23,7 @@ function tilt(e:PointerEvent<HTMLButtonElement>){
 function QuestCard({game:g,board,selected,disabled,onPick,onDetails}:{
  game:SavedAdventure;board?:GameState;selected:boolean;disabled:boolean;onPick:(id:string)=>void;onDetails:(id:string)=>void;
 }){
- const me=player(g),status=questStatus(g),turn=status==='Your turn';
+ const [me,...others]=questParty(g),status=questStatus(g),turn=status==='Your turn';
  const Badge=g.archived?Flag:g.status==='unavailable'?CloudOff:g.status==='victory'?Trophy:g.status==='defeat'?Flag:g.status==='lobby'?Users:turn?Sparkle:g.kind==='solo'?UserRound:Hourglass;
  const label=g.archived?'Archived':status;
  const stamp=new Date(g.updatedAt);
@@ -56,7 +35,8 @@ function QuestCard({game:g,board,selected,disabled,onPick,onDetails}:{
    {g.pinned?<span className="quest-pin" role="img" aria-label="Pinned"><Pin size={15}/></span>:null}
    <span className="recent-info">
     <strong>{questName(g)}</strong>
-    <span className="quest-meta">{me?<SavedFace member={me}/>:null}<span>{g.heroName}</span>
+    <span className="quest-meta"><SavedFace member={me}/><span><span className="sr-only">Your hero, </span>{me.name}</span>
+     {others.length?<span className="sr-only">Party of {others.length+1}</span>:null}
      {g.status==='playing'?<span>{chapter(g,true)}</span>:<time dateTime={stamp.toISOString()}>{stamp.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</time>}
     </span>
    </span>
@@ -67,25 +47,64 @@ function QuestCard({game:g,board,selected,disabled,onPick,onDetails}:{
 function StarterTales({games,disabled,onQuick,onCustom}:{games:SavedAdventure[];disabled:boolean;onQuick:(tale:StoryBlueprint)=>void;onCustom:()=>void}){
  const [starter,setStarter]=useState<StoryBlueprint>();
  // Return to the next set after playing a starter. Never rotate under a reader.
- const [page,setPage]=useState(()=>{
+ const [{page,direction},setPage]=useState(()=>{
   const recent=games.filter(g=>g.taleTitle).sort((a,b)=>b.updatedAt-a.updatedAt);
   for(const g of recent){
    const last=STARTER_PAGES.findIndex(set=>set.some(t=>t.title===g.taleTitle));
-   if(last!==-1)return (last+1)%STARTER_PAGES.length;
+   if(last!==-1)return {page:(last+1)%STARTER_PAGES.length,direction:0};
   }
-  return 0;
+  return {page:0,direction:0};
  });
- return <section className="starter-tales" aria-label="Starter tales">
+ const shelf=useRef<HTMLDivElement>(null);
+ const touch=useRef<{x:number;y:number}|null>(null);
+ const count=STARTER_PAGES.length;
+ function turn(step:number){
+  setPage(current=>({page:(current.page+step+count)%count,direction:step}));
+ }
+ const focusEdge=useRef(false);
+ useLayoutEffect(()=>{
+  if(!focusEdge.current)return;
+  focusEdge.current=false;
+  const cards=shelf.current?.querySelectorAll<HTMLButtonElement>('.starter-card');
+  cards?.[direction>0?0:cards.length-1]?.focus();
+ },[page,direction]);
+ return <section className="starter-tales" data-direction={direction||undefined} aria-label="Starter tales" aria-roledescription="carousel"
+  onKeyDown={e=>{
+   if(e.altKey||e.ctrlKey||e.shiftKey||e.metaKey)return;
+   const step=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0;
+   if(!step||!(e.target instanceof HTMLElement))return;
+   const cards=shelf.current?.querySelectorAll('.starter-card');
+   const edge=cards?.[step>0?cards.length-1:0];
+   if(e.target!==edge&&!e.target.closest('.tale-pager'))return;
+   e.preventDefault();focusEdge.current=e.target===edge;turn(step);
+  }}>
   <div className="quest-heading"><h2>Start a new tale</h2>
-   <button type="button" className="more-tales" onClick={()=>setPage((page+1)%STARTER_PAGES.length)}><RefreshCw size={15}/>More tales <span aria-live="polite">{page+1}/{STARTER_PAGES.length}</span></button>
-   <button type="button" onClick={onCustom} disabled={disabled}><Feather size={17}/>Create a world</button>
+   <button type="button" className="create-world" onClick={onCustom} disabled={disabled}><Feather size={17}/>Create a world</button>
+   <div className="tale-pager">
+    <button type="button" aria-label="Previous starter tales" onClick={()=>turn(-1)}><ChevronLeft size={20}/></button>
+    <span className="tale-dots" aria-hidden="true">{STARTER_PAGES.map((_,i)=><span key={i} data-active={i===page}/>)}</span>
+    <span className="sr-only" role="status">Page {page+1} of {count}. {STARTER_PAGES[page].map(t=>t.title).join(', ')}</span>
+    <button type="button" aria-label="Next starter tales" onClick={()=>turn(1)}><ChevronRight size={20}/></button>
+   </div>
   </div>
-  <div className="quest-shelf">{STARTER_PAGES[page].map(t=><button key={t.title} className="recent-card starter-card" type="button" data-tooltip="none" disabled={disabled} onPointerMove={tilt} aria-haspopup="dialog" onClick={()=>setStarter(t)}>
-   <span className="quest-face">
-    <span className="recent-land"><QuestScene starter={t}/></span>
-    <span className="recent-info"><strong>{t.title}</strong><span className="quest-meta">{t.world}<Plus size={17}/></span></span>
-   </span>
-  </button>)}
+  <div ref={shelf} className="quest-shelf"
+   onTouchStart={e=>{
+    const first=e.touches[0];
+    touch.current=e.touches.length===1?{x:first.clientX,y:first.clientY}:null;
+   }}
+   onTouchCancel={()=>{touch.current=null}}
+   onTouchEnd={e=>{
+    const start=touch.current;touch.current=null;
+    if(!start)return;
+    const end=e.changedTouches[0],dx=end.clientX-start.x,dy=end.clientY-start.y;
+    if(Math.abs(dx)>Math.max(42,Math.abs(dy)*1.5))turn(dx<0?1:-1);
+   }}>
+   {STARTER_PAGES[page].map(t=><button key={t.title} className="recent-card starter-card" type="button" data-tooltip="none" disabled={disabled} onPointerMove={tilt} aria-haspopup="dialog" onClick={()=>setStarter(t)}>
+    <span className="quest-face">
+     <span className="recent-land"><QuestScene starter={t}/></span>
+     <span className="recent-info"><strong>{t.title}</strong><span className="quest-meta">{t.world}<Plus size={17}/></span></span>
+    </span>
+   </button>)}
    <button type="button" className="custom-starter" onClick={onCustom} disabled={disabled}><Feather size={23}/>Create a world</button>
   </div>
   {starter?<Modal title={starter.title} className="game-menu tale-preview" onClose={()=>setStarter(undefined)}>

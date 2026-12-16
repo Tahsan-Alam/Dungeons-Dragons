@@ -1305,6 +1305,15 @@ async function checkBeacon(page,origin){
   await seedJournal(page);
   const cards=page.locator('.recent-card[data-save]');
   const resume=page.locator('.camp-continue');
+  const camp=page.locator('.title-screen');
+  await cards.first().locator('.cover-hero img').first().waitFor();
+  const cardTop=()=>cards.first().evaluate(el=>el.getBoundingClientRect().top+el.closest('main').scrollTop);
+  const start=await cardTop();
+  await camp.evaluate(el=>{el.scrollTop=64});
+  await page.getByRole('tab',{name:/In progress/}).waitFor();
+  assert.ok(Math.abs(await cardTop()-start)<1);
+  await camp.evaluate(el=>{el.scrollTop=0});
+  await page.getByRole('button',{name:/Browse all/}).waitFor();
   assert.equal(await cards.count(),8);
   const checkInk=async()=>{
     const colors=await resume.evaluate(el=>[...el.querySelectorAll('svg,span,small')].map(part=>getComputedStyle(part).color));
@@ -1378,12 +1387,19 @@ async function campStarter(page,origin){
   const firstSet=await page.locator('.starter-card strong').allTextContents();
   const titles=[...firstSet];
   for(let i=0;i<2;i++){
-    await click(page,/More tales/i);
+    await click(page,/Next starter tales/i);
     titles.push(...await page.locator('.starter-card strong').allTextContents());
   }
   assert.equal(new Set(titles).size,9);
-  await click(page,/More tales/i);
+  await click(page,/Next starter tales/i);
   assert.deepEqual(await page.locator('.starter-card strong').allTextContents(),firstSet);
+  await click(page,/Previous starter tales/i);
+  assert.deepEqual(await page.locator('.starter-card strong').allTextContents(),titles.slice(6,9));
+  await page.locator('.starter-card').last().press('ArrowRight');
+  assert.equal(await page.locator('.starter-card:focus strong').textContent(),firstSet[0]);
+  await page.locator('.starter-card').first().press('ArrowLeft');
+  assert.equal(await page.locator('.starter-card:focus strong').textContent(),titles[8]);
+  await click(page,/Next starter tales/i);
   await page.locator('.starter-card').filter({hasText:'Salt and Silver'}).click();
   await click(page,/Choose hero/i);
   await page.getByRole('heading',{name:/Choose a hero for Salt and Silver/}).waitFor();

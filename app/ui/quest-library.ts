@@ -1,4 +1,14 @@
-import type {SavedAdventure} from '../../game/library.ts';
+import type {SavedAdventure,SavedHero} from '../../game/library.ts';
+import {HERO_COLORS} from '../../game/types.ts';
+
+// Seat identity wins even when two people gave their heroes the same name.
+export function questParty(g:SavedAdventure):SavedHero[]{
+ const party=g.party??[];
+ const me=party.find(p=>p.you)??party.find(p=>!p.bot&&p.name===g.heroName&&p.heroClass===g.heroClass)
+  ??{name:g.heroName,heroClass:g.heroClass,color:HERO_COLORS[0],bot:false,you:true};
+ const others=party.filter(p=>p!==me).sort((a,b)=>Number(a.bot)-Number(b.bot));
+ return [me,...others];
+}
 
 export const shelves=['In progress','Finished','Archived'] as const;
 export type Shelf=typeof shelves[number];

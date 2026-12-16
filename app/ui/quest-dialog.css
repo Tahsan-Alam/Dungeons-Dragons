@@ -31,7 +31,7 @@ html[data-color-mode][data-theme] dialog.modal.quest-details[open]{
  & .modal-head{display:block;position:static;background:none;padding:5px var(--qd-gutter) 6px;border:0;grid-row:2;text-align:left}
  & .modal-tools .icon-button{position:absolute;right:12px;top:12px}
  & .qd-banner{grid-row:1}
- & .qd-banner>.quest-scene{display:block;width:100%;height:clamp(86px,17dvh,154px);object-fit:cover;object-position:65% 44%;mask-image:linear-gradient(black 60%,transparent)}
+ & .qd-banner>.quest-scene{display:block;width:100%;height:clamp(86px,17dvh,154px);object-fit:cover;object-position:65% 44%;mask-image:linear-gradient(black 90%,transparent)}
  & .qd-banner>div{padding:4px var(--qd-gutter);font:700 11px/1.45 var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--qd-gold);text-align:left}
  & :is(details,.qd-solo){border-top:1px solid var(--qd-rule)}
  & :is(summary,.qd-solo){display:flex;align-items:center;gap:10px;padding:8px 0;min-height:44px;list-style:none;color:inherit}

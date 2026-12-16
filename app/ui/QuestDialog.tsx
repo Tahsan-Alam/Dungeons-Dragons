@@ -4,12 +4,12 @@ import {useState} from 'react';
 import {Archive,ChevronDown,History,PenLine,Pin,Play,RotateCcw,Trash2} from 'lucide-react';
 import type {SavedAdventure} from '../../game/library';
 import {SCENE_FOR_BIOME,TALES} from '../../game/presets';
-import {CLASS_INFO,HERO_COLORS,type GameState} from '../../game/types';
+import {CLASS_INFO,type GameState} from '../../game/types';
 import AdventurePreview from './AdventurePreview';
 import Modal from './Modal';
-import {PartyFaces,SavedFace} from './RecentQuests';
+import {PartyFaces,SavedFace} from './SavedParty';
 import {QuestScene} from './QuestScene';
-import {chapter,questName,questStatus} from './quest-library';
+import {chapter,questName,questParty,questStatus} from './quest-library';
 import {worldLight} from './world-light';
 import './quest-dialog.css';
 
@@ -25,8 +25,7 @@ type Props={
 };
 
 function Party({game:g,board}:Pick<Props,'game'|'board'>){
- const me=g.party?.find(p=>p.you)??g.party?.find(p=>p.name===g.heroName)??{name:g.heroName,heroClass:g.heroClass,color:HERO_COLORS[0],bot:false,you:true};
- const others=g.party?.filter(p=>p!==me)??[];
+ const [me,...others]=questParty(g);
  const player=board?.actors.find(a=>g.kind==='solo'?a.playerId==='you':!a.enemy&&!a.bot&&a.name===g.heroName);
  const summary=<>
   {g.party?.length?<PartyFaces game={g}/>:<SavedFace member={me}/>}
@@ -37,7 +36,7 @@ function Party({game:g,board}:Pick<Props,'game'|'board'>){
   <summary>{summary}<span className="sr-only">Party members ({others.length+1})</span><ChevronDown size={16}/></summary>
   <ul>{[me,...others].map((member,i)=><li className="quest-member" key={i}>
    <SavedFace member={member}/><span>{member.name}</span>
-   <span>{member.you?'You':member.bot?'Bot':member.presence&&member.presence!=='Unknown'?member.presence:'Player'}</span>
+   <span>{member===me?'You':member.bot?'Bot':member.presence&&member.presence!=='Unknown'?member.presence:'Player'}</span>
   </li>)}</ul>
  </details>;
 }
