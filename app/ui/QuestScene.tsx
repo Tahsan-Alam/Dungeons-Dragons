@@ -3,14 +3,11 @@ import type {StoryBlueprint} from '../../game/creation';
 import type {SavedAdventure} from '../../game/library';
 import type {GameState} from '../../game/types';
 import {hash} from '../../game/seed';
-import {enemyArtKey} from './actor-art';
-import {ENEMY_ART} from './enemy-art-data';
-import {usePaintedCreature,useWorldScene} from './world-art-view';
+import {CoverParty} from './SavedParty';
+import {useWorldScene} from './world-art-view';
 import {useWorldInk} from './WorldInk';
 
 const light=['#f78443','#76afea','#e77385','#7bd0b4','#b998ee','#f7c962'];
-const cast={woodland:['bramble-imp','thornling','moss-goblin'],coast:['salt-wisp','crab-knight','tide-imp'],ruins:['paper-golem','ridge-giant','vault-imp']} as const;
-
 // Avoid decoding the entire library of full-size paintings at Camp startup.
 // Distant cards release their subscriptions so the image cache can evict them.
 function useCoverInView(lazy:boolean){
@@ -35,12 +32,6 @@ export function QuestScene({game,board,starter,banner=false}:{game?:SavedAdventu
  const art=useWorldScene(load?story:undefined,biome,'backdrop');
  const ink=useWorldInk(story?.worldColor);
  const src=art.painted?art.src:'/art/title/'+(biome==='ruins'?'castle':biome)+'.webp';
- const paintings=Object.values(story?.art?.creatures??{}).filter(p=>p.kind==='painted');
- const painting=paintings.length?paintings[seed%paintings.length]:undefined;
- const enemies=board?.actors.filter(a=>a.enemy)??[];
- const enemy=enemies.length?enemies[seed%enemies.length]:undefined;
- const painted=usePaintedCreature(banner||!load?undefined:painting?.id??enemy?.portrait);
- const key=painting?.fallback??(enemy&&enemyArtKey(enemy,biome))??story?.encounters?.[0]?.enemies[0]?.art??cast[biome][seed%3];
  const accent=story?.visualTheme?.accent??light[seed%light.length];
  const position=49+(seed>>>8)%24;
  const mirror=!banner&&!art.painted&&(seed&1)===1;
@@ -51,6 +42,6 @@ export function QuestScene({game,board,starter,banner=false}:{game?:SavedAdventu
   <img className="quest-landscape" alt="" src={src} draggable={false} data-world-color={story?.worldColor}
    style={{filter:ink.filter,objectPosition:banner?undefined:crop,transformOrigin:mirror?'center':crop,transform:`scale(${mirror?-zoom:zoom},${zoom})`}}/>
   {!banner?<><span className="quest-light" style={{background:`radial-gradient(ellipse at ${position}% 55%,${accent},transparent 65%),linear-gradient(20deg,#102344,${accent}60)`,opacity:art.painted ? .18 : .55}}/>
-   <img className="quest-foe" alt="" draggable={false} src={painted?.art??ENEMY_ART[key]?.src??ENEMY_ART[cast[biome][0]].src} style={{left:position+'%'}}/></>:null}
+   {game&&load?<CoverParty game={game}/>:null}</>:null}
  </span>;
 }

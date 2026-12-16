@@ -11,7 +11,32 @@
 .quest-scene{display:block;position:relative;isolation:isolate;width:100%;height:100%;overflow:hidden;user-select:none}
 .quest-landscape{display:block;width:100%;height:100%;object-fit:cover;object-position:65% 42%}
 .quest-light{position:absolute;inset:0;mix-blend-mode:hard-light}
-.quest-foe{position:absolute;bottom:2%;height:79%;width:53%;object-fit:contain;object-position:center bottom;transform:translateX(-50%) scaleX(-1);filter:drop-shadow(0 5px 4px #08141cdc) drop-shadow(0 0 12px #f6deb440)}
+/* Foreground figures share a baseline. The player's hero stands one step ahead. */
+.cover-party{position:absolute;inset:0;isolation:isolate;container-type:inline-size;pointer-events:none}
+.cover-hero{position:absolute;z-index:1;bottom:5%;height:76%;width:28%;left:35%;transform:translateX(-50%);transition:translate .16s ease-out}
+.cover-hero img{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 4px 3px #030b18a8)}
+.cover-hero:first-child{left:54%;height:91%;width:34%;bottom:0;z-index:2}
+.cover-hero:first-child img{filter:drop-shadow(0 2px 2px #08101a) drop-shadow(0 0 8px #ffe4ac70)}
+.cover-hero:nth-child(3){left:73%}
+.cover-hero:nth-child(n+4){left:17%;height:64%;bottom:8%;z-index:0}
+.cover-hero:nth-child(5){left:87%}
+.cover-party[data-size="2"] .cover-hero:first-child{left:65%}
+.cover-party[data-size="2"] .cover-hero:nth-child(2){left:42%}
+.cover-party[data-size="1"] .cover-hero{left:62%;width:48%;height:100%}
+.cover-you,.cover-more{position:absolute;bottom:12%;z-index:3;border-radius:5px;background:#101a28ed;color:#fff5df;padding:2px 6px;font:700 12px/1.15 var(--body);box-shadow:0 2px 6px #01071080}
+.cover-you{left:50%;transform:translateX(-50%);background:#ffda90;color:#302010}
+.cover-more{right:6%;bottom:11%}
+.cover-more.compact{display:none}
+@container (max-width:300px){
+ .cover-hero:nth-child(n+4),.cover-more:not(.compact){display:none}
+ .cover-more.compact{display:block}
+ .cover-hero{left:31%;width:34%;height:64%}
+ .cover-hero:nth-child(3){left:77%}
+ .cover-hero:first-child{height:78%;width:39%}
+ .cover-party[data-size="2"] .cover-hero:nth-child(2){left:36%}
+ .cover-party[data-size="1"] .cover-hero{height:84%}
+ .cover-you,.cover-more{font-size:10px;padding:1px 4px}
+}
 .title-art::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#060e1bf5,#091323df max(27%,var(--camp-width)),#10172730 60%,transparent 75%),linear-gradient(0deg,#09131e 0%,#09131e36 14%,transparent 35%)}
 
 html[data-motion=full] .title-art .quest-scene{animation:camp-scene-in .35s ease-out}
@@ -139,13 +164,20 @@ html[data-motion=full] .quest-bar{
 .quest-tools input::placeholder{color:#becbdc}
 .quest-refine{gap:8px}
 .quest-filter{display:none}
-.more-tales span{font-variant-numeric:tabular-nums;color:var(--camp-dim)}
+.tale-pager,.tale-dots{display:flex;align-items:center}
+.tale-dots{gap:8px;padding:0 10px}
+.tale-dots>span{width:7px;height:7px;transform:rotate(45deg);border:1px solid #b8a17b}
+.tale-dots>span[data-active=true]{background:var(--camp-gold);box-shadow:0 0 7px #ffcf8485;border-color:var(--camp-gold)}
+.starter-tales .quest-shelf{touch-action:pan-y pinch-zoom}
+.starter-tales[data-direction="-1"]{--tale-shift:-18px}
+html[data-motion=full] .starter-tales[data-direction] .starter-card .quest-face{animation:tale-slide .22s ease-out}
+@keyframes tale-slide{from{opacity:.45;translate:var(--tale-shift,18px) 0}}
+@media(max-width:900px){.starter-card .recent-info strong{min-height:2.36em}}
 .quest-shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,1.7vw,30px);padding:13px 0}
 .recent-land{display:block;position:relative;overflow:hidden;height:var(--card-height);width:100%;border-radius:9px 9px 0 0}
 .recent-land .quest-scene{scale:1.09}
 .recent-land .quest-landscape{scale:1.07;transition:translate .16s ease-out}
-.recent-land .quest-foe{transition:translate .16s ease-out}
-.recent-land:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#182738,transparent 27%),linear-gradient(150deg,#07111d50,transparent 52%)}
+.recent-land:after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#182738,transparent 16%),linear-gradient(150deg,#07111d50,transparent 52%)}
 .recent-status,.quest-pin{position:absolute;top:12px;padding:5px 9px;max-width:calc(100% - 55px);gap:6px;background:#071421e8;color:#fff7eb;border-radius:5px;border:1px solid #fff3cf33;font:650 13px/1.3 var(--body);box-shadow:0 2px 6px #06101b68}
 .recent-status{left:12px}
 .recent-status svg{flex:none}
@@ -168,6 +200,7 @@ html[data-motion=full] .quest-bar{
 .quest-footer{justify-content:space-between;margin:24px 0 0;padding-top:10px;border-top:1px solid #ffdf9e24;color:var(--camp-dim);font-size:14px}
 html:root[data-color-mode][data-theme] body .title-screen .recent-quests{
  & :is(.quest-bar,.quest-heading,.quest-footer) button{color:var(--camp-gold);font-size:15px;padding:0 6px;gap:7px}
+ & .tale-pager button{width:42px;border:1px solid #ffdf9e42;background:#192839}
  & .quest-tabs button{color:var(--camp-dim);border-radius:0;padding:0;font-size:16px;border-bottom:2px solid transparent}
  & .quest-tabs button[aria-selected=true]{border-color:var(--camp-gold);color:var(--camp-gold)}
  & .quest-search{min-width:42px}
@@ -197,7 +230,8 @@ html[data-color-mode][data-theme] .modal.tale-preview{width:min(440px,94vw);bord
 @media(hover:hover){
  html[data-motion=full] .recent-card:enabled:hover .quest-face{transform:perspective(800px) rotateX(var(--pitch,0deg)) rotateY(var(--lean,0deg)) translateY(-4px) scale(1.015)}
  html[data-motion=full] .recent-card:hover .quest-landscape{translate:var(--drift,0px) 0}
- html[data-motion=full] .recent-card:hover .quest-foe{translate:calc(-1 * var(--drift,0px)) 0}
+ html[data-motion=full] .recent-card:hover .cover-hero{translate:calc(-.45 * var(--drift,0px)) 0}
+ html[data-motion=full] .recent-card:hover .cover-hero:first-child{translate:calc(-1 * var(--drift,0px)) 0}
 }
 @supports(animation-timeline:view()){
  @keyframes scenery-scroll{from{transform:translateY(0)}to{transform:translateY(34%)}}
@@ -275,8 +309,8 @@ html[data-color-mode][data-theme] .modal.tale-preview{width:min(440px,94vw);bord
   & .camp-tools button{min-width:39px}
   & .camp-extras button{font-size:13px;padding:0 6px;gap:6px;background:none;box-shadow:none}
   & .camp-extras svg{color:var(--camp-gold)}
-  & .recent-quests .starter-tales .quest-heading button:not(.more-tales){display:none}
-  & .recent-quests .starter-tales .quest-heading button.more-tales{white-space:nowrap}
+  & .recent-quests .starter-tales .quest-heading .create-world{display:none}
+  & .recent-quests .tale-pager button{width:36px;min-height:38px}
   & .recent-quests button.custom-starter{display:flex;flex-direction:column;background:linear-gradient(150deg,#233344,#0c1927);color:var(--camp-gold);border:1px dashed #ffe0a284;min-height:135px;font-size:14px}
   & .recent-quests :is(.quest-tools,.quest-footer,.quest-heading) button{font-size:13px;padding:0}
   & .recent-quests .quest-tools>:is(.quest-top,.quest-search){min-width:34px}
@@ -301,8 +335,7 @@ html[data-color-mode][data-theme] .modal.tale-preview{width:min(440px,94vw);bord
  .quest-tabs{gap:6px}
  .quest-tools{gap:0}
  .quest-filter,.quest-tools .quest-top,.quest-tools .quest-search{width:30px}
- .more-tales svg{display:none}
- .recent-land .quest-foe{height:68%;bottom:0}
+ .tale-dots{gap:6px;padding:0 7px}
  .quest-meta{font-size:11px}
  .quest-heading{gap:4px}
  html:root[data-color-mode][data-theme] body .title-screen{

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {SavedAdventure} from '../../game/library.ts';
-import {chapter,matchingQuests,questLibrary,questName,questStatus} from './quest-library.ts';
+import {chapter,matchingQuests,questLibrary,questName,questParty,questStatus} from './quest-library.ts';
 
 function save(id:string,overrides:Partial<SavedAdventure>={}):SavedAdventure{
  return {id,title:id,kind:'solo',status:'playing',createdAt:1,updatedAt:2,pinned:false,archived:false,
@@ -33,4 +33,14 @@ test('Old journals fall back to hero and chapter data, and renamed quests keep t
  assert.equal(chapter(old),'Chapter I');
  assert.equal(questStatus(old),'Solo');
  assert.equal(questStatus({...old,status:'unavailable'}),'Party unavailable');
+});
+
+test('covers put the saved seat first, then other players, then companions',()=>{
+ const twin={name:'Talen',heroClass:'ranger' as const,color:'#884422',bot:false};
+ const me={...twin,you:true,portrait:'my painting'};
+ const bot={...twin,name:'Corin',bot:true};
+ const party=[bot,twin,me];
+ assert.deepEqual(questParty(save('a',{party})),[me,twin,bot]);
+ assert.deepEqual(party,[bot,twin,me]);
+ assert.equal(questParty(save('legacy'))[0].name,'Talen');
 });

@@ -6,7 +6,8 @@ import Trailer from './Trailer';
 import type {SavedAdventure} from '../../game/library';
 import type {GameState} from '../../game/types';
 import {AIDiagramGallery} from './AIDiagrams';
-import {RecentQuests,PartyFaces} from './RecentQuests';
+import {RecentQuests} from './RecentQuests';
+import {PartyFaces} from './SavedParty';
 import {QuestScene} from './QuestScene';
 import {chapter,questLibrary,questName,questStatus} from './quest-library';
 import QuestDialog from './QuestDialog';
@@ -165,9 +166,9 @@ export default function Landing({onNew,onQuick,onJoin,ready,libraryOpen,initialI
  },[ready,libraryOpen,initialId]);
  return <main className="title-screen" data-returning={!!selected} ref={root} aria-busy={disabled}
   onScroll={e=>{
-   const el=e.currentTarget,high=el.querySelector<HTMLElement>('.camp-hero')?.offsetHeight??0;
+   const el=e.currentTarget;
    // Leave a gap between thresholds so a small scroll reversal keeps the same controls.
-   const down=el.scrollTop>high*(browsing ? .24 : .45);
+   const down=el.scrollTop>(browsing?16:56);
    if(!down&&libraryOpen&&el.scrollTop===0)onHome();
    if(down!==browsing){
     setBrowsing(down);
