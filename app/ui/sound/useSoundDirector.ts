@@ -39,6 +39,6 @@ export function useSoundDirector({screen,game,adventureId,playerId,road,speed}:D
   const tumble=ownAttack?ROLL_TUMBLE_MS:sharedRollTiming(speed,true,false).tumble;
   for(const cue of soundsForChange(last.game,game,{tumble:reducedMotion?.15:tumble/1000,mine}))
    // The personal chime waits for input to unlock in TurnBanner.
-   if(cue.cue!=='turn-yours')sound.play(cue.cue,{delay:cue.at,gain:cue.gain,rate:cue.rate,variation:cue.variation});
+   if(cue.cue!=='turn-yours')sound.play(cue.cue,{...cue,delay:cue.at});
  },[game,adventureId,playing,playerId,reducedMotion,speed]);
 }

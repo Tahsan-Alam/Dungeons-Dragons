@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {setImmediate} from 'node:timers/promises';
+import {namedCue} from '../../../game/sound-pack.ts';
 import {sound} from './engine.ts';
 import {worldSong,worldEffect,SCORE_RATE} from './world-score.ts';
 import {WORLD_SOUND_THEMES} from '../../../game/world-sound.ts';
@@ -119,4 +120,18 @@ test('muted buses skip downloads and obsolete music never starts after a fast sc
  sound.play('v-imp',{variation:1});
  assert.deepEqual(started,[12,worldEffect('laser','v-imp',1).length]);
  sound.setMusic(null);
+
+ // A named enemy has priority over a general cue only for that enemy.
+ const first=requests.length;
+ sound.installGenerated({'enemy-steps':'/api/audio/clips/'+'c'.repeat(64),
+  [namedCue('enemy-steps','Ice Slime')]:'/api/audio/clips/'+'d'.repeat(64)});
+ for(const request of requests.slice(first))request.complete();
+ await setImmediate();
+ sound.play('step-stone',{effect:'enemy-steps',enemy:'ice slime'});
+ sound.play('step-stone',{effect:'enemy-steps',enemy:'forest imp'});
+ assert.deepEqual(started.slice(-2),[first+1,first]);
+ const before=started.length;
+ sound.clearGenerated();
+ sound.play('step-stone',{effect:'structure-exit',generatedOnly:true});
+ assert.equal(started.length,before);
 });

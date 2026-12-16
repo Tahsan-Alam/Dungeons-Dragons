@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {validGeneratedUrl,limitAudio,effectStart} from './generated-audio.ts';
+import {playbackClips,validGeneratedUrl,limitAudio,effectStart} from './generated-audio.ts';
 test('generated overrides accept stable local URLs and exclude provider and injected URLs',()=>{
  assert.ok(validGeneratedUrl('/api/audio/clips/'+'a'.repeat(64)));assert.ok(validGeneratedUrl('/audio/sfx/hit-1.mp3'));
  for(const url of ['https://fal.media/audio.wav','//attacker.example/x','/api/audio/clips/../secret','/audio/sfx/a.mp3?secret=x',null])assert.equal(validGeneratedUrl(url),false);
@@ -16,4 +16,37 @@ test('late generated attacks skip silence without cutting off early sounds on ei
  assert.equal(effectStart([quiet,late],1000),1.44);
  assert.equal(effectStart([new Float32Array([.6,.1])],1000),0);
  assert.equal(effectStart([quiet],1000),0);
+});
+
+
+test('explicit sounds apply to all requested variations and exclude music and UI',()=>{
+ const recipe={biome:'coast' as const,voices:[],classes:[],seed:'x',chapter:0,
+  soundPlan:{prompt:'Quiet waves',requests:[{cue:'steps' as const,prompt:'Squeak'},{cue:'all' as const,prompt:'Bell'}]}};
+ const clips=playbackClips(recipe,{all:'bell','step-soft':'squeak'});
+ for(const cue of ['step-wood','step-stone','step-water','step-soft'] as const)assert.equal(clips[cue],'squeak');
+ const inferred=playbackClips({...recipe,soundPlan:{prompt:'Rainy pier',requests:[]}},{'step-soft':'splash'});
+ assert.equal(inferred['step-wood'],'splash');
+ assert.equal(clips.hit,'bell');
+ assert.equal(clips['v-ooze'],'bell');
+ assert.equal(clips['ui-click'],undefined);
+ assert.equal(clips.gull,undefined);
+ assert.equal(playbackClips(recipe,{all:'bell'})['step-stone'],undefined);
+});
+
+test('turn cues cannot replace the whole soundscape and specific requests override broader ones',()=>{
+ const recipe={biome:'coast' as const,voices:[],classes:[],seed:'x',chapter:0,
+  soundPlan:{prompt:'Quiet waves',requests:[{cue:'step-water' as const,prompt:'Splash'},{cue:'steps' as const,prompt:'Tap'}]}};
+ const clips=playbackClips(recipe,{'turn-yours':'ding','step-soft':'tap','step-water':'splash'});
+ assert.equal(clips['turn-yours'],'ding');
+ assert.equal(clips['v-crab'],undefined);
+ assert.equal(clips['step-water'],'splash');
+ assert.equal(clips['step-stone'],'tap');
+});
+
+test('a universal chapter clip leaves the selected local instruments available for exceptions',()=>{
+ const recipe={biome:'coast' as const,voices:[],classes:[],seed:'x',chapter:0,soundOverrides:{steps:'droplets' as const}};
+ const clips=playbackClips(recipe,{all:'bell'});
+ assert.equal(clips.hit,'bell');
+ assert.equal(clips['step-wood'],undefined);
+ assert.equal(playbackClips(recipe,{all:'bell','step-soft':'drop'})['step-wood'],'drop');
 });
