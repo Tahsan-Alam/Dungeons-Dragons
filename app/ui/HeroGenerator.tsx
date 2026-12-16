@@ -1,4 +1,5 @@
 ﻿'use client';
+import {PLAYER_PROMPT_LIMIT} from '../../game/player-prompt.ts';
 import {ReuseArt} from './PaintPanel';
 import {useAIPreference} from './ai-preferences';
 import {editHeroIdea,type OwnHeroInput} from '../../game/own-hero';
@@ -31,7 +32,7 @@ export default function HeroGenerator({scope,access,story,narrator,draft,update,
   const controller=new AbortController();
   active.current=controller;setBusy(true);setPainting(true);creation.setError('');
   const brief=hero.paintDescription??'';
-  const description=brief.length>=3?brief:`${brief} ${hero.name}. ${hero.who}`.trim().slice(0,240);
+  const description=brief.length>=3?brief:`${brief} ${hero.name}. ${hero.who}`.trim().slice(0,PLAYER_PROMPT_LIMIT);
   try{
    const id=await requestPainting({kind:'hero',heroClass:hero.heroClass},description,controller.signal);
    if(controller.signal.aborted)return;
@@ -59,7 +60,7 @@ export default function HeroGenerator({scope,access,story,narrator,draft,update,
  return <details className="creator-hero">
   <summary>Generate from an idea</summary>
   <label htmlFor="hero-brief">Describe a hero <small>(optional)</small></label>
-  <input id="hero-brief" value={draft.heroPrompt} maxLength={240} placeholder="A runaway mage named Rook…" disabled={creation.pending||painting}
+  <input id="hero-brief" value={draft.heroPrompt} maxLength={PLAYER_PROMPT_LIMIT} placeholder="A runaway mage named Rook…" disabled={creation.pending||painting}
    onChange={e=>{setRetry(null);creation.setError('');update({heroPrompt:e.target.value})}}/>
   {canPaint?<ReuseArt reuse={reuse} disabled={painting||creation.pending} onChange={v=>{setReuse(v);setRetry(null);creation.setError('')}} hint={reuse?'Generate a story with built-in art.':'Generate a story and a fresh portrait.'}/>:null}
   <CreatorActions creation={creation} kind="hero" onGenerate={generate} access={access} reuse={reuse}

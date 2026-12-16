@@ -17,8 +17,8 @@ test('your own hero is an ordinary checked hero profile; the class sets every ru
  assert.equal(ownHero({...OWN_HERO_DEFAULT,name:'Tamsin',mode:'draw',portrait:'c'.repeat(32)})!.portrait,undefined,'a drawn hero keeps their drawing');
 });
 test('painting notes stay in the editor and out of the hero profile',()=>{
- const draft=parseOwnHeroInput({...OWN_HERO_DEFAULT,name:'Lark',paintDescription:'a'.repeat(250)});
- assert.equal(draft.paintDescription,'a'.repeat(240));
+ const draft=parseOwnHeroInput({...OWN_HERO_DEFAULT,name:'Lark',paintDescription:'a'.repeat(3001)});
+ assert.equal(draft.paintDescription,'a'.repeat(3000));
  assert.ok(!Object.hasOwn(ownHero(draft)!,'paintDescription'));
 });
 test('saved choices restore, and bad ones fall back',()=>{
@@ -31,10 +31,10 @@ test('hero ideas share only the reviewed setting, narrator and a bounded note',(
  const id='b'.repeat(32);
  const world:StoryBlueprint={...TALES[0].story,locations:['A','B','C','D','E'],encounters:[],art:{scene:{kind:'painted',id,fallback:'lanternwood'},creatures:{}}};
  const speaker={...GAME_MASTERS[0].profile,portrait:id};
- const payload=heroIdeasRequest(world,speaker,true,'   '+ 'x'.repeat(250));
+ const payload=heroIdeasRequest(world,speaker,true,'   '+ 'x'.repeat(3001));
  const request=parseCreationRequest({...payload,requestId:'hero-choice',scope:'test-heroes'});
  assert.ok(request);assert.equal(request.action,'heroes');assert.equal(request.enabled,true);
- assert.equal(request.prompt,'x'.repeat(240));assert.deepEqual(request.history,[]);
+ assert.equal(request.prompt,'x'.repeat(3000));assert.deepEqual(request.history,[]);
  assert.deepEqual(request.story?.locations,world.locations);
  assert.ok(!JSON.stringify(request).includes(id));
  assert.ok(world.art);assert.equal(speaker.portrait,id);

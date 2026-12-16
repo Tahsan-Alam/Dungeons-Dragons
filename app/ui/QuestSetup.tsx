@@ -1,4 +1,5 @@
 'use client';
+import {PLAYER_PROMPT_LIMIT,promptLength} from '../../game/player-prompt.ts';
 import {WorldImage} from './WorldInk';
 import type {VoiceSample} from './useAudio';
 import {isMasterVoice} from '../../game/master-voice';
@@ -10,7 +11,7 @@ import {HEROES,HERO_ART_RATIO,SCENE_FOR_BIOME,TALES,tale,type TaleId,type HeroPr
 import {settingLine} from '../../game/lore';
 import {questPlan} from '../../game/quest-plan';
 import {narratorTone,parseHero,parseStory,WORLD_PROMPT_LIMIT,type HeroProfile,type StoryBlueprint} from '../../game/creation';
-import {DEFAULT_GAME_MASTER_PERSONALITY,isGameMasterPersonality,GAME_MASTER_PERSONALITIES,normalizeGameMasterName} from '../../game/game-master';
+import {masterDescription,DEFAULT_GAME_MASTER_PERSONALITY,isGameMasterPersonality,GAME_MASTER_PERSONALITIES,normalizeGameMasterName} from '../../game/game-master';
 import {useAIAvailability,useAIPreference} from './ai-preferences';
 import {RealmButton,RealmTools,QuestSteps,QUEST_STEPS,Portrait,Diamond,CheckBadge} from './RealmKit';
 import WorldCreation,{restoreWorldDraft,type WorldDraft} from './WorldCreation';
@@ -87,12 +88,12 @@ function restoreDraft(raw: unknown, defaults: Saved): Saved {
  const ideas=Array.isArray(record.ideas)&&record.ideas.length===3?record.ideas.map(idea=>parseHero(idea)):[];
  return {...defaults,step,world,length,rules,difficulty,worldDraft,heroChosen,masterReady,bench,
   role:ROLES.find(value=>value===record.role)??'All',advanced:record.advanced===true,useBuiltIn:record.useBuiltIn===true,
-  ideaNote:typeof record.ideaNote==='string'?record.ideaNote.slice(0,240):'',
+  ideaNote:typeof record.ideaNote==='string'?record.ideaNote.slice(0,PLAYER_PROMPT_LIMIT):'',
   ideas:ideas.length===3&&ideas.every((hero):hero is HeroProfile=>!!hero&&!hero.portrait)&&new Set(ideas.map(hero=>hero.name.toLowerCase())).size===3?ideas:null,
   masterVoice:isMasterVoice(record.masterVoice)?record.masterVoice:undefined,
-  masterPrompt:typeof record.masterPrompt==='string'?record.masterPrompt.slice(0,200):'',
+  masterPrompt:typeof record.masterPrompt==='string'?record.masterPrompt:'',
   masterPaintings,masterPortrait:masterPaintings.find(id=>id===record.masterPortrait),
-  heroPrompt:typeof record.heroPrompt==='string'?record.heroPrompt.slice(0,240):'',
+  heroPrompt:typeof record.heroPrompt==='string'?record.heroPrompt.slice(0,PLAYER_PROMPT_LIMIT):'',
   suggestedName:normalizeGameMasterName(record.suggestedName),chosenMood:record.chosenMood===true,
   guise:isGuise(record.guise)?record.guise:defaults.guise,
   sample:typeof record.sample==='string'?record.sample.slice(0,180):undefined,
@@ -164,7 +165,7 @@ export default function QuestSetup({camp,sampleAudio,library,mode,onBack,onStart
     next={...next,world:story,step:3,seed:options.seed,length:options.duration??'standard',rules:options.rules,
      difficulty:options.difficulty??'adventurer',useBuiltIn:!options.aiEnabled,masterReady:true,heroChosen:true,
      personality:narrator.disposition??DEFAULT_GAME_MASTER_PERSONALITY,guise:narrator.guise??'wizard',
-     gameMasterName:narrator.displayName??'',masterVoice:narrator.voiceStyle,masterPortrait:narrator.portrait,
+     masterPrompt:masterDescription(options.narratorPrompt??''),gameMasterName:narrator.displayName??'',masterVoice:narrator.voiceStyle,masterPortrait:narrator.portrait,
      masterPaintings:narrator.portrait?[narrator.portrait]:[]};
    }
    if(next.heroChosen&&!next.bench){
@@ -215,7 +216,7 @@ export default function QuestSetup({camp,sampleAudio,library,mode,onBack,onStart
  const length=s.length,plan=questPlan(story,length);
  const nameValid=!s.gameMasterName.trim()||!!normalizeGameMasterName(s.gameMasterName);
  const narrator=masterProfile(master);
- const done=[master.masterReady&&nameValid,!!s.world&&!s.worldDraft.proposal,s.heroChosen&&heroReady];
+ const done=[master.masterReady&&nameValid&&promptLength(master.masterPrompt)<=PLAYER_PROMPT_LIMIT,!!s.world&&!s.worldDraft.proposal,s.heroChosen&&heroReady];
  const complete=quick||done.every(Boolean);
  function visit(step:number){
   setSheet(false);update({bench:null,step});
@@ -244,7 +245,7 @@ export default function QuestSetup({camp,sampleAudio,library,mode,onBack,onStart
   if(busy||!complete||!s.world||!heroReady)return;
   if(aiBlocked){storyteller.current?.focus({preventScroll:true});storyteller.current?.scrollIntoView({block:'center'});return;}
   const options:GameOptions={...DEFAULT_OPTIONS,rules:s.rules,difficulty:s.difficulty,seed:s.seed.trim()||fresh().seed,duration:length,companions:s.companions,aiEnabled,...(quick?{builtInOnly:true}:{}),
-   narrator:narratorTone(narrator),biome:story.biome,narratorPrompt:[GAME_MASTER_PERSONALITIES[s.personality].direction,s.masterPrompt.trim()].filter(Boolean).join(' ').slice(0,400),
+   narrator:narratorTone(narrator),biome:story.biome,narratorPrompt:[GAME_MASTER_PERSONALITIES[s.personality].direction,s.masterPrompt.trim()].filter(Boolean).join(' '),
    creation:{narrator,story:plan.story,hero:hero.profile}};
   playSound('ui-confirm');
   void onStart(hero.profile.name,hero.profile.heroClass,options,'',hero.id==='own'||hero.id==='story'?undefined:hero.id);

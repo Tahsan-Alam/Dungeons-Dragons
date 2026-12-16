@@ -9,8 +9,8 @@ import {D1ImageStore,IMAGES_PER_PAINT,PAINT_DESCRIPTION_MAX,imageProvider,images
 /** Paint a hero or a Game Master. The image is stored and returned by id. */
 export async function POST(request:Request){
  return handle(async()=>{
-  const data=await body(request),input=parsePaintRequest(data);
-  if(!input)throw new RoomError(`Choose a character and describe them in 3 to ${data.kind==='master'?200:PAINT_DESCRIPTION_MAX} characters.`);
+  const data=await body(request,'world'),input=parsePaintRequest(data);
+  if(!input)throw new RoomError(`Choose a character and describe them in 3 to ${PAINT_DESCRIPTION_MAX} characters.`);
   if(!aiFeatureEnabled(request,'paint'))throw new RoomError('Character painting is switched off on this device. Enable it in AI Features to paint.',403,'AI_PAINT_DISABLED');
   await throttle(request,'creator');
   const provider=imageProvider(env);

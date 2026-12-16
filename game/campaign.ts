@@ -1,3 +1,4 @@
+import {PLAYER_PROMPT_LIMIT} from './player-prompt.ts';
 import {gameMasterStoryProfile} from './game-master.ts';
 import {chapterMemory} from './deeds.ts';
 import type {GameOptions, GameState, PlayerSpec, HeroClass} from './types.ts';
@@ -13,7 +14,7 @@ export interface StoryRecord {eventId:number; caption:string; source:'fixture'|'
 export interface StoryDirection {prompt:string; pace:'steady'|'brisk'; endAfterChapter:boolean; endingScene?:number;}
 export interface ChapterMemory {chapter:number; title:string; summary:string;}
 export interface StoryState {campaign:Campaign; narrations:StoryRecord[]; direction?:StoryDirection; memories?:ChapterMemory[];}
-export const cleanPrompt=(value:unknown,limit=400)=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,limit):'';
+export const cleanPrompt=(value:unknown,limit=PLAYER_PROMPT_LIMIT)=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f<>]/g,' ').trim().slice(0,limit):'';
 const pick=(seed:string,values:readonly string[])=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return values[(h>>>0)%values.length];};
 function personality(options:GameOptions,player:PlayerSpec,first:boolean){
  // A guest can supply their own profile. Only the creator uses the quest background.
@@ -31,7 +32,7 @@ export function campaignFixture(options:GameOptions,players:PlayerSpec[]):Campai
  const created=options.creation;
  const narrator=gameMasterStoryProfile(created?.narrator);
  return {title:created?.story.title??pick(options.seed+'title',['The Lantern Promise','Letters by Moonlight','The Last Beacon']),
-  premise:created?.story.synopsis??`In the ${options.biome}, ${motif} needs ${count===1?'its lantern shard':`the ${shards}`} restored. ${cleanPrompt(options.storyPrompt)}`.trim(),
+  premise:created?.story.synopsis??`In the ${options.biome}, ${motif} needs ${count===1?'its lantern shard':`the ${shards}`} restored. ${cleanPrompt(options.storyPrompt,400)}`.trim(),
   ...(created&&narrator?{resolution:loreResolution(created.story,created.hero.name,narrator.name)??`${count===1?'The recovered shard lights':'The recovered shards light'} the gateway of ${created.story.world}. ${created.hero.name} and the party have brought the lantern home. ${narrator.name} closes this chapter, leaving its next unwritten page to you.`.slice(0,400)}:{}),
   facts:[`The party cooperates to recover ${shards}.`,'Each chapter has one chest and one gateway.','Only committed game events establish outcomes.',...(created&&narrator?[...(builtInTale(created.story)?[`Setting: ${SETTING}, the roads joined at Threeway Crossing where the Waylantern stood. The waymarks carry its light along the roads.`]:[]),`World: ${created.story.world}. Timeline: ${created.story.timeline}.`,`Key locations: ${created.story.locations.join(', ')}.`,`Narrator: ${narrator.name}, ${narrator.persona}`]:[])],
   chapters:Array.from({length:count},(_,i)=>i===count-1?'Restore the lantern with the final shard.':i===0?'Find the first shard.':i===1?'Recover the second shard.':`Recover shard ${i+1}.`),

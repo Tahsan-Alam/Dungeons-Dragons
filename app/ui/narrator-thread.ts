@@ -1,3 +1,4 @@
+import {PLAYER_PROMPT_LIMIT} from '../../game/player-prompt.ts';
 export interface Exchange {id:number;question:string;answer:string;name?:string;playerId?:string;/** True for built-in replies, including play without AI. */local?:boolean;position?:string}
 
 export const THREAD_LIMIT=40;
@@ -18,7 +19,7 @@ export function parseDialogue(raw:string|null):Exchange[]{
   for(const item of list.slice(-THREAD_LIMIT)){
    if(!item||!Number.isSafeInteger(item.id)||item.id<=(entries.at(-1)?.id??0)
     ||typeof item.question!=='string'||typeof item.answer!=='string'||!item.question.trim()||!item.answer.trim())continue;
-   entries.push({id:item.id,question:item.question.slice(0,400),answer:item.answer.slice(0,4000),
+   entries.push({id:item.id,question:item.question.slice(0,PLAYER_PROMPT_LIMIT),answer:item.answer.slice(0,4000),
     local:true,...(typeof item.position==='string'?{position:item.position}:{})});
   }
   return entries;

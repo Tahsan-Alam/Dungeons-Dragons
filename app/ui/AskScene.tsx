@@ -1,4 +1,5 @@
 'use client';
+import {PLAYER_PROMPT_LIMIT} from '../../game/player-prompt.ts';
 import {useEffectEvent,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {BookOpen,Maximize2,Minimize2,Send,X} from 'lucide-react';
 import {gameMasterName} from '../../game/game-master';
@@ -131,7 +132,7 @@ export default function AskScene({game,room,session,thread,reading,talking,pause
       {questions.map(({question,label})=><button key={question} type="button" title={question} aria-label={question} disabled={disabled} onClick={()=>void ask(question)}>{label}</button>)}
      </div>
      <form className="gm-custom" onSubmit={e=>{e.preventDefault();void ask(text)}}>
-      <input id="ask-own" aria-label="What do you ask?" maxLength={400} value={text} onChange={e=>setText(e.target.value)} onFocus={()=>setListening(true)} onBlur={()=>setListening(false)}
+      <input id="ask-own" aria-label="What do you ask?" maxLength={PLAYER_PROMPT_LIMIT} value={text} onChange={e=>setText(e.target.value)} onFocus={()=>setListening(true)} onBlur={()=>setListening(false)}
        placeholder={room?'Ask in party chat…':'Ask about this chapter…'} disabled={!!pending}/>
       <button type="submit" className="gm-primary" aria-label="Speak" title="Send question" disabled={disabled||!text.trim()}><Send size={17}/></button>
      </form>

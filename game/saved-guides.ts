@@ -1,4 +1,5 @@
-﻿import {isGuise,type Guise} from './creator-rolls.ts';
+﻿import {PLAYER_PROMPT_LIMIT} from './player-prompt.ts';
+import {isGuise,type Guise} from './creator-rolls.ts';
 import {normalizeGameMasterName,isGameMasterPersonality,type GameMasterPersonality} from './game-master.ts';
 import {isPortraitId} from './creation.ts';
 import {isMasterVoice,type MasterVoice} from './master-voice.ts';
@@ -17,7 +18,7 @@ export function parseGuides(data:unknown):GuideEntry[]{
   const {id,guise,personality,prompt,sample,portrait}=raw;
   const name=normalizeGameMasterName(raw.name);
   if(!name||!isGuise(guise)||!isGameMasterPersonality(personality)||typeof id!=='string'||!/^[-\w]{1,64}$/.test(id)||guides.some(g=>g.id===id))continue;
-  guides.push({id,name,guise,personality,prompt:typeof prompt==='string'?prompt.slice(0,200):'',
+  guides.push({id,name,guise,personality,prompt:typeof prompt==='string'?Array.from(prompt).slice(0,PLAYER_PROMPT_LIMIT).join(''):'',
    sample:typeof sample==='string'?sample.slice(0,180):undefined,portrait:isPortraitId(portrait)?portrait:undefined,
    ...(isMasterVoice(raw.masterVoice)?{masterVoice:raw.masterVoice}:{})});
   if(guides.length===GUIDE_LIMIT)break;

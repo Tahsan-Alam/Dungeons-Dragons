@@ -1,3 +1,4 @@
+import {PLAYER_PROMPT_LIMIT} from '../game/player-prompt.ts';
 import {revealsGameMasterOrigin} from '../game/game-master.ts';
 import {BudgetLedger} from './ai-ledger.ts';
 import {LIVE_CALL_WINDOWS,LIVE_LIMITS,LIVE_MODEL,LIVE_RATE,LIVE_RESERVATION,liveSession,parseLiveClient} from './live-protocol.ts';
@@ -60,7 +61,7 @@ export function attachLiveRelay(client:LiveSocket,options:{key:string;ledger:Bud
   // Transcripts can arrive after the delegation marker and in fragments. Wait
   // for a quiet boundary instead of treating the marker as a complete utterance.
   if(pendingDelegation&&now-delegatedAt>=900&&now-lastTranscriptAt>=900){
-   if(userText.trim()&&delegationSnapshot!==userText){delegationSnapshot=userText;send({type:'delegate',id:pendingDelegation,text:userText.slice(-400)});pendingDelegation='';}
+   if(userText.trim()&&delegationSnapshot!==userText){delegationSnapshot=userText;send({type:'delegate',id:pendingDelegation,text:userText.slice(-PLAYER_PROMPT_LIMIT)});pendingDelegation='';}
    else if(now-delegatedAt>=2500){provider({type:'session.commentary.append',event_id:'repeat-'+knownDelegations.size,delegation_id:pendingDelegation,content:'I could not catch that detail. Please repeat it or type it in the message box.'});pendingDelegation='';}
   }
   // Live needs a continuous input timeline even when the mic is muted. Silence
@@ -118,7 +119,7 @@ export function attachLiveRelay(client:LiveSocket,options:{key:string;ledger:Bud
     send({type:'audio',audio:e.delta});
    }else if(e.type==='session.input_transcript.delta'||e.type==='session.output_transcript.delta'){
     if(typeof e.delta!=='string'||e.delta.length>2000)throw new Error();
-    const user=e.type==='session.input_transcript.delta';if(user){lastTranscriptAt=lastUserAt=timerClock.now();userText=(userText+e.delta).slice(-1200);}
+    const user=e.type==='session.input_transcript.delta';if(user){lastTranscriptAt=lastUserAt=timerClock.now();userText=(userText+e.delta).slice(-PLAYER_PROMPT_LIMIT);}
     send({type:'transcript',role:user?'user':'assistant',text:e.delta});
    }else if(e.type==='session.delegation.created'){
     if(start?.mode==='listen')return;

@@ -1,4 +1,5 @@
 'use client';
+import {PLAYER_PROMPT_LIMIT} from '../../game/player-prompt.ts';
 import {useRef,useState} from 'react';
 import {storyHeroIdeas,type HeroProfile,type NarratorProfile,type StoryBlueprint} from '../../game/creation';
 import {editHeroIdea,heroIdeasRequest,type OwnHeroInput} from '../../game/own-hero';
@@ -46,7 +47,7 @@ export default function HeroIdeas({scope,story,narrator,generated,note,setNote,o
    {available?<div className="ideas-request">
     <label htmlFor="hero-direction">What should the heroes have in common? <span>(optional)</span></label>
     <div className="ideas-prompt">
-     <textarea rows={2} id="hero-direction" value={note} maxLength={240} disabled={creation.pending} placeholder="A debt to the missing keeper" onChange={event=>setNote(event.target.value)}/>
+     <textarea rows={2} id="hero-direction" value={note} maxLength={PLAYER_PROMPT_LIMIT} disabled={creation.pending} placeholder="A debt to the missing keeper" onChange={event=>setNote(event.target.value)}/>
      <RealmButton variant="primary" disabled={creation.pending} onClick={()=>void generate()}>{creation.pending?'Writing…':'Suggest three'}</RealmButton>
     </div>
     <p className="qs-note">Uses the shared AI budget. OpenAI receives the approved world, Game Master and this note.</p>

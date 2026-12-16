@@ -1,3 +1,4 @@
+import {PLAYER_PROMPT_LIMIT,promptLength} from './player-prompt.ts';
 import {characterName,GUIDES,GUISES,INSPIRATIONS,isGuise,rollHero,rollMaster,type Guise,type MasterDesign} from './creator-rolls.ts';
 import type {Biome,HeroClass} from './types.ts';
 import {HERO_CLASSES} from './types.ts';
@@ -35,7 +36,7 @@ export interface HeroProfile {look?:Drawing;name:string;background:string;person
  /** A painted portrait the player chose for their own hero (app/api/ai/paint), as a server id. Presentation only. */
  portrait?:string;}
 export interface AdventureBlueprint {narrator:NarratorProfile;story:StoryBlueprint;hero:HeroProfile;}
-export const WORLD_PROMPT_LIMIT=1600;
+export const WORLD_PROMPT_LIMIT=PLAYER_PROMPT_LIMIT;
 export type CreationAction='master'|'story'|'heroes'|'hero'|'trait'|'guide';
 export type CreatorFocus='story'|'hero';
 export interface CreatorProposal {baseVersion:number;narrator:null;story:StoryBlueprint|null;hero:HeroProfile|null;}
@@ -132,9 +133,9 @@ export function worldPresentation(story:StoryBlueprint,brief:string,previous?:St
  if(/\b(?:reset|restore|default|normal|original)\s+(?:(?:the|world)\s+)*(?:sounds?|effects|music|audio)\b/i.test(brief)){delete next.soundTheme;delete next.soundOverrides;delete next.soundPlan;}
  return next;
 }
-export function parseHero(v:unknown,editing=false):HeroProfile|null {
+export function parseHero(v:unknown,editing=false,backgroundLimit=PLAYER_PROMPT_LIMIT):HeroProfile|null {
  v=prose(v);const text=(value:unknown,max:number)=>creationText(value,max)||(editing&&value==='');
- if(!object(v)||('look'in v&&!isDrawing(v.look))||!exact(v,['name','background','personality','heroClass','color',...('look'in v?['look']:[]),...('portrait'in v?['portrait']:[])])||!text(v.name,24)||!text(v.background,240)||(!list(v.personality)&&!(editing&&Array.isArray(v.personality)&&v.personality.length===0))||!model(v.heroClass)||!HERO_COLORS.includes(String(v.color))||(v.portrait!==undefined&&!isPortraitId(v.portrait)))return null;
+ if(!object(v)||('look'in v&&!isDrawing(v.look))||!exact(v,['name','background','personality','heroClass','color',...('look'in v?['look']:[]),...('portrait'in v?['portrait']:[])])||!text(v.name,24)||!text(v.background,backgroundLimit)||(!list(v.personality)&&!(editing&&Array.isArray(v.personality)&&v.personality.length===0))||!model(v.heroClass)||!HERO_COLORS.includes(String(v.color))||(v.portrait!==undefined&&!isPortraitId(v.portrait)))return null;
  return structuredClone(v) as unknown as HeroProfile;
 }
 export function lastPlannedChapter(story?: StoryBlueprint): number {
@@ -166,12 +167,12 @@ export function parseBlueprint(v:unknown):AdventureBlueprint|null {
  return narrator&&story&&hero?{narrator,story,hero}:null;
 }
 export function parseCreationRequest(v:unknown):CreationRequest|null {
- if(!object(v)||!['master','story','heroes','hero','trait','guide'].includes(String(v.action))||typeof v.enabled!=='boolean'||typeof v.scope!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.scope)||typeof v.requestId!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.requestId)||typeof v.prompt!=='string'||v.prompt.length>WORLD_PROMPT_LIMIT||typeof v.message!=='string'||v.message.length>WORLD_PROMPT_LIMIT||!object(v.traits)||Object.entries(v.traits).some(([k,value])=>!(k in TRAITS)||(!list(value,3)&&!(Array.isArray(value)&&value.length===0)))||!Array.isArray(v.history)||v.history.length>6||!v.history.every(h=>object(h)&&['player','narrator'].includes(String(h.role))&&typeof h.text==='string'&&h.text.length<=WORLD_PROMPT_LIMIT&&creationText(prose(h.text),WORLD_PROMPT_LIMIT)))return null;
+ if(!object(v)||!['master','story','heroes','hero','trait','guide'].includes(String(v.action))||typeof v.enabled!=='boolean'||typeof v.scope!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.scope)||typeof v.requestId!=='string'||!/^[-a-zA-Z0-9]{1,64}$/.test(v.requestId)||typeof v.prompt!=='string'||promptLength(v.prompt)>PLAYER_PROMPT_LIMIT||typeof v.message!=='string'||v.message.length>WORLD_PROMPT_LIMIT||!object(v.traits)||Object.entries(v.traits).some(([k,value])=>!(k in TRAITS)||(!list(value,3)&&!(Array.isArray(value)&&value.length===0)))||!Array.isArray(v.history)||v.history.length>6||!v.history.every(h=>object(h)&&['player','narrator'].includes(String(h.role))&&typeof h.text==='string'&&h.text.length<=WORLD_PROMPT_LIMIT&&creationText(prose(h.text),WORLD_PROMPT_LIMIT)))return null;
  if(v.roll!==undefined&&(typeof v.roll!=='number'||!Number.isInteger(v.roll)||!INSPIRATIONS[v.roll]))return null;
  if(v.action==='guide'&&(!['story','hero'].includes(String(v.focus))||!Number.isSafeInteger(v.draftVersion)||Number(v.draftVersion)<0||Number(v.draftVersion)>1_000_000))return null;
  const narrator=v.narrator===undefined?undefined:parseNarrator(v.narrator,true),guideNarrator=v.guideNarrator===undefined?undefined:parseNarrator(v.guideNarrator),story=v.story===undefined?undefined:parseStory(v.story,true),hero=v.hero===undefined?undefined:parseHero(v.hero,true);
  const realm=!!gameMasterPolicy(guideNarrator??narrator)&&(v.action==='story'||v.action==='guide'&&v.focus==='story');
- if(!realm&&(v.prompt.length>400||v.message.length>400||v.history.some(h=>h.text.length>400)))return null;
+ if(!realm&&(v.action!=='guide'&&v.message.length>400||v.history.some(h=>h.text.length>400)))return null;
  if(narrator===null||guideNarrator===null||story===null||hero===null||(['story','heroes','hero'].includes(String(v.action))&&!narrator)||((v.action==='heroes'||v.action==='hero'&&v.roll===undefined)&&!story))return null;
  if(v.action==='trait'&&(!(String(v.category) in TRAITS)||!creationText(v.value,40)||v.value.trim().split(/\s+/).length>2))return null;
  return {action:v.action as CreationAction,...(typeof v.roll==='number'?{roll:v.roll}:{}),enabled:v.enabled,scope:v.scope,requestId:v.requestId,prompt:v.prompt,message:v.message,traits:structuredClone(v.traits) as TraitSelection,history:prose(v.history) as CreationRequest['history'],...(v.action==='guide'?{focus:v.focus as CreatorFocus,draftVersion:v.draftVersion as number}:{}),...(guideNarrator?{guideNarrator}:{}),...(narrator?{narrator}:{}),...(story?{story}:{}),...(hero?{hero}:{}),...(v.action==='trait'?{category:v.category as TraitCategory,value:String(v.value).trim()}: {})};
@@ -190,7 +191,7 @@ export function parseGuide(v:unknown,baseVersion:number):CreatorGuide|null {
  if(v.proposal===null)return {proposal:null};
  const p=v.proposal;
  if(!object(p)||!exact(p,['baseVersion','narrator','story','hero'])||p.baseVersion!==baseVersion||!Number.isSafeInteger(baseVersion)||baseVersion<0)return null;
- const story=p.story===null?null:parseStory(p.story),hero=p.hero===null?null:parseHero(p.hero);
+ const story=p.story===null?null:parseStory(p.story),hero=p.hero===null?null:parseHero(p.hero,false,240);
  if(hero?.look||p.narrator!==null||(p.story!==null&&!story)||(p.hero!==null&&!hero)||(!story&&!hero))return null;
  return {proposal:{baseVersion,narrator:null,story,hero}};
 }
@@ -257,13 +258,13 @@ export function parseCreationResult(v:unknown,request:CreationRequest):CreationR
  }
  if(key==='heroes'){
   const values=v.heroes;if(!Array.isArray(values)||values.length!==3)return null;
-  const parsed=values.map(value=>parseHero(value));
+  const parsed=values.map(value=>parseHero(value,false,240));
   if(!parsed.every(hero=>hero!==null)||parsed.some(hero=>hero.portrait||hero.look)||new Set(parsed.map(hero=>hero.name.toLowerCase())).size!==3)return null;
   return {...base,heroes:parsed};
  }
  if(key==='story'){const draft=parseStory(v.story),story=draft&&preserveStoryStructures(draft,request);return story?{...base,story}:null;}
  if(key==='hero'){
-  const hero=parseHero(v.hero);
+  const hero=parseHero(v.hero,false,240);
   if(!hero||hero.portrait||hero.look)return null;
   const requested=characterName(request.message||request.prompt);
   if(requested&&creationText(requested,24))hero.name=requested;

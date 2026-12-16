@@ -298,7 +298,10 @@ test('party answers are authenticated, shared, idempotent and do not consume a t
  assert.deepEqual(after.game,room.game);
  assert.deepEqual(after.pace,room.pace);
  assert.ok(!('dialogue' in await s.preview(host.code)));
- await assert.rejects(()=>send(s,guest,{type:'ask',text:'a'.repeat(401)}),/400/);
+ const longQuestion='Where do I go next?'.padEnd(3000,'a');
+ const asked=await send(s,guest,{type:'ask',text:longQuestion});
+ assert.equal(asked.dialogue?.at(-1)?.question,longQuestion);
+ await assert.rejects(()=>send(s,guest,{type:'ask',text:'a'.repeat(3001)}),/3,000/);
 });
 
 test('only a waiting player can start the configured timer, actions cancel it and expiry defends once',async()=>{
@@ -336,8 +339,20 @@ test('only a waiting player can start the configured timer, actions cancel it an
  await send(s,playing,countdown);
  const active=await send(s,waiting,{type:'action',action:{type:'guard'}});
  assert.equal(active.pace?.deadline,undefined);
- const latest=await send(s,host,{type:'pace',seconds:0});
+ // Simulated inactivity can transfer hosting before the final pace change.
+ const currentHost=active.hostId===host.playerId?host:guest;
+ const latest=await send(s,currentHost,{type:'pace',seconds:0});
  assert.equal(latest.pace?.seconds,0);
  now+=60_000;
  await assert.rejects(()=>send(s,playing,countdown),/waiting player/);
+});
+
+test('a full manuscript fits alongside the built-in voice direction in a room',async()=>{
+ const s=new RoomService(new MemoryRoomStore());
+ const {GAME_MASTER_PERSONALITIES}=await import('../game/game-master.ts');
+ const narratorPrompt=GAME_MASTER_PERSONALITIES.steady.direction+' '+'a'.repeat(3000);
+ const start=(text:string)=>s.create({name:'Lark',heroClass:'mage',options:{...options,narratorPrompt:text}});
+ const {room}=await start(narratorPrompt);
+ assert.equal(room.options.narratorPrompt,narratorPrompt);
+ await assert.rejects(()=>start(narratorPrompt+'x'),/3000/);
 });

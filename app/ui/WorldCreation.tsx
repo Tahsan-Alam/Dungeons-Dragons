@@ -198,6 +198,7 @@ export default function WorldCreation({controls,scope,profile,navigation,nextLab
    onChange={event=>update(shown?{revision:event.target.value}:{message:event.target.value})}
    placeholder={shown?'Ask a question or describe what you’d like to change…':'A floating castle with thunder sound effects…'}
    onKeyDown={event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();event.currentTarget.form?.requestSubmit();}}}/>
+  {input.length>=WORLD_PROMPT_LIMIT-500?<p className="world-caption" role="status">{WORLD_PROMPT_LIMIT-input.length} characters left</p>:null}
   <div className="world-actions">
    {shown?<button className="world-link" type="button" disabled={busy} onClick={()=>{creation.setError('');update({editing:false});}}>Cancel</button>:
     <button className="world-link" type="button" disabled={busy} onClick={()=>changePath('atlas')}><BookOpen/>Browse starter worlds</button>}

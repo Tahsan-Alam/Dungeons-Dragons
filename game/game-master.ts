@@ -42,6 +42,12 @@ export const GAME_MASTER_PERSONALITIES = {
   },
 } as const;
 
+// The game prepends a built-in direction without using any of the player's allowance.
+export function masterDescription(prompt:string){
+ const prefix=Object.values(GAME_MASTER_PERSONALITIES).find(({direction})=>prompt===direction||prompt.startsWith(direction+' '));
+ return prefix?prompt.slice(prefix.direction.length).trimStart():prompt;
+}
+
 export type GameMasterPersonality = keyof typeof GAME_MASTER_PERSONALITIES;
 export const DEFAULT_GAME_MASTER_PERSONALITY: GameMasterPersonality = 'steady';
 export function isGameMasterPersonality(value: unknown): value is GameMasterPersonality {

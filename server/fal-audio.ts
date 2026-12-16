@@ -1,5 +1,6 @@
 // Server-only MMAudio adapter for the existing Cloudflare Worker runtime.
 // Schema and price checked against fal's endpoint documentation, 2026-11-26.
+import {PLAYER_PROMPT_LIMIT} from '../game/player-prompt.ts';
 import {BudgetLedger} from './ai-ledger.ts';
 import {RoomError} from './rooms.ts';
 
@@ -24,7 +25,7 @@ export function parseFalAudioInput(value:Record<string,unknown>):FalAudioInput|n
  const {scope,enabled,prompt,duration}=value;
  const negative=value.negative_prompt??'speech, music',seed=value.seed??0,steps=value.num_steps??25,cfg=value.cfg_strength??4.5;
  if(Object.keys(value).some(key=>!['scope','enabled','prompt','duration','negative_prompt','seed','num_steps','cfg_strength'].includes(key))||
-  typeof scope!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(scope)||typeof enabled!=='boolean'||!text(prompt,600)||!(prompt as string).trim()||
+  typeof scope!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(scope)||typeof enabled!=='boolean'||!text(prompt,PLAYER_PROMPT_LIMIT)||!(prompt as string).trim()||
   !finite(duration,1,30)||!text(negative,400)||!finite(seed,0,65535)||!Number.isInteger(seed)||
   !finite(steps,4,50)||!Number.isInteger(steps)||!finite(cfg,0,20))return null;
  return {scope,enabled,prompt:(prompt as string).trim(),duration:duration as number,negative_prompt:(negative as string).trim(),seed:seed as number,num_steps:steps as number,cfg_strength:cfg as number};

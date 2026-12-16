@@ -289,7 +289,7 @@ test('specific creatures never borrow another cast member’s picture or a stale
 });
 
 test('world painter accepts the editor limit and validates appearance as bounded plain text',()=>{
- const raw={...request(),brief:'x'.repeat(1600)};
+ const raw={...request(),brief:'x'.repeat(3000)};
  assert.ok(parseWorldArtRequest(raw));
  assert.equal(parseWorldArtRequest({...raw,brief:raw.brief+'x'}),null);
  const invalid=structuredClone(raw);

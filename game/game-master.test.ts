@@ -139,3 +139,12 @@ test('chapter events fire once at the personality round and are deterministic on
   assert.deepEqual(reconstructReplay(replay).at(-1),game);
  }
 });
+
+test('player briefs accept 3,000 characters without raising the generated reply limit',()=>{
+ for(const action of ['master','story','hero','heroes'] as const){
+  const prompt='Under the stars.\n'.padEnd(2999,'x')+'🌙';
+  const input={...request,action,prompt,roll:0,story:world};
+  assert.equal(parseCreationRequest(input)?.prompt,prompt,action);
+  assert.equal(parseCreationRequest({...input,prompt:prompt+'x'}),null);
+ }
+});

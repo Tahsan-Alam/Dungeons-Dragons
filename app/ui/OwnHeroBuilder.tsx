@@ -1,4 +1,5 @@
 'use client';
+import {PLAYER_PROMPT_LIMIT} from '../../game/player-prompt.ts';
 import {HERO_CLASSES,HERO_COLORS,CLASS_INFO} from '../../game/types';
 import {HERO_ART_RATIO,type HeroPreset} from '../../game/presets';
 import type {HeroProfile} from '../../game/creation';
@@ -50,13 +51,13 @@ export default function OwnHeroBench({hero,own,setOwn,replaces,builtInOnly=false
     <button type="button" className="qs-own-chip" aria-label="Suggest a name" data-tooltip="Suggest a name" onClick={()=>set({name:OWN_HERO_NAME_IDEAS[(OWN_HERO_NAME_IDEAS.indexOf(own.name)+1)%OWN_HERO_NAME_IDEAS.length]})}><Dices size={18}/></button>
    </div>
    <label className="qs-own-who"><span className="realm-eyebrow">Appearance</span>
-    <textarea name="paint-description" value={own.paintDescription??''} maxLength={240} rows={2} placeholder="Braided red hair, freckles and round glasses…" onChange={e=>set({paintDescription:e.target.value})}/></label>
+    <textarea name="paint-description" value={own.paintDescription??''} maxLength={PLAYER_PROMPT_LIMIT} rows={2} placeholder="Braided red hair, freckles and round glasses…" onChange={e=>set({paintDescription:e.target.value})}/></label>
    <div className="hero-presentation">
     <input aria-label="Appearance preference" aria-valuetext={labels[preference]} type="range" min={0} max={2} step={1} value={preference} onChange={e=>set({presentation:PRESENTATIONS[e.target.valueAsNumber]})}/>
     <div>{labels.map((label,i)=><button type="button" key={label} aria-pressed={preference===i} onClick={()=>set({presentation:PRESENTATIONS[i]})}>{label}</button>)}</div>
    </div>
    <label className="qs-own-who"><span className="realm-eyebrow">Who are they? <em>Optional</em></span>
-    <textarea name="own-hero-who" value={own.who} maxLength={240} rows={2} placeholder="A tide caller who left home to find a lost sibling…" onChange={e=>set({who:e.target.value})}/></label>
+    <textarea name="own-hero-who" value={own.who} maxLength={PLAYER_PROMPT_LIMIT} rows={2} placeholder="A tide caller who left home to find a lost sibling…" onChange={e=>set({who:e.target.value})}/></label>
    <fieldset className="qs-own-set"><legend className="realm-eyebrow">Play style</legend>
     <div className="qs-own-forms qs-own-classes" role="radiogroup" aria-label="Their class">{HERO_CLASSES.map(c=>{
      const Mark=CLASS_MARKS[c];

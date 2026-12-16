@@ -1,3 +1,4 @@
+import {PLAYER_PROMPT_LIMIT} from './player-prompt.ts';
 import {drawingFor,validPresentation,validSeed,type Presentation} from './hero-look.ts';
 import {HERO_CLASSES,HERO_COLORS,type HeroClass} from './types.ts';
 import {isPortraitId,parseHero,type HeroProfile,type CreationRequest,type NarratorProfile,type StoryBlueprint} from './creation.ts';
@@ -25,7 +26,7 @@ const clean=(text:string)=>text.replace(/[<>\u0000-\u001f\u007f]/g,'').replace(/
 export function ownHero(input:OwnHeroInput):HeroProfile|null{
  const name=clean(input.name).slice(0,24);
  if(!name||!HERO_CLASSES.includes(input.heroClass))return null;
- const background=clean(input.who).slice(0,240)||`${name}, a ${ownHeroClassName(input.heroClass).toLowerCase()} the Lantern Marches haven’t heard of yet.`;
+ const background=clean(input.who).slice(0,PLAYER_PROMPT_LIMIT)||`${name}, a ${ownHeroClassName(input.heroClass).toLowerCase()} the Lantern Marches haven’t heard of yet.`;
  return parseHero({name,background,...(input.lookSeed!==undefined?{look:drawingFor(input)}:{}),personality:input.personality??[...TRAITS[input.heroClass]],heroClass:input.heroClass,color:input.color,...(ownPortrait(input)?{portrait:ownPortrait(input)}:{})});
 }
 
@@ -45,14 +46,14 @@ export function editableHero(h:HeroProfile):OwnHeroInput{
 export function heroIdeasRequest(story:StoryBlueprint,narrator:NarratorProfile,enabled:boolean,note=''):Omit<CreationRequest,'scope'|'requestId'>{
  const world={...story},speaker={...narrator};
  delete world.art;delete speaker.portrait;
- return {action:'heroes',enabled,prompt:note.trim().slice(0,240),message:'',traits:{},history:[],story:world,narrator:speaker};
+ return {action:'heroes',enabled,prompt:note.trim().slice(0,PLAYER_PROMPT_LIMIT),message:'',traits:{},history:[],story:world,narrator:speaker};
 }
 
 /** A suggestion goes through the same editor as a handmade hero. Only a player can attach a painting. */
 export function editHeroIdea(profile:HeroProfile,brief=''):OwnHeroInput{
  // Choose once when the suggestion is created. Subsequent name edits keep this drawing.
  const lookSeed=Array.from(profile.name).reduce((n,c)=>(Math.imul(n,31)+c.codePointAt(0)!)>>>0,0);
- return {lookSeed,...(brief.trim()?{paintDescription:brief.trim().slice(0,240)}:{}),name:profile.name,who:profile.background,heroClass:profile.heroClass,color:profile.color,personality:[...profile.personality],mode:'draw',paintings:[]};
+ return {lookSeed,...(brief.trim()?{paintDescription:brief.trim().slice(0,PLAYER_PROMPT_LIMIT)}:{}),name:profile.name,who:profile.background,heroClass:profile.heroClass,color:profile.color,personality:[...profile.personality],mode:'draw',paintings:[]};
 }
 
 /** Restores saved choices, falling back to the defaults for anything that is no longer valid. */
@@ -61,12 +62,12 @@ export function parseOwnHeroInput(raw:unknown):OwnHeroInput{
  const input:OwnHeroInput={
   ...(validSeed(v.lookSeed)?{lookSeed:v.lookSeed}:!v.name?{lookSeed:0}:{}),
   ...(validPresentation(v.presentation)?{presentation:v.presentation}:{}),
-  name:typeof v.name==='string'?v.name.slice(0,24):'',who:typeof v.who==='string'?v.who.slice(0,240):'',
+  name:typeof v.name==='string'?v.name.slice(0,24):'',who:typeof v.who==='string'?v.who.slice(0,PLAYER_PROMPT_LIMIT):'',
   heroClass:HERO_CLASSES.includes(v.heroClass as HeroClass)?v.heroClass!:OWN_HERO_DEFAULT.heroClass,
   color:HERO_COLORS.includes(String(v.color))?v.color!:OWN_HERO_DEFAULT.color,
   // Creations saved before the two modes kept a chosen painting: they open painted, with it in their list.
   mode:v.mode==='paint'||(v.mode===undefined&&isPortraitId(v.portrait))?'paint':'draw',paintings:parsePaintings([...(Array.isArray(v.paintings)?v.paintings:[]),v.portrait]),
-  ...(typeof v.paintDescription==='string'?{paintDescription:v.paintDescription.slice(0,240)}:{}),
+  ...(typeof v.paintDescription==='string'?{paintDescription:v.paintDescription.slice(0,PLAYER_PROMPT_LIMIT)}:{}),
   ...(isPortraitId(v.portrait)?{portrait:v.portrait}:{}),
  };
  if(Array.isArray(v.personality)){

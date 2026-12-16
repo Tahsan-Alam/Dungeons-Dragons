@@ -19,13 +19,14 @@ test('creator sends a different creative cue on reroll and validates AI guides a
   assert.equal(body.text.format.strict,true);
   if(context.action==='master'){
    assert.equal(context.message,'Pip');
+   assert.equal(context.prompt.length,3000);assert.ok(context.prompt.endsWith('bells'));
    assert.ok(body.text.format.schema.properties.master.properties.guise.enum.includes('jester'));
    return envelope({reply:'Try the door with bells!',master:{name:'Pip',guise:'jester',disposition:'mischievous'}});
   }
   assert.equal(context.story,undefined);
   return envelope({reply:'Meet Rook.',hero:{name:'Rook',heroClass:'mage',personality:['Bold'],color:'#edcf75',background:'I lost the map.'}});
  });
- const request={...input,action:'master' as const,message:'Pip',prompt:'A clown',roll:0};
+ const request={...input,action:'master' as const,message:'Pip',prompt:'A clown'.padEnd(2995,'x')+'bells',roll:0};
  const first=await ai.createDraft(request);
  assert.equal(first.master?.guise,'jester');assert.equal(first.source,'openai');
  assert.deepEqual(await ai.createDraft(request),first);
@@ -231,4 +232,21 @@ test('Luna supplies a bounded MMAudio plan in the world response and preserves i
  const edit=await ai.createDraft({...input,action:'guide',focus:'story',story:first.story,draftVersion:3,message:'Opening a chest makes two high duck quacks.'});
  assert.deepEqual(edit.guide?.proposal?.story?.soundPlan,requested);
  assert.equal(calls,2);
+});
+
+test('a full world brief reaches the structured creator with the sound and encounter schemas',async()=>{
+ const received:string[]=[],receivedMessages:string[]=[];
+ const ai=new GameAI(config,new BudgetLedger(new MemoryLedger()),async(_url,options)=>{
+  const context=JSON.parse(JSON.parse(String(options?.body)).input);
+  received.push(context.prompt);receivedMessages.push(context.message);
+  return envelope({reply:'A tale',story:creationFixture(input).story});
+ });
+ const prompt='A coastal world. '.padEnd(2988,'a')+'water drops.';
+ const issues:string[]=[];
+ await ai.createDraft({...input,prompt,roll:1},reason=>issues.push(reason));
+ assert.equal(received[0],prompt,issues.join(' '));
+ const message='Change the setting. '.padEnd(3000,'b');
+ await ai.createDraft({...input,action:'guide',focus:'story',draftVersion:2,story:creationFixture(input).story,prompt,message});
+ assert.equal(received[1],prompt);
+ assert.equal(receivedMessages[1],message);
 });

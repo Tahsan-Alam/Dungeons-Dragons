@@ -80,8 +80,8 @@ test('the paint route keeps to the switch, the daily allowance and serves stored
  try{
   await migrate(mf);
   const post=(body:unknown,cookie?:string)=>mf.dispatchFetch('http://localhost/api/ai/paint',{method:'POST',headers:{Origin:'http://localhost','Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body)});
-  assert.equal((await post({...paint,description:'x'.repeat(241)})).status,400);
-  assert.equal((await post({...paint,kind:'master',description:'x'.repeat(201)})).status,400);
+  assert.equal((await post({...paint,description:'x'.repeat(3001)})).status,400);
+  assert.equal((await post({...paint,kind:'master',description:'x'.repeat(3001)})).status,400);
   assert.equal((await post({...paint,description:''})).status,400);
   const off=await post(paint,'painted-realms-ai-preference=off');assert.equal(off.status,403);
   const paintPreference=(enabled:boolean,cookie?:string)=>mf.dispatchFetch('http://localhost/api/ai/access',{method:'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify({action:'feature',feature:'paint',enabled})});

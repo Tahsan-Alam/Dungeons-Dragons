@@ -13,7 +13,7 @@ const status=(code:string)=>(error:unknown)=>!!error&&typeof error==='object'&&'
 test('MMAudio validates documented ranges and excludes browser-controlled endpoints',()=>{
  assert.deepEqual(input(),{...raw,negative_prompt:'speech, music',seed:0,num_steps:25,cfg_strength:4.5});
  assert.equal(falAudioReservation(3),6000);assert.equal(falAudioReservation(1.001),2002);
- for(const change of [{scope:'../room'},{enabled:'true'},{prompt:''},{prompt:'x'.repeat(601)},{prompt:'bad\ninput'},{duration:0},{duration:31},{duration:NaN},{seed:-1},{seed:65536},{seed:1.5},{num_steps:3},{num_steps:51},{cfg_strength:21},{negative_prompt:'x'.repeat(401)},{endpoint:'https://other.example'},{model:'another-model'}])
+ for(const change of [{scope:'../room'},{enabled:'true'},{prompt:''},{prompt:'x'.repeat(3001)},{prompt:'bad\ninput'},{duration:0},{duration:31},{duration:NaN},{seed:-1},{seed:65536},{seed:1.5},{num_steps:3},{num_steps:51},{cfg_strength:21},{negative_prompt:'x'.repeat(401)},{endpoint:'https://other.example'},{model:'another-model'}])
   assert.equal(parseFalAudioInput({...raw,...change}),null);
  assert.ok(parseFalAudioInput({...raw,duration:30,seed:65535,num_steps:50,cfg_strength:20}));
  for(const change of [{FAL_KEY:''},{FAL_MODE:'fixture'},{FAL_ENABLE_PAID:'DISABLED'}])assert.equal(falAudioAvailable({...config,...change}),false);

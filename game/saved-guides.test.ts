@@ -13,10 +13,10 @@ test('changing a saved voice updates one guide and keeps its collection id',()=>
  assert.equal(rememberGuide(changed,guide)![0].masterVoice,undefined);
 });
 test('guide storage accepts only bounded text and validated portrait IDs',()=>{
- const [saved,...others]=parseGuides([{...guide,id:'1',portrait:'http://untrusted',prompt:'x'.repeat(500),image:'bytes'},
+ const [saved,...others]=parseGuides([{...guide,id:'1',portrait:'http://untrusted',prompt:'🌙'.repeat(3001),image:'bytes'},
   {...guide,id:'1'},{...guide,id:'2',guise:'../invalid'},null]);
  assert.equal(others.length,0);
- assert.equal(saved.prompt.length,200);
+ assert.equal(saved.prompt,'🌙'.repeat(3000));
  assert.equal(saved.portrait,undefined);
  assert.ok(!('image' in saved));
 });

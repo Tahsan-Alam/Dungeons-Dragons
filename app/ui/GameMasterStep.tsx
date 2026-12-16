@@ -9,6 +9,8 @@ import {addPainting} from '../../game/own-paintings';
 import {requestPainting} from './request-painting';
 import {GUIDE_LIMIT,readGuides,rememberGuide,writeGuides,type SavedGuide,type GuideEntry} from '../../game/saved-guides';
 import GuidePicker,{presets} from './GuidePicker';
+import {PLAYER_PROMPT_LIMIT,promptLength} from '../../game/player-prompt';
+import MasterManuscript from './MasterManuscript';
 import MasterEther from './MasterEther';
 import {useTheme} from './Theme';
 import {gameMasterArt,GuideImage} from './GameMasterArt';
@@ -61,6 +63,7 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
  useEffect(()=>()=>job.current?.abort(),[]);
  const name=normalizeGameMasterName(s.gameMasterName);
  const invalid=!!s.gameMasterName.trim()&&!name;
+ const tooLong=promptLength(s.masterPrompt)>PLAYER_PROMPT_LIMIT;
  const ready=s.masterReady&&!summoning;
  const autoVoice=castMaster(s.guise,s.masterPrompt);
  const voice=s.masterVoice??autoVoice;
@@ -130,7 +133,7 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
   creation.cancel();setSummoning(false);
  }
  async function summon(method:Method){
-  if(job.current||invalid)return;
+  if(job.current||invalid||tooLong)return;
   const controller=new AbortController(),{signal}=controller;
   job.current=controller;
   setReveal(false);setSummoning(true);creation.setError('');
@@ -196,10 +199,7 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
      disabled={summoning} onChange={event=>edit({gameMasterName:event.target.value,suggestedName:undefined,sample:undefined})} aria-invalid={invalid||undefined}/>
    </label>
    {invalid?<p role="alert">Use a name without angle brackets.</p>:null}
-   <label htmlFor="master-direction">Looks and personality <small>(optional)</small>
-    <textarea id="master-direction" rows={2} maxLength={200} placeholder="A funny, slightly annoying clown in a velvet hat…" value={s.masterPrompt}
-     disabled={summoning} onChange={event=>edit({masterPrompt:event.target.value})}/>
-   </label>
+   <MasterManuscript value={s.masterPrompt} disabled={summoning} onChange={masterPrompt=>edit({masterPrompt})}/>
    <fieldset disabled={summoning}>
     <legend>Personality</legend>
     <div className="gm-setup-options">
@@ -222,12 +222,12 @@ export default function GameMasterStep({draft:s,update,scope,access,resume,summo
      {sampleAudio.speaking?'Stop sample':sampleAudio.preferences.voiceVolume?'Device sample':'Voice muted'}
     </button>:null}
    </div>:null}
-   <CreatorActions creation={creation} disabled={invalid||summoning} onCancel={summoning?cancel:undefined}
+   <CreatorActions creation={creation} disabled={invalid||tooLong||summoning} onCancel={summoning?cancel:undefined}
     onPaint={ready||unpainted?()=>summon('paint'):undefined} retry={!!unpainted} kind="master" onGenerate={ai=>summon(ai?'ai':'roll')} access={access}/>
    {!summoning&&unpainted?.masterRoll!==undefined?<button type="button" className="qs-link" onClick={()=>edit({...unpainted,masterReady:true,masterPortrait:undefined})}>Keep character with built-in art</button>:null}
    <div className="gm-save" role="status">
     {storageNote||(recentSave&&ready?'Saved on this device.':'')}
-    {ready&&!invalid&&!recentSave?<button type="button" className="qs-link" onClick={()=>save(s)}>Save to collection</button>:null}
+    {ready&&!invalid&&!tooLong&&!recentSave?<button type="button" className="qs-link" onClick={()=>save(s)}>Save to collection</button>:null}
    </div>
   </div>
   {collection?<GuidePicker guides={collection} onPick={choose} onDelete={forget} onRandom={randomPreset} error={storageError} onClose={()=>setCollection(null)}/>:null}

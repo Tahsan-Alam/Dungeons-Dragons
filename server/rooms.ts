@@ -1,3 +1,4 @@
+import {PLAYER_PROMPT_LIMIT,promptLength} from '../game/player-prompt.ts';
 import {BOON_IDS,DIFFICULTIES} from '../game/tactics.ts';
 import {isRelic} from '../game/relics.ts';
 import {isLandmark} from '../game/landmarks.ts';
@@ -17,6 +18,7 @@ import { applyAction, createGame, runBots } from '../game/engine.ts';
 import {chapterStructureRecipe,installChapterStructure,PREVIOUS_CHAPTER} from '../game/structure-board.ts';
 import {appendReplay,newReplay} from '../game/replay.ts';
 import type { RoomStore, StoredRoom } from './room-store.ts';
+import {masterDescription} from '../game/game-master.ts';
 import {cleanPrompt,installCampaign,acceptNarration,narrationFixture,applyStoryDirection} from '../game/campaign.ts';
 import {playerBoard} from '../game/travel.ts';
 import {guidancePosition,guidanceFixture} from '../game/guidance.ts';
@@ -88,7 +90,12 @@ export function validateOptions(input: unknown): GameOptions {
   if (typeof o.seed !== 'string' || !o.seed.trim() || o.seed.length > 64 || /[\u0000-\u001f]/.test(o.seed)) return reject('Use an adventure seed between 1 and 64 characters.');
   if (!Number.isInteger(o.companions) || o.companions < 0 || o.companions > 9) return reject('Choose between 0 and 9 companions.');
   const prompts:Partial<GameOptions>={};
-  for(const key of ['storyPrompt','narratorPrompt','characterPrompt'] as const){if(o[key]!==undefined){if(typeof o[key]!=='string'||o[key]!.length>400)return reject('Keep each creative prompt within 400 characters.');prompts[key]=cleanPrompt(o[key]);}}
+  if(o.narratorPrompt!==undefined){
+   if(typeof o.narratorPrompt!=='string'||promptLength(masterDescription(o.narratorPrompt))>PLAYER_PROMPT_LIMIT)
+    return reject('Keep the Game Master description within '+PLAYER_PROMPT_LIMIT+' characters.');
+   prompts.narratorPrompt=cleanPrompt(o.narratorPrompt,o.narratorPrompt.length);
+  }
+  for(const key of ['storyPrompt','characterPrompt'] as const){if(o[key]!==undefined){if(typeof o[key]!=='string'||o[key]!.length>PLAYER_PROMPT_LIMIT)return reject('Keep each creative prompt within 3,000 characters.');prompts[key]=cleanPrompt(o[key]);}}
   if(o.aiEnabled!==undefined){if(typeof o.aiEnabled!=='boolean')return reject('Choose whether to use AI.');prompts.aiEnabled=o.aiEnabled;}
   if(o.duration!==undefined){if(!['short','standard','long'].includes(o.duration))return reject('Choose a supported adventure length.');prompts.duration=o.duration;}
   if(o.difficulty!==undefined){if(!DIFFICULTIES.includes(o.difficulty))return reject('Choose a supported difficulty.');prompts.difficulty=o.difficulty;}
@@ -411,7 +418,7 @@ export class RoomService {
         case 'ask': {
           if(!room.game||room.game.status!=='playing')return reject('Ask during the adventure.');
           const question=cleanPrompt(command.text);
-          if(!question||command.text.length>400)return reject('Ask a question of up to 400 characters.');
+          if(!question||command.text.length>PLAYER_PROMPT_LIMIT)return reject('Ask a question of up to 3,000 characters.');
           if(!reply){
             const view=playerBoard(room.game,playerId);
             const result=this.ai&&room.game.options.aiEnabled===true?await this.ai.guide(code,room.game,playerId,question):
@@ -445,7 +452,7 @@ export class RoomService {
         case 'steer': {
           requireHost();
           if(!room.game?.story||room.game.status!=='playing')return reject('Start an active adventure to steer the story.');
-          if(typeof command.text!=='string'||!command.text.trim()||command.text.length>400)return reject('Keep story direction within 400 characters.');
+          if(typeof command.text!=='string'||!command.text.trim()||command.text.length>PLAYER_PROMPT_LIMIT)return reject('Keep story direction within 3,000 characters.');
           room.game=applyStoryDirection(room.game,command.text);room.replay=appendReplay(room.replay!,{type:'steer',text:cleanPrompt(command.text)});break;
         }
         case 'narrate': {
@@ -551,7 +558,7 @@ export class RoomService {
       if(latest.room.version!==room.version)throw new RoomError('The room changed. Request the current caption.',409,'STALE_VERSION',publicView(latest));
       return {audio,version:room.version};
     }
-    if(typeof input.text!=='string'||!input.text.trim()||input.text.length>400)return reject('Enter an intention of up to 400 characters.');
+    if(typeof input.text!=='string'||!input.text.trim()||input.text.length>PLAYER_PROMPT_LIMIT)return reject('Enter an intention of up to 3,000 characters.');
     if(input.guidance===true){
       const reply=this.ai?await this.ai.guide(code,room.game,playerId,input.text):{reply:guidanceFixture(room.game,input.text,playerId),source:'fixture' as const};
       const latest=await this.load(code);this.authenticate(latest,await hash(token));

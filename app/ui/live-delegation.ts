@@ -1,15 +1,16 @@
+import {PLAYER_PROMPT_LIMIT} from '../../game/player-prompt.ts';
 export interface LiveDelegation {id:string;text:string;session:number;}
 
 // The relay sends cumulative transcript snapshots. Keep the newest complete
 // snapshot; if a caller provides a separate correction, retain both in order.
 export function coalesceLiveTranscript(previous:string,next:string){
  const first=previous.trim(),last=next.trim();
- if(!first||last.includes(first))return last.slice(-400);
- if(!last||first.endsWith(last))return first.slice(-400);
+ if(!first||last.includes(first))return last.slice(-PLAYER_PROMPT_LIMIT);
+ if(!last||first.endsWith(last))return first.slice(-PLAYER_PROMPT_LIMIT);
  for(let size=Math.min(first.length,last.length);size>=12;size--){
-  if(first.endsWith(last.slice(0,size)))return (first+last.slice(size)).slice(-400);
+  if(first.endsWith(last.slice(0,size)))return (first+last.slice(size)).slice(-PLAYER_PROMPT_LIMIT);
  }
- return (first+'\n'+last).slice(-400);
+ return (first+'\n'+last).slice(-PLAYER_PROMPT_LIMIT);
 }
 
 // One running guide request and one latest pending request. This bounds paid
@@ -42,7 +43,7 @@ export function createLiveDelegationQueue(options:{
   enqueue(task:LiveDelegation){
    if(!task.text.trim()||!options.isActive(task))return;
    const previous=pending?.session===task.session?pending:running?.session===task.session?running:null;
-   pending={...task,text:previous?coalesceLiveTranscript(previous.text,task.text):task.text.slice(-400)};wake();
+   pending={...task,text:previous?coalesceLiveTranscript(previous.text,task.text):task.text.slice(-PLAYER_PROMPT_LIMIT)};wake();
   },
   cancel(){pending=null;},
  };

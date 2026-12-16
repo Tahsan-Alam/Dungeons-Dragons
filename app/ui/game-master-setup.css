@@ -149,3 +149,53 @@ html:root[data-color-mode][data-theme] body .realm button.realm-tool.draft-statu
  .gm-setup-options button:nth-child(n){grid-column:auto}
  .gm-setup-options button:first-child{grid-column:1/-1}
 }
+
+/* One writing surface in both views. Its ruled baseline tracks the reader's type size. */
+.gm-setup-panel.realm-panel{grid-template-columns:minmax(0,1fr);gap:clamp(9px,1.55dvh,17px);padding:clamp(16px,2vw,28px)}
+.gm-setup-panel .gm-save:empty{display:none}
+.gm-paper{
+ --rule:1.5em;min-width:0;padding:9px 17px 11px;color-scheme:light;color:#372b1d;
+ background:radial-gradient(ellipse at 55% 45%,#fffbed 1%,transparent 82%),linear-gradient(115deg,#e8d6b2,#fff4d9 65%,#eeddbd);
+ border-radius:5px;box-shadow:inset 0 0 0 1px #f4deb2,inset 0 0 0 4px #f5e6c8,inset 0 0 0 5px #b49a67,0 5px 14px #03091533;
+}
+.gm-paper:focus-within{outline:2px solid #a6dbfc;outline-offset:2px}
+.gm-paper-top,.gm-paper-count,.gm-manuscript-tools{display:flex;align-items:center;gap:10px}
+.gm-paper-top{justify-content:space-between;min-height:30px}
+.gm-setup-panel .gm-paper label,dialog.gm-manuscript .gm-paper label{margin:0;font:650 14px/1.3 var(--body);letter-spacing:0;color:#56391f}
+.gm-paper-top label small{font:400 13px var(--body);color:#755939}
+html:root[data-color-mode][data-theme] body .gm-paper-top button{
+ display:flex;align-items:center;gap:5px;min-height:34px;padding:3px 5px;font:600 14px var(--body);
+ color:#5e411c;background:none;border:0;box-shadow:none;white-space:nowrap;cursor:pointer
+}
+html:root[data-color-mode][data-theme] body .gm-paper-top button:is(:hover,:focus-visible){text-decoration:underline;background:#ac793124;outline-color:#815b28}
+html:root[data-color-mode][data-theme] body .gm-paper textarea{
+ width:100%;display:block;min-height:0;max-width:100%;height:calc(4 * var(--rule));margin:3px 0 0;resize:none;
+ background:repeating-linear-gradient(transparent 0 calc(var(--rule) - 1px),#97763c47 calc(var(--rule) - 1px) var(--rule)) local;
+ color:#302516;caret-color:#704a1e;border:0;border-radius:0;box-shadow:none;outline:none;padding:0 4px;
+ font:400 1.19rem/1.5 var(--realm-prose,Georgia,serif);letter-spacing:normal;scrollbar-width:thin;scrollbar-color:#997546 transparent;overscroll-behavior:contain
+}
+html:root[data-color-mode][data-theme] body .gm-paper textarea::placeholder{color:#776044;opacity:1}
+.gm-paper-count{padding:8px 0 1px;color:#694e2a;font:500 13px/1.25 var(--body);font-variant-numeric:tabular-nums}
+.gm-paper-track{flex:1;height:3px;background:#876b392e;border-radius:8px;overflow:hidden}
+.gm-paper-track i{display:block;height:100%;background:#9c6927}
+.gm-paper[data-over] .gm-paper-count{font-weight:700;color:#932714}
+.gm-paper[data-over] .gm-paper-track i{background:#a53721}
+html[data-color-mode][data-theme] dialog.modal.gm-manuscript{width:min(840px,96vw);max-width:none;max-height:94dvh;padding:clamp(12px,2vw,22px);border-radius:10px}
+html:root[data-color-mode][data-theme] body dialog.gm-manuscript .gm-paper textarea{height:clamp(96px,calc(92dvh - 245px),65dvh)}
+.gm-manuscript-tools{margin-top:14px;font:500 14px var(--body)}
+html:root[data-color-mode][data-theme] body .gm-manuscript-tools button{background:#192636;border:1px solid #546377;color:#e1edf9;padding:8px;min-height:40px;min-width:40px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:4px;cursor:pointer}
+html:root[data-color-mode][data-theme] body .gm-manuscript-tools button.gm-done{margin-left:auto;background:linear-gradient(#ffe2aa,#edbd74);color:#36260f;border-color:#ebc27b;padding:8px 20px;font-weight:650}
+html:root[data-color-mode][data-theme] body .gm-manuscript-tools button:hover{filter:brightness(1.14)}
+@media(min-width:861px){
+ .gm-setup-stage[data-phase=ready] .gm-medallion{border-radius:50% 50% 6px 6px}
+ .gm-setup-stage[data-phase=ready] .gm-medallion :is(.gm-setup-art,.gm-bloom,.gm-missing,.gm-ether),
+ .gm-setup-stage[data-phase=ready] .gm-medallion::before,.gm-setup-stage[data-phase=ready] .gm-medallion::after{border-radius:inherit}
+ .gm-setup-stage[data-phase=ready] .gm-medallion::before{border:1px solid #ba995d}
+}
+@media(max-height:820px),(max-width:620px){
+ .gm-setup-panel.realm-panel{padding:12px 15px;gap:9px}
+ .gm-paper{padding:6px 13px 9px}
+ html:root[data-color-mode][data-theme] body .gm-paper textarea{height:calc(3 * var(--rule));font-size:1.125rem}
+ .gm-paper-count{padding-top:6px;font-size:12px}
+ .gm-setup-panel .gm-paper label small{display:none}
+}
