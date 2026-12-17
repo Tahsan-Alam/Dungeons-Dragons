@@ -26,18 +26,17 @@ export function PartyFaces({game}:{game:SavedAdventure}){
  return <span className="recent-party" aria-hidden="true">{questParty(game).slice(0,3).map((member,i)=><SavedFace key={i} member={member}/>)}</span>;
 }
 
-function CoverHero({member,mark}:{member:SavedHero;mark:boolean}){
+function CoverHero({member}:{member:SavedHero}){
  const figure=useSavedFigure(member);
  return <span className="cover-hero">
   <img src={figure.art} alt="" draggable={false}/>
-  {mark?<span className="cover-you">You</span>:null}
  </span>;
 }
 
 export function CoverParty({game}:{game:SavedAdventure}){
  const party=questParty(game);
  return <span className="cover-party" data-size={Math.min(party.length,5)}>
-  {party.slice(0,5).map((member,i)=><CoverHero key={i} member={member} mark={i===0&&party.length>1}/>)}
+  {party.slice(0,5).map((member,i)=><CoverHero key={i} member={member}/>)}
   {party.length>5?<span className="cover-more">+{party.length-5}</span>:null}
   {party.length>3?<span className="cover-more compact">+{party.length-3}</span>:null}
  </span>;
